@@ -1,0 +1,25 @@
+# 기본: 텍스트 파일은 자동 판별, 저장소에는 LF로 저장하고 Windows에서는 CRLF로 체크아웃
+* text=auto
+
+# Visual Studio 파일은 항상 CRLF
+*.sln       text eol=crlf
+*.vcxproj   text eol=crlf
+*.filters   text eol=crlf
+*.props     text eol=crlf
+
+# 소스·셰이더·모델(텍스트)
+*.cpp       text eol=crlf
+*.h         text eol=crlf
+*.hpp       text eol=crlf
+*.inl       text eol=crlf
+*.glsl      text eol=crlf
+*.obj       text eol=crlf
+*.md        text eol=crlf
+
+# 바이너리: 줄바꿈 변환·병합 금지
+*.bmp       binary
+*.png       binary
+*.jpg       binary
+*.dll       binary
+*.lib       binary
+*.exe       binary

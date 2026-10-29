@@ -1,0 +1,155 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{6F1C2A7E-3B8D-4E5A-9C21-7A4D5E8B9F10}</ProjectGuid>
+    <RootNamespace>Client</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros">
+    <!-- 저장소 루트 기준 경로: 어느 PC에 clone해도 그대로 빌드되도록 상대 경로만 사용 -->
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</RepoRoot>
+    <ExternalDir>$(RepoRoot)External\</ExternalDir>
+  </PropertyGroup>
+  <PropertyGroup>
+    <OutDir>$(RepoRoot)Bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(RepoRoot)Intermediate\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>TankSurvivorsClient</TargetName>
+    <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ExternalDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ExternalDir)lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>glew32.lib;freeglut.lib;opengl32.lib;glu32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(ExternalDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalLibraryDirectories>$(ExternalDir)lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>glew32.lib;freeglut.lib;opengl32.lib;glu32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Source\Boss.cpp" />
+    <ClCompile Include="Source\Bullet.cpp" />
+    <ClCompile Include="Source\CameraMain.cpp" />
+    <ClCompile Include="Source\Ice.cpp" />
+    <ClCompile Include="Source\Monster.cpp" />
+    <ClCompile Include="Source\MyCallback.cpp" />
+    <ClCompile Include="Source\MyExtern.cpp" />
+    <ClCompile Include="Source\MyUtils.cpp" />
+    <ClCompile Include="Source\Stage.cpp" />
+    <ClCompile Include="Source\Tank.cpp" />
+    <ClCompile Include="Source\TankPart.cpp" />
+    <ClCompile Include="Source\UserInterface.cpp" />
+    <ClCompile Include="Source\main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Source\Boss.h" />
+    <ClInclude Include="Source\Bullet.h" />
+    <ClInclude Include="Source\CameraMain.h" />
+    <ClInclude Include="Source\Ice.h" />
+    <ClInclude Include="Source\Monster.h" />
+    <ClInclude Include="Source\MyCallback.h" />
+    <ClInclude Include="Source\MyExtern.h" />
+    <ClInclude Include="Source\MyStruct.h" />
+    <ClInclude Include="Source\MyUtils.h" />
+    <ClInclude Include="Source\Stage.h" />
+    <ClInclude Include="Source\Tank.h" />
+    <ClInclude Include="Source\TankPart.h" />
+    <ClInclude Include="Source\UserInterface.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Assets\Models\boss.obj" />
+    <None Include="Assets\Models\bullet.obj" />
+    <None Include="Assets\Models\monster.obj" />
+    <None Include="Assets\Models\stage.obj" />
+    <None Include="Assets\Models\tank_barrel.obj" />
+    <None Include="Assets\Models\tank_bottom.obj" />
+    <None Include="Assets\Models\tank_mid.obj" />
+    <None Include="Assets\Models\tank_top.obj" />
+    <None Include="Assets\Shaders\fragment.glsl" />
+    <None Include="Assets\Shaders\light_tex_fs.glsl" />
+    <None Include="Assets\Shaders\light_tex_vs.glsl" />
+    <None Include="Assets\Shaders\skybox_fs.glsl" />
+    <None Include="Assets\Shaders\skybox_vs.glsl" />
+    <None Include="Assets\Shaders\vertex.glsl" />
+    <None Include="Assets\Textures\clear_image.bmp" />
+    <None Include="Assets\Textures\death_image.bmp" />
+    <None Include="Assets\Textures\fail.bmp" />
+    <None Include="Assets\Textures\grass.bmp" />
+    <None Include="Assets\Textures\start_image.bmp" />
+    <None Include="Assets\Textures\title.bmp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+  <!-- 빌드 후 모델·텍스처·셰이더·DLL을 실행 폴더(Bin\x64\구성)로 복사.
+       기존 코드가 "vertex.glsl"처럼 파일 이름만으로 로드하므로 실행 폴더에 평평하게 복사한다.
+       Assets 폴더에 새 파일을 넣으면 자동으로 함께 복사된다. -->
+  <Target Name="CopyRuntimeFiles" AfterTargets="Build">
+    <ItemGroup>
+      <RuntimeFile Include="$(ProjectDir)Assets\**\*.*" />
+      <RuntimeFile Include="$(ExternalDir)bin\$(Platform)\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RuntimeFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
