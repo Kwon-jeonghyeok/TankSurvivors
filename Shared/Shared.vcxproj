@@ -19,11 +19,13 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
     <ClCompile Include="Source\SharedInfo.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Net\NetCommon.h" />
+    <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
     <ClInclude Include="Source\SharedInfo.h" />
   </ItemGroup>
