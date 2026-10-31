@@ -26,6 +26,7 @@
   <ItemGroup>
     <ClInclude Include="Source\Net\NetCommon.h" />
     <ClInclude Include="Source\Net\NetError.h" />
+    <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
     <ClInclude Include="Source\SharedInfo.h" />

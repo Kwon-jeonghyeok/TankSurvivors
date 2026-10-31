@@ -1,56 +1,96 @@
 ﻿// =============================================================================
-//  1. 윈속 초기화
-//  2. 종료 신호 생성 → TCP 스레드 시작 (인자로 종료 신호 전달)
-//  3. 게임 루프 30Hz + 콘솔 'q' 입력 확인
-//  4. 종료 순서: 종료 신호 → 스레드 종료 대기 → 핸들 정리 → WSACleanup
+//  - TCP 스레드와는 TcpChannel(종료 신호 + 수신 큐 + 송신 큐)로만 대화한다.
 // =============================================================================
 #include "Net/WinsockContext.h"
 #include "Net/NetError.h"
-#include "Net/StopSignal.h"
+#include "Net/NetInterface.h"
 #include "TcpThread.h"
-#include <conio.h>                    // _kbhit, _getch : 키 입력을 "기다리지 않고" 확인
+#include <conio.h>
+#include <cstring>
+
+// 메인 → TCP 스레드 송신 요청 만들기
+static void SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend = false)
+{
+	NetSendRequest req;
+	memset(&req, 0, sizeof(req));
+	req.clientId = clientId;
+	req.len = (len > NET_MAX_DATA) ? NET_MAX_DATA : len;
+	memcpy(req.data, data, req.len);
+	req.closeAfterSend = closeAfterSend;
+	if (!ch.sendQueue.Push(req))
+		net::Log("Main", "송신 큐가 가득 참: 요청 버림 (id %d)", clientId);
+}
+
+static void SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend = false)
+{
+	SendToClient(ch, clientId, text, (int)strlen(text), closeAfterSend);
+}
 
 int main(int argc, char* argv[])
 {
-	// 1. 윈속 초기화
 	net::WinsockContext winsock;
 	if (!winsock.Ok())
 		return 1;
 
-	// 2. 종료 신호 → TCP 스레드 시작
-	//    stop 은 main 의 지역 변수: TCP 스레드가 끝날 때까지 살아 있어야 한다 (아래 4번에서 대기)
-	StopSignal stop;
-	HANDLE hTcpThread = CreateThread(NULL, 0, TcpThreadProc, &stop, 0, NULL);
+	// 메인과 TCP 스레드가 공유하는 것 (스레드가 끝날 때까지 살아 있어야 함)
+	TcpChannel channel;
+	HANDLE hTcpThread = CreateThread(NULL, 0, TcpThreadProc, &channel, 0, NULL);
 	if (hTcpThread == NULL) {
 		net::Log("Main", "TCP 스레드 생성 실패: %lu", GetLastError());
 		return 1;
 	}
 
-	net::Log("Main", "서버 실행 중. 종료하려면 q 를 누르세요.");
+	net::Log("Main", "서버 실행 중. [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
 
-	// 3. 게임 루프 (30Hz)
 	const DWORD TICK_MS = 1000 / 30;
-	int tick = 0;
-	while (!stop.IsRequested()) {         // TCP 스레드가 치명적 오류로 종료를 요청해도 빠져나옴
-		// 콘솔 키 입력 확인 (입력이 없으면 바로 넘어감 → 게임 루프가 멈추지 않음)
+	int lastClientId = 0;
+
+	while (!channel.stop.IsRequested()) {
+		// ---- (1) 콘솔 입력 ----
 		if (_kbhit()) {
-			int ch = _getch();
-			if (ch == 'q' || ch == 'Q') {
+			int key = _getch();
+			if (key == 'q' || key == 'Q') {
 				net::Log("Main", "종료 요청 (q 입력)");
-				stop.Request();
+				channel.stop.Request();
+				break;
+			}
+			else if (key == 'b' || key == 'B') {
+				SendText(channel, NET_ALL_CLIENTS, "[서버 공지] 전체 메시지 시험\r\n");
+				net::Log("Main", "전체 공지 요청");
+			}
+			else if ((key == 'k' || key == 'K') && lastClientId > 0) {
+				SendText(channel, lastClientId, "bye\r\n", true);
+				net::Log("Main", "id %d 강퇴 요청", lastClientId);
+			}
+		}
+
+		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
+		NetEvent ev;
+		int count = 0;
+		while (count < 64 && channel.recvQueue.TryPop(ev)) {
+			count++;
+			switch (ev.type) {
+			case NET_CONNECTED:
+				net::Log("Main", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
+				lastClientId = ev.clientId;
+				break;
+			case NET_RECEIVED:
+				net::Log("Main", "id %d 에서 %d 바이트 수신: %s", ev.clientId, ev.len, ev.data);
+				// 지금은 받은 그대로 돌려준다 (나중에: 요청 판정 → 결과 전송)
+				SendToClient(channel, ev.clientId, ev.data, ev.len);
+				break;
+			case NET_DISCONNECTED:
+				net::Log("Main", "id %d 연결 종료", ev.clientId);
+				if (lastClientId == ev.clientId) lastClientId = 0;
 				break;
 			}
 		}
 
+		// ---- (3) 게임 갱신 자리 ----
 		Sleep(TICK_MS);
-		++tick;
-		if (tick % 150 == 0)              // 5초에 한 번만 출력 (로그가 너무 많아서 줄임)
-			net::Log("Main", "게임 루프 동작 중 (tick %d)", tick);
 	}
 
-	// 4. 종료 순서
-	//    (1) 종료 신호는 위에서 이미 전달됨
-	//    (2) TCP 스레드가 소켓을 정리하고 끝날 때까지 최대 3초 대기
+	// 종료 순서 (7단계와 동일)
 	DWORD result = WaitForSingleObject(hTcpThread, 3000);
 	if (result == WAIT_OBJECT_0) {
 		DWORD exitCode = 0;
@@ -60,9 +100,8 @@ int main(int argc, char* argv[])
 	else {
 		net::Log("Main", "TCP 스레드 종료 대기 시간 초과");
 	}
-	//    (3) 핸들 정리
 	CloseHandle(hTcpThread);
 
 	net::Log("Main", "서버 종료");
-	return 0;                             // (4) winsock 소멸자 → WSACleanup
-}                                         //     stop 소멸자 → DeleteCriticalSection
+	return 0;
+}

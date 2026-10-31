@@ -1,42 +1,50 @@
-#include "TcpThread.h"
-#include "Net/NetError.h"         // err_quit / err_display
+ï»¿#include "TcpThread.h"
+#include "Net/NetError.h"
+#include "Net/NetInterface.h"
 #include <cstdio>
 #include <cstring>
-#include "Net/StopSignal.h"
 
-#define SERVERPORT 9000
-#define BUFSIZE    512
+#define SERVERPORT  9000
+#define BUFSIZE     NET_MAX_DATA  // ì¸í„°í˜ì´ìŠ¤ì˜ ë°ì´í„° í¬ê¸°ì™€ ë§ì¶¤
+#define SENDBUFSIZE 8192          // ì†Œì¼“ë‹¹ ë¯¸ì „ì†¡ ë°ì´í„° ìƒí•œ (ë„˜ìœ¼ë©´ ëŠë¦° ìˆ˜ì‹ ìë¡œ ë³´ê³  ì—°ê²° ì¢…ë£Œ)
 
-// ¼ÒÄÏ Á¤º¸ ÀúÀåÀ» À§ÇÑ ±¸Á¶Ã¼¿Í º¯¼ö
+// ì†Œì¼“ ì •ë³´ ì €ì¥ì„ ìœ„í•œ êµ¬ì¡°ì²´ì™€ ë³€ìˆ˜
 struct SOCKETINFO
 {
 	SOCKET sock;
-	char   buf[BUFSIZE + 1];
-	int    recvbytes;
-	int    sendbytes;
+	char   buf[BUFSIZE + 1];          // ë°›ê¸°ìš© ë²„í¼
+	int    id;                        // ë©”ì¸ê³¼ ëŒ€í™”í•  ë•Œ ì“°ëŠ” í´ë¼ì´ì–¸íŠ¸ ë²ˆí˜¸
+	char   addr[INET_ADDRSTRLEN];     //  ì ‘ì† ì‹œ í•œ ë²ˆ ì €ì¥ (ë¡œê·¸ìš©)
+	int    port;                      
+	char   sendbuf[SENDBUFSIZE];      // ë©”ì¸ì´ ìš”ì²­í•œ ë³´ë‚¼ ë°ì´í„°ë¥¼ ìŒ“ì•„ ë‘ëŠ” ê³³
+	int    sendlen;                   // sendbuf ì— ìŒ“ì¸ ê¸¸ì´
+	int    sendbytes;                 // ê·¸ì¤‘ ì´ë¯¸ ë³´ë‚¸ ê¸¸ì´
+	bool   closeAfterSend;            // ë‹¤ ë³´ë‚´ë©´ ëŠê¸°
+	bool   closing;                   // ì´ë²ˆ ë£¨í”„ ëì— ì •ë¦¬í•  ì†Œì¼“
 };
 
-//static À¸·Î ÀÌ ÆÄÀÏ(TCP ½º·¹µå)¿¡¼­¸¸ º¸ÀÌ°Ô ÇÑ´Ù.
-//        °èÈ¹¼­ 5Àå: "TCP ½º·¹µå°¡ Á¢¼Ó ¼ÒÄÏÀ» ¼ÒÀ¯ÇÑ´Ù"
 static int nTotalSockets = 0;
 static SOCKETINFO* SocketInfoArray[FD_SETSIZE];
+static int nNextClientId = 1;         // í´ë¼ì´ì–¸íŠ¸ ë²ˆí˜¸ ë°œê¸‰ìš©
 
-// ¼ÒÄÏ Á¤º¸ °ü¸® ÇÔ¼ö
-static bool AddSocketInfo(SOCKET sock);
-static void RemoveSocketInfo(int nIndex);
-
+// ì†Œì¼“ ì •ë³´ ê´€ë¦¬ í•¨ìˆ˜
+static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr);
+static void RemoveSocketInfo(TcpChannel* ch, int nIndex);
+// ì¶”ê°€ í•¨ìˆ˜
+static void DrainSendRequests(TcpChannel* ch);
+static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req);
+static void RemoveClosingSockets(TcpChannel* ch);
 
 DWORD WINAPI TcpThreadProc(LPVOID arg)
 {
-	StopSignal* stop = (StopSignal*)arg;
+	TcpChannel* ch = (TcpChannel*)arg;     // íê¹Œì§€ í¬í•¨í•œ TcpChannel
 	int retval;
 
-	// ¼ÒÄÏ »ı¼º
+	// ì†Œì¼“ ìƒì„±
 	SOCKET listen_sock = socket(AF_INET, SOCK_STREAM, 0);
 	if (listen_sock == INVALID_SOCKET) {
-		//¸ŞÀÎ¿¡ Á¾·á ¿äÃ» ÈÄ ½º·¹µå¸¸ Á¾·á
 		err_display("socket()");
-		stop->Request();
+		ch->stop.Request();
 		return 1;
 	}
 
@@ -50,7 +58,7 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 	if (retval == SOCKET_ERROR) {
 		err_display("bind()");
 		closesocket(listen_sock);
-		stop->Request();
+		ch->stop.Request();
 		return 1;
 	}
 
@@ -59,163 +67,247 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 	if (retval == SOCKET_ERROR) {
 		err_display("listen()");
 		closesocket(listen_sock);
-		stop->Request();
+		ch->stop.Request();
 		return 1;
 	}
 
-	// ³Íºí·ÎÅ· ¼ÒÄÏÀ¸·Î ÀüÈ¯
+	// ë„Œë¸”ë¡œí‚¹ ì†Œì¼“ìœ¼ë¡œ ì „í™˜
 	u_long on = 1;
 	retval = ioctlsocket(listen_sock, FIONBIO, &on);
 	if (retval == SOCKET_ERROR) err_display("ioctlsocket()");
 
-	printf("[TCP ¼­¹ö] Æ÷Æ® %d ¿¡¼­ Á¢¼Ó ´ë±â ½ÃÀÛ (select)\n", SERVERPORT);   // ½ÃÀÛ È®ÀÎ¿ë
+	printf("[TCP ì„œë²„] í¬íŠ¸ %d ì—ì„œ ì ‘ì† ëŒ€ê¸° ì‹œì‘ (select)\n", SERVERPORT);
 
-	// µ¥ÀÌÅÍ Åë½Å¿¡ »ç¿ëÇÒ º¯¼ö
+	// ë°ì´í„° í†µì‹ ì— ì‚¬ìš©í•  ë³€ìˆ˜
 	fd_set rset, wset;
 	int nready, addrlen;
 	SOCKET client_sock;
 	struct sockaddr_in clientaddr;
-	char addr[INET_ADDRSTRLEN];
 
-	while (!stop->IsRequested()) {
-		// ¼ÒÄÏ ¼Â ÃÊ±âÈ­
+	while (!ch->stop.IsRequested()) {
+		// ë©”ì¸ì´ ë„£ì€ ì†¡ì‹  ìš”ì²­ì„ êº¼ë‚´ ê° ì†Œì¼“ì˜ sendbuf ì— ë¶™ì¸ë‹¤
+		DrainSendRequests(ch);
+		RemoveClosingSockets(ch);
+
+		// ì†Œì¼“ ì…‹ ì´ˆê¸°í™”
 		FD_ZERO(&rset);
 		FD_ZERO(&wset);
 		FD_SET(listen_sock, &rset);
 		for (int i = 0; i < nTotalSockets; i++) {
-			// ¾ÆÁ÷ ´Ù ¸ø º¸³½ µ¥ÀÌÅÍ°¡ ÀÖÀ¸¸é ¾²±â È®ÀÎ, ¾øÀ¸¸é ÀĞ±â È®ÀÎ
-			if (SocketInfoArray[i]->recvbytes > SocketInfoArray[i]->sendbytes)
+			//  í•­ìƒ rset(ë°›ê¸°) + ë³´ë‚¼ ê²Œ ìˆìœ¼ë©´ wset ì—ë„. ê²Œì„ì€ ë°›ëŠ” ì¤‘ì—ë„ ë³´ë‚¼ ê²Œ ìƒê¸°ê¸° ë•Œë¬¸
+			FD_SET(SocketInfoArray[i]->sock, &rset);
+			if (SocketInfoArray[i]->sendlen > SocketInfoArray[i]->sendbytes)
 				FD_SET(SocketInfoArray[i]->sock, &wset);
-			else
-				FD_SET(SocketInfoArray[i]->sock, &rset);
 		}
 
-		// select()
-		//  ÁØºñµÈ ¼ÒÄÏÀÌ »ı±æ ¶§±îÁö ¹«ÇÑ ´ë±â
-		//  ¡æ ÃÖ´ë 10ms ¸¸ ±â´Ù¸®°í µ¹¾Æ¿Â´Ù. ÀÌ Æ´¿¡ Á¾·á ½ÅÈ£¸¦ È®ÀÎÇÑ´Ù.
+		// select() â€” ìµœëŒ€ 10ms ëŒ€ê¸°
 		timeval timeout;
 		timeout.tv_sec = 0;
 		timeout.tv_usec = 10 * 1000;
 		nready = select(0, &rset, &wset, NULL, &timeout);
 		if (nready == SOCKET_ERROR) {
 			err_display("select()");
-			stop->Request();
+			ch->stop.Request();
 			break;
 		}
-		if (nready == 0) continue;     // ½Ã°£ ÃÊ°ú: ÁØºñµÈ ¼ÒÄÏ ¾øÀ½ ¡æ ´Ù½Ã ·çÇÁ
+		if (nready == 0) continue;
 
-		// ¼ÒÄÏ ¼Â °Ë»ç(1): Å¬¶óÀÌ¾ğÆ® Á¢¼Ó ¼ö¿ë
+		// ì†Œì¼“ ì…‹ ê²€ì‚¬(1): í´ë¼ì´ì–¸íŠ¸ ì ‘ì† ìˆ˜ìš©
 		if (FD_ISSET(listen_sock, &rset)) {
 			addrlen = sizeof(clientaddr);
 			client_sock = accept(listen_sock, (struct sockaddr*)&clientaddr, &addrlen);
 			if (client_sock == INVALID_SOCKET) {
 				err_display("accept()");
-				//  Á¢¼Ó ÇÏ³ª ½ÇÆĞ·Î ¼­¹ö ÀüÃ¼°¡ ¸ØÃßÁö ¾Êµµ·Ï °è¼Ó ÁøÇà
+			}
+			else if (!AddSocketInfo(client_sock, &clientaddr)) {
+				closesocket(client_sock);
 			}
 			else {
-				// Á¢¼ÓÇÑ Å¬¶óÀÌ¾ğÆ® Á¤º¸ Ãâ·Â
-				inet_ntop(AF_INET, &clientaddr.sin_addr, addr, sizeof(addr));
-				printf("\n[TCP ¼­¹ö] Å¬¶óÀÌ¾ğÆ® Á¢¼Ó: IP ÁÖ¼Ò=%s, Æ÷Æ® ¹øÈ£=%d\n",
-					addr, ntohs(clientaddr.sin_port));
-				// ¼ÒÄÏ Á¤º¸ Ãß°¡: ½ÇÆĞ ½Ã ¼ÒÄÏ ´İÀ½
-				if (!AddSocketInfo(client_sock))
-					closesocket(client_sock);
+				// ì ‘ì† ì‚¬ì‹¤ì„ ë©”ì¸ì— ì•Œë¦°ë‹¤
+				SOCKETINFO* ptr = SocketInfoArray[nTotalSockets - 1];
+				printf("\n[TCP ì„œë²„] í´ë¼ì´ì–¸íŠ¸ ì ‘ì†: IP ì£¼ì†Œ=%s, í¬íŠ¸ ë²ˆí˜¸=%d (id %d)\n",
+					ptr->addr, ptr->port, ptr->id);
+
+				NetEvent ev;
+				memset(&ev, 0, sizeof(ev));
+				ev.type = NET_CONNECTED;
+				ev.clientId = ptr->id;
+				strcpy(ev.addr, ptr->addr);
+				ev.port = ptr->port;
+				if (!ch->recvQueue.Push(ev))
+					printf("[TCP ì„œë²„] ìˆ˜ì‹  íê°€ ê°€ë“ ì°¸: ì ‘ì† ì´ë²¤íŠ¸ ë²„ë¦¼ (id %d)\n", ptr->id);
 			}
 			if (--nready <= 0)
 				continue;
 		}
 
-		// ¼ÒÄÏ ¼Â °Ë»ç(2): µ¥ÀÌÅÍ Åë½Å
+		// ì†Œì¼“ ì…‹ ê²€ì‚¬(2): ë°ì´í„° í†µì‹ 
 		for (int i = 0; i < nTotalSockets; i++) {
 			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing) continue;
+
 			if (FD_ISSET(ptr->sock, &rset)) {
-				// µ¥ÀÌÅÍ ¹Ş±â
+				// ë°ì´í„° ë°›ê¸°
 				retval = recv(ptr->sock, ptr->buf, BUFSIZE, 0);
 				if (retval == SOCKET_ERROR) {
-					err_display("recv()");
-					RemoveSocketInfo(i);
+					if (WSAGetLastError() != WSAECONNRESET)   // ìƒëŒ€ê°€ ê°•ì œë¡œ ëŠì€ ê²½ìš°ëŠ” í”í•˜ë¯€ë¡œ ë¡œê·¸ ìƒëµ
+						err_display("recv()");
+					ptr->closing = true; 
 				}
 				else if (retval == 0) {
-					RemoveSocketInfo(i);
+					ptr->closing = true;                       //ì •ìƒ ì¢…ë£Œ
 				}
 				else {
-					ptr->recvbytes = retval;
-					// Å¬¶óÀÌ¾ğÆ® Á¤º¸ ¾ò±â
-					addrlen = sizeof(clientaddr);
-					getpeername(ptr->sock, (struct sockaddr*)&clientaddr, &addrlen);
-					// ¹ŞÀº µ¥ÀÌÅÍ Ãâ·Â
-					ptr->buf[ptr->recvbytes] = '\0';
-					inet_ntop(AF_INET, &clientaddr.sin_addr, addr, sizeof(addr));
-					printf("[TCP/%s:%d] %s\n", addr, ntohs(clientaddr.sin_port), ptr->buf);
+					// ë©”ì¸ì— ì „ë‹¬ë§Œ í•œë‹¤. ë¬´ì—‡ì„ ë³´ë‚¼ì§€ëŠ” ë©”ì¸ì´ ê²°ì •.
+					NetEvent ev;
+					memset(&ev, 0, sizeof(ev));
+					ev.type = NET_RECEIVED;
+					ev.clientId = ptr->id;
+					strcpy(ev.addr, ptr->addr);
+					ev.port = ptr->port;
+					memcpy(ev.data, ptr->buf, retval);
+					ev.data[retval] = '\0';
+					ev.len = retval;
+					if (!ch->recvQueue.Push(ev))
+						printf("[TCP ì„œë²„] ìˆ˜ì‹  íê°€ ê°€ë“ ì°¸: ë°ì´í„° ë²„ë¦¼ (id %d)\n", ptr->id);
 				}
 			}
-			else if (FD_ISSET(ptr->sock, &wset)) {
-				// µ¥ÀÌÅÍ º¸³»±â (º¸³½ À§Ä¡ sendbytes ºÎÅÍ ³²Àº ¸¸Å­)
-				retval = send(ptr->sock, ptr->buf + ptr->sendbytes,
-					ptr->recvbytes - ptr->sendbytes, 0);
+
+			//ê°™ì€ ì°¨ë¡€ì— ë°›ê¸°ì™€ ë³´ë‚´ê¸°ë¥¼ ëª¨ë‘ í•  ìˆ˜ ìˆë‹¤.
+			if (!ptr->closing && FD_ISSET(ptr->sock, &wset)) {
+				// ë°ì´í„° ë³´ë‚´ê¸° (ë³´ë‚¸ ìœ„ì¹˜ sendbytes ë¶€í„° ë‚¨ì€ ë§Œí¼)
+				retval = send(ptr->sock, ptr->sendbuf + ptr->sendbytes,
+					ptr->sendlen - ptr->sendbytes, 0);
 				if (retval == SOCKET_ERROR) {
-					err_display("send()");
-					RemoveSocketInfo(i);
+					if (WSAGetLastError() != WSAEWOULDBLOCK) {
+						err_display("send()");
+						ptr->closing = true;
+					}
 				}
 				else {
 					ptr->sendbytes += retval;
-					// ¹ŞÀº µ¥ÀÌÅÍ¸¦ ¸ğµÎ º¸³Â´ÂÁö Ã¼Å©
-					if (ptr->recvbytes == ptr->sendbytes) {
-						ptr->recvbytes = ptr->sendbytes = 0;
+					// ìŒ“ì¸ ë°ì´í„°ë¥¼ ëª¨ë‘ ë³´ëƒˆëŠ”ì§€ ì²´í¬
+					if (ptr->sendlen == ptr->sendbytes) {
+						ptr->sendlen = ptr->sendbytes = 0;
+						if (ptr->closeAfterSend)
+							ptr->closing = true;               // ë§ˆì§€ë§‰ ì•ˆë‚´ê¹Œì§€ ë³´ëƒˆìœ¼ë©´ ëŠê¸°
 					}
 				}
 			}
 		} /* end of for */
-	} /* end of while (1) */
+
+		RemoveClosingSockets(ch);                              // ëŠì„ ì†Œì¼“ ì •ë¦¬
+	} /* end of while */
+
+	// ì¢…ë£Œ ìš”ì²­: ë‚¨ì€ í´ë¼ì´ì–¸íŠ¸ ëª¨ë‘ ì •ë¦¬
 	while (nTotalSockets > 0)
-		RemoveSocketInfo(nTotalSockets - 1);
-	// ¼ÒÄÏ ´İ±â
+		RemoveSocketInfo(ch, nTotalSockets - 1);
+
 	closesocket(listen_sock);
-	printf("[TCP ¼­¹ö] ¼ÒÄÏ Á¤¸® ¿Ï·á, ½º·¹µå Á¾·á\n");
+	printf("[TCP ì„œë²„] ì†Œì¼“ ì •ë¦¬ ì™„ë£Œ, ìŠ¤ë ˆë“œ ì¢…ë£Œ\n");
 	return 0;
 }
 
-// ¼ÒÄÏ Á¤º¸ Ãß°¡
-static bool AddSocketInfo(SOCKET sock)
+// ì†Œì¼“ ì •ë³´ ì¶”ê°€
+static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
 {
-	if (nTotalSockets >= FD_SETSIZE) {
-		printf("[¿À·ù] ¼ÒÄÏ Á¤º¸¸¦ Ãß°¡ÇÒ ¼ö ¾ø½À´Ï´Ù!\n");
+	if (nTotalSockets >= FD_SETSIZE - 1) {                    // listen ì†Œì¼“ ìë¦¬ 1ê°œë¥¼ ë‚¨ê¹€
+		printf("[ì˜¤ë¥˜] ì†Œì¼“ ì •ë³´ë¥¼ ì¶”ê°€í•  ìˆ˜ ì—†ìŠµë‹ˆë‹¤!\n");
 		return false;
 	}
 	SOCKETINFO* ptr = new SOCKETINFO;
 	if (ptr == NULL) {
-		printf("[¿À·ù] ¸Ş¸ğ¸®°¡ ºÎÁ·ÇÕ´Ï´Ù!\n");
+		printf("[ì˜¤ë¥˜] ë©”ëª¨ë¦¬ê°€ ë¶€ì¡±í•©ë‹ˆë‹¤!\n");
 		return false;
 	}
 	ptr->sock = sock;
-	ptr->recvbytes = 0;
+	ptr->id = nNextClientId++;
+	inet_ntop(AF_INET, &clientaddr->sin_addr, ptr->addr, sizeof(ptr->addr));
+	ptr->port = ntohs(clientaddr->sin_port);
+	ptr->sendlen = 0;
 	ptr->sendbytes = 0;
+	ptr->closeAfterSend = false;
+	ptr->closing = false;
 	SocketInfoArray[nTotalSockets++] = ptr;
 	return true;
 }
 
-// ¼ÒÄÏ Á¤º¸ »èÁ¦
-static void RemoveSocketInfo(int nIndex)
+// ì†Œì¼“ ì •ë³´ ì‚­ì œ
+static void RemoveSocketInfo(TcpChannel* ch, int nIndex)
 {
 	SOCKETINFO* ptr = SocketInfoArray[nIndex];
 
-	// Å¬¶óÀÌ¾ğÆ® Á¤º¸ ¾ò±â
-	struct sockaddr_in clientaddr;
-	int addrlen = sizeof(clientaddr);
-	getpeername(ptr->sock, (struct sockaddr*)&clientaddr, &addrlen);
+	printf("[TCP ì„œë²„] í´ë¼ì´ì–¸íŠ¸ ì¢…ë£Œ: IP ì£¼ì†Œ=%s, í¬íŠ¸ ë²ˆí˜¸=%d (id %d)\n",
+		ptr->addr, ptr->port, ptr->id);
 
-	// Å¬¶óÀÌ¾ğÆ® Á¤º¸ Ãâ·Â
-	char addr[INET_ADDRSTRLEN];
-	inet_ntop(AF_INET, &clientaddr.sin_addr, addr, sizeof(addr));
-	printf("[TCP ¼­¹ö] Å¬¶óÀÌ¾ğÆ® Á¾·á: IP ÁÖ¼Ò=%s, Æ÷Æ® ¹øÈ£=%d\n",
-		addr, ntohs(clientaddr.sin_port));
-
-	// ¼ÒÄÏ ´İ±â
+	// ì†Œì¼“ ë‹«ê¸°
 	closesocket(ptr->sock);
+
+	// ì—°ê²°ì´ ëë‚¬ìŒì„ ë©”ì¸ì— ì•Œë¦°ë‹¤ (ë©”ì¸ì€ ì´ í†µì§€ë¥¼ ë°›ê³  ì„¸ì…˜ì„ ì •ë¦¬)
+	NetEvent ev;
+	memset(&ev, 0, sizeof(ev));
+	ev.type = NET_DISCONNECTED;
+	ev.clientId = ptr->id;
+	strcpy(ev.addr, ptr->addr);
+	ev.port = ptr->port;
+	ch->recvQueue.Push(ev);
+
 	delete ptr;
 
-	// ¹è¿­ Á¤¸®: ¸¶Áö¸· ¿ø¼Ò¸¦ Áö¿î ÀÚ¸®·Î ¿Å±ä´Ù
+	// ë°°ì—´ ì •ë¦¬: ë§ˆì§€ë§‰ ì›ì†Œë¥¼ ì§€ìš´ ìë¦¬ë¡œ ì˜®ê¸´ë‹¤ (êµì¬)
 	if (nIndex != (nTotalSockets - 1))
 		SocketInfoArray[nIndex] = SocketInfoArray[nTotalSockets - 1];
 	--nTotalSockets;
+}
+
+// closing í‘œì‹œëœ ì†Œì¼“ì„ ë’¤ì—ì„œë¶€í„° ì§€ìš´ë‹¤ (ì•ìœ¼ë¡œ ì§€ìš°ë©´ ì˜®ê²¨ ì˜¨ ì›ì†Œë¥¼ ê±´ë„ˆëœ€)
+static void RemoveClosingSockets(TcpChannel* ch)
+{
+	for (int i = nTotalSockets - 1; i >= 0; i--) {
+		if (SocketInfoArray[i]->closing)
+			RemoveSocketInfo(ch, i);
+	}
+}
+
+// ë©”ì¸ì˜ ì†¡ì‹  ìš”ì²­ì„ êº¼ë‚´ í•´ë‹¹ ì†Œì¼“ì˜ sendbuf ì— ë¶™ì¸ë‹¤ (ì‹¤ì œ send ëŠ” select ë£¨í”„ì—ì„œ)
+static void DrainSendRequests(TcpChannel* ch)
+{
+	NetSendRequest req;
+	int count = 0;
+	while (count < 64 && ch->sendQueue.TryPop(req)) {          // í•œ ë²ˆì— ë„ˆë¬´ ë§ì´ êº¼ë‚´ì§€ ì•Šë„ë¡ ì œí•œ
+		count++;
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing) continue;
+			if (req.clientId == NET_ALL_CLIENTS || req.clientId == ptr->id)
+				QueueSend(ptr, &req);
+		}
+		// ëŒ€ìƒ id ê°€ ì—†ìœ¼ë©´(ì´ë¯¸ ëŠê¸´ í´ë¼ì´ì–¸íŠ¸) ì•„ë¬´ê²ƒë„ í•˜ì§€ ì•Šê³  ë²„ë¦°ë‹¤
+	}
+}
+
+static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
+{
+	// ì´ë¯¸ ë³´ë‚¸ ì•ë¶€ë¶„ì€ ë²„ë¦¬ê³  ë‚¨ì€ ë°ì´í„°ë¥¼ ì•ìœ¼ë¡œ ë‹¹ê¸´ë‹¤
+	if (ptr->sendbytes > 0) {
+		memmove(ptr->sendbuf, ptr->sendbuf + ptr->sendbytes, ptr->sendlen - ptr->sendbytes);
+		ptr->sendlen -= ptr->sendbytes;
+		ptr->sendbytes = 0;
+	}
+
+	// ìƒí•œ ì´ˆê³¼: ìƒëŒ€ê°€ ë°›ì§€ ëª»í•˜ê³  ìˆìŒ â†’ ì—°ê²° ì¢…ë£Œ (ê³„íšì„œ: ë¯¸ì „ì†¡ ë°ì´í„° ëˆ„ì ëŸ‰ ì œí•œ)
+	if (ptr->sendlen + req->len > SENDBUFSIZE) {
+		printf("[TCP ì„œë²„] id %d ë¯¸ì „ì†¡ ë°ì´í„° ìƒí•œ ì´ˆê³¼ â†’ ì—°ê²° ì¢…ë£Œ\n", ptr->id);
+		ptr->closing = true;
+		return;
+	}
+
+	memcpy(ptr->sendbuf + ptr->sendlen, req->data, req->len);
+	ptr->sendlen += req->len;
+
+	if (req->closeAfterSend) {
+		ptr->closeAfterSend = true;
+		if (ptr->sendlen == 0)            // ë³´ë‚¼ ê²ƒ ì—†ì´ ëŠê¸°ë§Œ ìš”ì²­í•œ ê²½ìš°
+			ptr->closing = true;
+	}
 }
