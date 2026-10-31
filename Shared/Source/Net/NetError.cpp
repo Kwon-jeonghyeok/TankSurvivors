@@ -1,6 +1,7 @@
 #include "NetError.h"
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 
 namespace net {
 
@@ -62,3 +63,22 @@ namespace net {
     }
 
 } // namespace net
+
+void err_quit(const char* msg)
+{
+    //콘솔 출력 후 exit(1)
+    net::Log(msg, "%s", net::ErrorText(net::LastError()).c_str());
+    exit(1);
+}
+
+void err_display(const char* msg)
+{
+    // "[msg] 오류 설명"
+    net::Log(msg, "%s", net::ErrorText(net::LastError()).c_str());
+}
+
+void err_display(int errcode)
+{
+    // "[오류] 오류 설명"
+    net::Log("오류", "%s", net::ErrorText(errcode).c_str());
+}

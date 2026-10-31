@@ -20,3 +20,7 @@ namespace net {
 	void LogError(const char* tag, const char* what, int err);
 
 } // namespace net
+
+void err_quit(const char* msg);       // 오류 출력 후 프로그램 종료 (시작 단계 오류용)
+void err_display(const char* msg);    // 오류 출력 (WSAGetLastError 기준)
+void err_display(int errcode);        // 오류 출력 (오류 코드를 직접 받음)
