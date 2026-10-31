@@ -2,6 +2,7 @@
 #include "Net/NetError.h"         // err_quit / err_display
 #include <cstdio>
 #include <cstring>
+#include "Net/StopSignal.h"
 
 #define SERVERPORT 9000
 #define BUFSIZE    512
@@ -27,11 +28,17 @@ static void RemoveSocketInfo(int nIndex);
 
 DWORD WINAPI TcpThreadProc(LPVOID arg)
 {
+	StopSignal* stop = (StopSignal*)arg;
 	int retval;
 
 	// 소켓 생성
 	SOCKET listen_sock = socket(AF_INET, SOCK_STREAM, 0);
-	if (listen_sock == INVALID_SOCKET) err_quit("socket()");
+	if (listen_sock == INVALID_SOCKET) {
+		//메인에 종료 요청 후 스레드만 종료
+		err_display("socket()");
+		stop->Request();
+		return 1;
+	}
 
 	// bind()
 	struct sockaddr_in serveraddr;
@@ -40,11 +47,21 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 	serveraddr.sin_addr.s_addr = htonl(INADDR_ANY);
 	serveraddr.sin_port = htons(SERVERPORT);
 	retval = bind(listen_sock, (struct sockaddr*)&serveraddr, sizeof(serveraddr));
-	if (retval == SOCKET_ERROR) err_quit("bind()");
+	if (retval == SOCKET_ERROR) {
+		err_display("bind()");
+		closesocket(listen_sock);
+		stop->Request();
+		return 1;
+	}
 
 	// listen()
 	retval = listen(listen_sock, SOMAXCONN);
-	if (retval == SOCKET_ERROR) err_quit("listen()");
+	if (retval == SOCKET_ERROR) {
+		err_display("listen()");
+		closesocket(listen_sock);
+		stop->Request();
+		return 1;
+	}
 
 	// 넌블로킹 소켓으로 전환
 	u_long on = 1;
@@ -60,7 +77,7 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 	struct sockaddr_in clientaddr;
 	char addr[INET_ADDRSTRLEN];
 
-	while (1) {
+	while (!stop->IsRequested()) {
 		// 소켓 셋 초기화
 		FD_ZERO(&rset);
 		FD_ZERO(&wset);
@@ -80,7 +97,11 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 		timeout.tv_sec = 0;
 		timeout.tv_usec = 10 * 1000;
 		nready = select(0, &rset, &wset, NULL, &timeout);
-		if (nready == SOCKET_ERROR) err_quit("select()");
+		if (nready == SOCKET_ERROR) {
+			err_display("select()");
+			stop->Request();
+			break;
+		}
 		if (nready == 0) continue;     // 시간 초과: 준비된 소켓 없음 → 다시 루프
 
 		// 소켓 셋 검사(1): 클라이언트 접속 수용
@@ -146,9 +167,11 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 			}
 		} /* end of for */
 	} /* end of while (1) */
-
+	while (nTotalSockets > 0)
+		RemoveSocketInfo(nTotalSockets - 1);
 	// 소켓 닫기
 	closesocket(listen_sock);
+	printf("[TCP 서버] 소켓 정리 완료, 스레드 종료\n");
 	return 0;
 }
 
