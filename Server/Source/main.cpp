@@ -1,91 +1,37 @@
+ï»¿// =============================================================================
+// Server/Source/main.cpp â€” ì„œë²„ ë©”ì¸ ìŠ¤ë ˆë“œ
+//  1. ìœˆì† ì´ˆê¸°í™”
+//  2. TCP ìŠ¤ë ˆë“œ ì‹œì‘
+//  3. ê²Œì„ ë£¨í”„ (ì´ˆë‹¹ 30íšŒ) 
+// =============================================================================
 #include "Net/WinsockContext.h"
 #include "Net/NetError.h"
-#include <cstdio>
-#include <cstring>
-
-#define SERVERPORT 9000
-#define BUFSIZE    512
+#include "TcpThread.h"
 
 int main(int argc, char* argv[])
 {
-	int retval;
-
-	// À©¼Ó ÃÊ±âÈ­
+	// 1. ìœˆì† ì´ˆê¸°í™” (í”„ë¡œì„¸ìŠ¤ì—ì„œ í•œ ë²ˆ)
 	net::WinsockContext winsock;
 	if (!winsock.Ok())
 		return 1;
 
-	// ¼ÒÄÏ »ı¼º
-	SOCKET listen_sock = socket(AF_INET, SOCK_STREAM, 0);
-	if (listen_sock == INVALID_SOCKET) err_quit("socket()");
-
-	// bind()
-	struct sockaddr_in serveraddr;
-	memset(&serveraddr, 0, sizeof(serveraddr));
-	serveraddr.sin_family = AF_INET;
-	serveraddr.sin_addr.s_addr = htonl(INADDR_ANY);
-	serveraddr.sin_port = htons(SERVERPORT);
-	retval = bind(listen_sock, (struct sockaddr*)&serveraddr, sizeof(serveraddr));
-	if (retval == SOCKET_ERROR) err_quit("bind()");
-
-	// listen()
-	retval = listen(listen_sock, SOMAXCONN);
-	if (retval == SOCKET_ERROR) err_quit("listen()");
-
-	// µ¥ÀÌÅÍ Åë½Å¿¡ »ç¿ëÇÒ º¯¼ö
-	SOCKET client_sock;
-	struct sockaddr_in clientaddr;
-	int addrlen;
-	char buf[BUFSIZE + 1];
-
-	while (1) {
-		// accept()
-		addrlen = sizeof(clientaddr);
-		client_sock = accept(listen_sock, (struct sockaddr*)&clientaddr, &addrlen);
-		if (client_sock == INVALID_SOCKET) {
-			err_display("accept()");
-			break;
-		}
-
-		// Á¢¼ÓÇÑ Å¬¶óÀÌ¾ğÆ® Á¤º¸ Ãâ·Â
-		char addr[INET_ADDRSTRLEN];
-		inet_ntop(AF_INET, &clientaddr.sin_addr, addr, sizeof(addr));
-		printf("\n[TCP ¼­¹ö] Å¬¶óÀÌ¾ğÆ® Á¢¼Ó: IP ÁÖ¼Ò=%s, Æ÷Æ® ¹øÈ£=%d\n",
-			addr, ntohs(clientaddr.sin_port));
-
-		// Å¬¶óÀÌ¾ğÆ®¿Í µ¥ÀÌÅÍ Åë½Å
-		while (1) {
-			// µ¥ÀÌÅÍ ¹Ş±â
-			retval = recv(client_sock, buf, BUFSIZE, 0);
-			if (retval == SOCKET_ERROR) {
-				err_display("recv()");
-				break;
-			}
-			else if (retval == 0)
-				break;
-
-			// ¹ŞÀº µ¥ÀÌÅÍ Ãâ·Â
-			buf[retval] = '\0';
-			printf("[TCP/%s:%d] %s\n", addr, ntohs(clientaddr.sin_port), buf);
-
-			// µ¥ÀÌÅÍ º¸³»±â
-			retval = send(client_sock, buf, retval, 0);
-			if (retval == SOCKET_ERROR) {
-				err_display("send()");
-				break;
-			}
-		}
-
-		// ¼ÒÄÏ ´İ±â
-		closesocket(client_sock);
-		printf("[TCP ¼­¹ö] Å¬¶óÀÌ¾ğÆ® Á¾·á: IP ÁÖ¼Ò=%s, Æ÷Æ® ¹øÈ£=%d\n",
-			addr, ntohs(clientaddr.sin_port));
+	// 2. TCP ìŠ¤ë ˆë“œ ì‹œì‘
+	HANDLE hTcpThread = CreateThread(NULL, 0, TcpThreadProc, NULL, 0, NULL);
+	if (hTcpThread == NULL) {
+		net::Log("Main", "TCP ìŠ¤ë ˆë“œ ìƒì„± ì‹¤íŒ¨: %lu", GetLastError());
+		return 1;
 	}
 
-	// ¼ÒÄÏ ´İ±â
-	closesocket(listen_sock);
+	// 3. ê²Œì„ ë£¨í”„ (ê³„íšì„œ: ì„œë²„ ë©”ì¸ 30Hz)
+	const DWORD TICK_MS = 1000 / 30;   // ì•½ 33ms
+	int tick = 0;
+	while (1) {
+		Sleep(TICK_MS);                // ì§€ê¸ˆì€ ëŒ€ê¸°ë§Œ. ë‚˜ì¤‘ì— GameServer::DrainCommands, ServerWorld::Tick ...
+		++tick;
+		if (tick % 30 == 0)            // 1ì´ˆì— í•œ ë²ˆë§Œ ì¶œë ¥
+			net::Log("Main", "ê²Œì„ ë£¨í”„ ë™ì‘ ì¤‘ (tick %d)", tick);
+	}
 
-	// À©¼Ó Á¾·á
-	//main ÀÌ ³¡³ª¸ç winsock ¼Ò¸êÀÚ°¡ È£ÃâÇÑ´Ù.
+
 	return 0;
 }
