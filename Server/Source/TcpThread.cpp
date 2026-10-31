@@ -1,0 +1,313 @@
+﻿#include "TcpThread.h"
+#include "Net/NetError.h"
+#include "Net/NetInterface.h"
+#include <cstdio>
+#include <cstring>
+
+#define SERVERPORT  9000
+#define BUFSIZE     NET_MAX_DATA  // 인터페이스의 데이터 크기와 맞춤
+#define SENDBUFSIZE 8192          // 소켓당 미전송 데이터 상한 (넘으면 느린 수신자로 보고 연결 종료)
+
+// 소켓 정보 저장을 위한 구조체와 변수
+struct SOCKETINFO
+{
+	SOCKET sock;
+	char   buf[BUFSIZE + 1];          // 받기용 버퍼
+	int    id;                        // 메인과 대화할 때 쓰는 클라이언트 번호
+	char   addr[INET_ADDRSTRLEN];     //  접속 시 한 번 저장 (로그용)
+	int    port;                      
+	char   sendbuf[SENDBUFSIZE];      // 메인이 요청한 보낼 데이터를 쌓아 두는 곳
+	int    sendlen;                   // sendbuf 에 쌓인 길이
+	int    sendbytes;                 // 그중 이미 보낸 길이
+	bool   closeAfterSend;            // 다 보내면 끊기
+	bool   closing;                   // 이번 루프 끝에 정리할 소켓
+};
+
+static int nTotalSockets = 0;
+static SOCKETINFO* SocketInfoArray[FD_SETSIZE];
+static int nNextClientId = 1;         // 클라이언트 번호 발급용
+
+// 소켓 정보 관리 함수
+static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr);
+static void RemoveSocketInfo(TcpChannel* ch, int nIndex);
+// 추가 함수
+static void DrainSendRequests(TcpChannel* ch);
+static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req);
+static void RemoveClosingSockets(TcpChannel* ch);
+
+DWORD WINAPI TcpThreadProc(LPVOID arg)
+{
+	TcpChannel* ch = (TcpChannel*)arg;     // 큐까지 포함한 TcpChannel
+	int retval;
+
+	// 소켓 생성
+	SOCKET listen_sock = socket(AF_INET, SOCK_STREAM, 0);
+	if (listen_sock == INVALID_SOCKET) {
+		err_display("socket()");
+		ch->stop.Request();
+		return 1;
+	}
+
+	// bind()
+	struct sockaddr_in serveraddr;
+	memset(&serveraddr, 0, sizeof(serveraddr));
+	serveraddr.sin_family = AF_INET;
+	serveraddr.sin_addr.s_addr = htonl(INADDR_ANY);
+	serveraddr.sin_port = htons(SERVERPORT);
+	retval = bind(listen_sock, (struct sockaddr*)&serveraddr, sizeof(serveraddr));
+	if (retval == SOCKET_ERROR) {
+		err_display("bind()");
+		closesocket(listen_sock);
+		ch->stop.Request();
+		return 1;
+	}
+
+	// listen()
+	retval = listen(listen_sock, SOMAXCONN);
+	if (retval == SOCKET_ERROR) {
+		err_display("listen()");
+		closesocket(listen_sock);
+		ch->stop.Request();
+		return 1;
+	}
+
+	// 넌블로킹 소켓으로 전환
+	u_long on = 1;
+	retval = ioctlsocket(listen_sock, FIONBIO, &on);
+	if (retval == SOCKET_ERROR) err_display("ioctlsocket()");
+
+	printf("[TCP 서버] 포트 %d 에서 접속 대기 시작 (select)\n", SERVERPORT);
+
+	// 데이터 통신에 사용할 변수
+	fd_set rset, wset;
+	int nready, addrlen;
+	SOCKET client_sock;
+	struct sockaddr_in clientaddr;
+
+	while (!ch->stop.IsRequested()) {
+		// 메인이 넣은 송신 요청을 꺼내 각 소켓의 sendbuf 에 붙인다
+		DrainSendRequests(ch);
+		RemoveClosingSockets(ch);
+
+		// 소켓 셋 초기화
+		FD_ZERO(&rset);
+		FD_ZERO(&wset);
+		FD_SET(listen_sock, &rset);
+		for (int i = 0; i < nTotalSockets; i++) {
+			//  항상 rset(받기) + 보낼 게 있으면 wset 에도. 게임은 받는 중에도 보낼 게 생기기 때문
+			FD_SET(SocketInfoArray[i]->sock, &rset);
+			if (SocketInfoArray[i]->sendlen > SocketInfoArray[i]->sendbytes)
+				FD_SET(SocketInfoArray[i]->sock, &wset);
+		}
+
+		// select() — 최대 10ms 대기
+		timeval timeout;
+		timeout.tv_sec = 0;
+		timeout.tv_usec = 10 * 1000;
+		nready = select(0, &rset, &wset, NULL, &timeout);
+		if (nready == SOCKET_ERROR) {
+			err_display("select()");
+			ch->stop.Request();
+			break;
+		}
+		if (nready == 0) continue;
+
+		// 소켓 셋 검사(1): 클라이언트 접속 수용
+		if (FD_ISSET(listen_sock, &rset)) {
+			addrlen = sizeof(clientaddr);
+			client_sock = accept(listen_sock, (struct sockaddr*)&clientaddr, &addrlen);
+			if (client_sock == INVALID_SOCKET) {
+				err_display("accept()");
+			}
+			else if (!AddSocketInfo(client_sock, &clientaddr)) {
+				closesocket(client_sock);
+			}
+			else {
+				// 접속 사실을 메인에 알린다
+				SOCKETINFO* ptr = SocketInfoArray[nTotalSockets - 1];
+				printf("\n[TCP 서버] 클라이언트 접속: IP 주소=%s, 포트 번호=%d (id %d)\n",
+					ptr->addr, ptr->port, ptr->id);
+
+				NetEvent ev;
+				memset(&ev, 0, sizeof(ev));
+				ev.type = NET_CONNECTED;
+				ev.clientId = ptr->id;
+				strcpy(ev.addr, ptr->addr);
+				ev.port = ptr->port;
+				if (!ch->recvQueue.Push(ev))
+					printf("[TCP 서버] 수신 큐가 가득 참: 접속 이벤트 버림 (id %d)\n", ptr->id);
+			}
+			if (--nready <= 0)
+				continue;
+		}
+
+		// 소켓 셋 검사(2): 데이터 통신
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing) continue;
+
+			if (FD_ISSET(ptr->sock, &rset)) {
+				// 데이터 받기
+				retval = recv(ptr->sock, ptr->buf, BUFSIZE, 0);
+				if (retval == SOCKET_ERROR) {
+					if (WSAGetLastError() != WSAECONNRESET)   // 상대가 강제로 끊은 경우는 흔하므로 로그 생략
+						err_display("recv()");
+					ptr->closing = true; 
+				}
+				else if (retval == 0) {
+					ptr->closing = true;                       //정상 종료
+				}
+				else {
+					// 메인에 전달만 한다. 무엇을 보낼지는 메인이 결정.
+					NetEvent ev;
+					memset(&ev, 0, sizeof(ev));
+					ev.type = NET_RECEIVED;
+					ev.clientId = ptr->id;
+					strcpy(ev.addr, ptr->addr);
+					ev.port = ptr->port;
+					memcpy(ev.data, ptr->buf, retval);
+					ev.data[retval] = '\0';
+					ev.len = retval;
+					if (!ch->recvQueue.Push(ev))
+						printf("[TCP 서버] 수신 큐가 가득 참: 데이터 버림 (id %d)\n", ptr->id);
+				}
+			}
+
+			//같은 차례에 받기와 보내기를 모두 할 수 있다.
+			if (!ptr->closing && FD_ISSET(ptr->sock, &wset)) {
+				// 데이터 보내기 (보낸 위치 sendbytes 부터 남은 만큼)
+				retval = send(ptr->sock, ptr->sendbuf + ptr->sendbytes,
+					ptr->sendlen - ptr->sendbytes, 0);
+				if (retval == SOCKET_ERROR) {
+					if (WSAGetLastError() != WSAEWOULDBLOCK) {
+						err_display("send()");
+						ptr->closing = true;
+					}
+				}
+				else {
+					ptr->sendbytes += retval;
+					// 쌓인 데이터를 모두 보냈는지 체크
+					if (ptr->sendlen == ptr->sendbytes) {
+						ptr->sendlen = ptr->sendbytes = 0;
+						if (ptr->closeAfterSend)
+							ptr->closing = true;               // 마지막 안내까지 보냈으면 끊기
+					}
+				}
+			}
+		} /* end of for */
+
+		RemoveClosingSockets(ch);                              // 끊을 소켓 정리
+	} /* end of while */
+
+	// 종료 요청: 남은 클라이언트 모두 정리
+	while (nTotalSockets > 0)
+		RemoveSocketInfo(ch, nTotalSockets - 1);
+
+	closesocket(listen_sock);
+	printf("[TCP 서버] 소켓 정리 완료, 스레드 종료\n");
+	return 0;
+}
+
+// 소켓 정보 추가
+static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
+{
+	if (nTotalSockets >= FD_SETSIZE - 1) {                    // listen 소켓 자리 1개를 남김
+		printf("[오류] 소켓 정보를 추가할 수 없습니다!\n");
+		return false;
+	}
+	SOCKETINFO* ptr = new SOCKETINFO;
+	if (ptr == NULL) {
+		printf("[오류] 메모리가 부족합니다!\n");
+		return false;
+	}
+	ptr->sock = sock;
+	ptr->id = nNextClientId++;
+	inet_ntop(AF_INET, &clientaddr->sin_addr, ptr->addr, sizeof(ptr->addr));
+	ptr->port = ntohs(clientaddr->sin_port);
+	ptr->sendlen = 0;
+	ptr->sendbytes = 0;
+	ptr->closeAfterSend = false;
+	ptr->closing = false;
+	SocketInfoArray[nTotalSockets++] = ptr;
+	return true;
+}
+
+// 소켓 정보 삭제
+static void RemoveSocketInfo(TcpChannel* ch, int nIndex)
+{
+	SOCKETINFO* ptr = SocketInfoArray[nIndex];
+
+	printf("[TCP 서버] 클라이언트 종료: IP 주소=%s, 포트 번호=%d (id %d)\n",
+		ptr->addr, ptr->port, ptr->id);
+
+	// 소켓 닫기
+	closesocket(ptr->sock);
+
+	// 연결이 끝났음을 메인에 알린다 (메인은 이 통지를 받고 세션을 정리)
+	NetEvent ev;
+	memset(&ev, 0, sizeof(ev));
+	ev.type = NET_DISCONNECTED;
+	ev.clientId = ptr->id;
+	strcpy(ev.addr, ptr->addr);
+	ev.port = ptr->port;
+	ch->recvQueue.Push(ev);
+
+	delete ptr;
+
+	// 배열 정리: 마지막 원소를 지운 자리로 옮긴다 (교재)
+	if (nIndex != (nTotalSockets - 1))
+		SocketInfoArray[nIndex] = SocketInfoArray[nTotalSockets - 1];
+	--nTotalSockets;
+}
+
+// closing 표시된 소켓을 뒤에서부터 지운다 (앞으로 지우면 옮겨 온 원소를 건너뜀)
+static void RemoveClosingSockets(TcpChannel* ch)
+{
+	for (int i = nTotalSockets - 1; i >= 0; i--) {
+		if (SocketInfoArray[i]->closing)
+			RemoveSocketInfo(ch, i);
+	}
+}
+
+// 메인의 송신 요청을 꺼내 해당 소켓의 sendbuf 에 붙인다 (실제 send 는 select 루프에서)
+static void DrainSendRequests(TcpChannel* ch)
+{
+	NetSendRequest req;
+	int count = 0;
+	while (count < 64 && ch->sendQueue.TryPop(req)) {          // 한 번에 너무 많이 꺼내지 않도록 제한
+		count++;
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing) continue;
+			if (req.clientId == NET_ALL_CLIENTS || req.clientId == ptr->id)
+				QueueSend(ptr, &req);
+		}
+		// 대상 id 가 없으면(이미 끊긴 클라이언트) 아무것도 하지 않고 버린다
+	}
+}
+
+static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
+{
+	// 이미 보낸 앞부분은 버리고 남은 데이터를 앞으로 당긴다
+	if (ptr->sendbytes > 0) {
+		memmove(ptr->sendbuf, ptr->sendbuf + ptr->sendbytes, ptr->sendlen - ptr->sendbytes);
+		ptr->sendlen -= ptr->sendbytes;
+		ptr->sendbytes = 0;
+	}
+
+	// 상한 초과: 상대가 받지 못하고 있음 → 연결 종료 (계획서: 미전송 데이터 누적량 제한)
+	if (ptr->sendlen + req->len > SENDBUFSIZE) {
+		printf("[TCP 서버] id %d 미전송 데이터 상한 초과 → 연결 종료\n", ptr->id);
+		ptr->closing = true;
+		return;
+	}
+
+	memcpy(ptr->sendbuf + ptr->sendlen, req->data, req->len);
+	ptr->sendlen += req->len;
+
+	if (req->closeAfterSend) {
+		ptr->closeAfterSend = true;
+		if (ptr->sendlen == 0)            // 보낼 것 없이 끊기만 요청한 경우
+			ptr->closing = true;
+	}
+}
