@@ -1,7 +1,8 @@
 #include "string.h"
 #include "MessageType.h"
 
-template <typename T,char* pResult>
+template <typename T>
 void TcpCodecEncode(T* pData, const char* pResult);
-bool TcpCodecTryDecode(char* pInputQueue, std::queue<MsgMain>*);
+template <typename T>
+bool TcpCodecTryDecode(char* pInputQueue, std::queue<T>*);
 

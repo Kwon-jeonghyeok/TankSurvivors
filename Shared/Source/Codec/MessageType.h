@@ -12,7 +12,6 @@
 * 시간 단위로 float 혹은 std::uint32_t?
 */
 
-#include <stack>
 #include <queue>
 #ifndef INCLUDE_CSTDINT
 #include <cstdint>		//cstdint 관련 오류 생길 시 확인 
@@ -29,7 +28,7 @@ msg_InputCmd, msg_PlayerState, msg_MonsterState, msg_BossState, msg_ProjectileSt
 
 struct MessageStruct
 {
-	MsgHeaderFront headerA;
+	MsgHeaderFront Head;
 	MsgMain Main;
 };
 
@@ -41,17 +40,6 @@ struct MsgHeaderFront				//현재 총 8byte, 공용 사용
 };
 
 struct MsgMain{};
-
-struct MsgSceneScreenshot: public MsgMain	//현재 총 8byte, 서버->클라, 플레이어/보스/적/투사체(/아이템)은 배열의 형태로 전달 예정.
-{
-	std::uint8_t playerNum;
-	std::uint8_t bossNum;
-	std::uint16_t enemyNum;
-	std::uint16_t projectileNum;
-	std::uint16_t dropNum;		//당장은 경험치 구슬 외의 특수 아이템만을 보여준다고 가정하고, 만일을 대비해 넣어둘 예정. 추후 제거될 가능성 높음
-	std::stack<MsgEntityDisp> entityList;	//codex로 생성 시 반드시 playerNum~dropNum의 합이 entityList의 길이와 일치해야 함.
-	//stack를 굳이 사용하는 이유는 없고, queue 사용 시 생각하지 않고 짜면 최적화 이슈가 생겨서 그럼.
-};
 
 struct MsgUserInput : public MsgMain				//현재 총 26byte 클라->서버
 {
@@ -108,11 +96,6 @@ struct MsgParticle : public MsgGameEvent	//30byte. 크기 줄이는 것 필요?
 	std::uint8_t extraInfo;			//1바이트		추가적 정보.
 };
 
-struct MsginLobby : public MsgGameEvent
-{
-	//Type으로 전부 처리될 듯?
-};
-
 struct MsgPickUp : public MsgGameEvent	//6byte, 개체를 획득 시 획득한 플레이어의 클라이언트에게 송신.
 {
 	std::uint32_t pId;				//4byte, 획득한 개체의 ID.
@@ -138,17 +121,24 @@ struct PlayerStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 �
 	std::uint8_t extraBools;	//1byte, 전체 치유/부활/돌진 등을 여기의 값으로 처리할 예정.
 };
 
-struct PlayerUpgrade : public MsgGameEvent
+struct PlayerUpgrade : public MsgGameEvent //4byte
 {
-	std::uint8_t Choice[3];	//코덱에선 1~2byte 안에 선택지 3개를 모두 집어넣을 예정
+	std::uint8_t Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣어볼 예정
 };
 
-struct PlayerSelect : public MsgGameEvent
-{
-	//MsgGameEvent의 pType가 결정에 대한 정보를 내포.
-};
+/*
+* 
+*MsgGameEvent의 pType가 PlayerSelect/GameStatusChange/MsginLobby에 대한 정보를 내포,
+* 
+*/
 
-struct GameStatusChange : public MsgGameEvent
+/*
+*PING/PONG으로 통신 딜레이를 확인할 때만 필요, 이외엔 그냥 MsgGameEvent로 처리 가능
+*/
+/*
+struct PingPong : public MsgGameEvent
 {
-	//MsgGameEvent의 pType가 결정에 대한 정보를 내포.
+	//float Sendertime;
+	//MsgGameEvent의 pType가 Ping/Pong 여부를 내포.
 };
+*/
