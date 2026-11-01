@@ -10,6 +10,7 @@
 */
 
 #include <stack>
+#include <queue>
 #ifndef INCLUDE_CSTDINT
 #include <cstdint>		//cstdint 관련 오류 생길 시 확인 
 #define INCLUDE_CSTDINT
@@ -23,6 +24,12 @@ enum MessageType{
 msg_InputCmd, msg_PlayerState, msg_MonsterState, msg_BossState, msg_ProjectileState, msg_DropState, msg_GameEvent
 };
 
+struct MessageStruct
+{
+	MsgHeaderFront headerA;
+	MsgMain Main;
+};
+
 struct MsgHeaderFront				//현재 총 8byte, 공용 사용
 {
 	MessageType pType;				//4byte
@@ -30,7 +37,9 @@ struct MsgHeaderFront				//현재 총 8byte, 공용 사용
 	//int pMsgLen;					//4byte			pType에 따라 MessageHeaderFront 직후 제공하는 추가 정보로 크기 별도로 계산
 };
 
-struct MsgSceneScreenshot	//현재 총 8byte, 서버->클라, 플레이어/보스/적/투사체(/아이템)은 배열의 형태로 전달 예정.
+struct MsgMain{};
+
+struct MsgSceneScreenshot: public MsgMain	//현재 총 8byte, 서버->클라, 플레이어/보스/적/투사체(/아이템)은 배열의 형태로 전달 예정.
 {
 	std::int8_t playerNum;
 	std::int8_t bossNum;
@@ -41,7 +50,7 @@ struct MsgSceneScreenshot	//현재 총 8byte, 서버->클라, 플레이어/보스/적/투사체(/
 	//stack를 굳이 사용하는 이유는 없고, queue 사용 시 생각하지 않고 짜면 최적화 이슈가 생겨서 그럼.
 };
 
-struct MsgUserInput						//현재 총 26byte 클라->서버
+struct MsgUserInput : public MsgMain				//현재 총 26byte 클라->서버
 {
 	std::uint32_t pSequenceNumber;	//	4byte		입력 순서.
 	std::byte keys[1];				//	1byte		전후좌우/점프 입력 여부당 1비트로 총 5비트만 사용 중. 산술연산 지원하지 않으니 비트 연산자만 사용할 것.	
@@ -81,7 +90,7 @@ struct MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
 	std::uint32_t pExpireTime;		//4바이트		예정된 디스폰 시점
 };
 
-struct MsgGameEvent	//현재 그 자체로썬 1byte
+struct MsgGameEvent : public MsgMain	//현재 그 자체로썬 1byte
 {
 	std::uint8_t pType;				//1바이트		이벤트 타입
 };
@@ -132,6 +141,11 @@ struct PlayerUpgrade : public MsgGameEvent
 };
 
 struct PlayerSelect : public MsgGameEvent
+{
+	//MsgGameEvent의 pType가 결정에 대한 정보를 내포.
+};
+
+struct GameStatusChange : public MsgGameEvent
 {
 	//MsgGameEvent의 pType가 결정에 대한 정보를 내포.
 };
