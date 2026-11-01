@@ -19,17 +19,22 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Source\Net\UdpCodec.cpp" />
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
     <ClCompile Include="Source\SharedInfo.cpp" />
+    <ClCompile Include="TcpCodec.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Net\MessageType.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
     <ClInclude Include="Source\SharedInfo.h" />
+    <ClInclude Include="TcpCodec.h" />
+    <ClInclude Include="UdpCodec.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
