@@ -7,6 +7,9 @@
 * 
 * 각 구조체에 대응되는 함수로 데이터 불러오기? 코덱 만들 때 고려 필요할 듯.
 * 생성자 필요...
+* 
+* 위치 좌표로 glm::vec3 또는 float[3]?
+* 시간 단위로 float 혹은 std::uint32_t?
 */
 
 #include <stack>
@@ -41,11 +44,11 @@ struct MsgMain{};
 
 struct MsgSceneScreenshot: public MsgMain	//현재 총 8byte, 서버->클라, 플레이어/보스/적/투사체(/아이템)은 배열의 형태로 전달 예정.
 {
-	std::int8_t playerNum;
-	std::int8_t bossNum;
-	std::int16_t enemyNum;
-	std::int16_t projectileNum;
-	std::int16_t dropNum;		//당장은 경험치 구슬 외의 특수 아이템만을 보여준다고 가정하고, 만일을 대비해 넣어둘 예정. 추후 제거될 가능성 높음
+	std::uint8_t playerNum;
+	std::uint8_t bossNum;
+	std::uint16_t enemyNum;
+	std::uint16_t projectileNum;
+	std::uint16_t dropNum;		//당장은 경험치 구슬 외의 특수 아이템만을 보여준다고 가정하고, 만일을 대비해 넣어둘 예정. 추후 제거될 가능성 높음
 	std::stack<MsgEntityDisp> entityList;	//codex로 생성 시 반드시 playerNum~dropNum의 합이 entityList의 길이와 일치해야 함.
 	//stack를 굳이 사용하는 이유는 없고, queue 사용 시 생각하지 않고 짜면 최적화 이슈가 생겨서 그럼.
 };
@@ -127,11 +130,11 @@ struct MsgEnterLobby : public MsgGameEvent //5byte, 개체 하나가 삭제될 때 실행.
 	//미래에 추가 필요...
 };
 
-struct PlayerStatusChange : public MsgGameEvent	//8byte, 개체의 체력/경험치가 변동될 경우(피해 입음/치유됨) 실행. 사망/부활/버프 등을 겸함
+struct PlayerStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 변동될 경우(피해 입음/치유됨) 실행. 사망/부활/버프 등을 겸함
 {
 	std::uint32_t pId;			//4byte, 변동 있는 대상의 ID.
-	std::uint16_t Health;		//2byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
-	std::uint16_t Health;		//2byte, 변동 이후 대상의 경험치. 변화량이 아님을 유의.
+	float Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
+	float Exp;		//4byte, 변동 이후 대상의 경험치. 변화량이 아님을 유의.
 	std::uint8_t extraBools;	//1byte, 전체 치유/부활/돌진 등을 여기의 값으로 처리할 예정.
 };
 
