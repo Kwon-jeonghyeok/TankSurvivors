@@ -47,7 +47,6 @@ struct MsgUserInput : public MsgMain				//현재 총 26byte 클라->서버
 	std::byte keys[1];				//	1byte		전후좌우/점프 입력 여부당 1비트로 총 5비트만 사용 중. 산술연산 지원하지 않으니 비트 연산자만 사용할 것.	
 };
 
-//MsgEntityDisp와 그 자식들은 Codec에 직접 입력되지 않음
 struct MsgEntityDisp				//총 21바이트
 {
 	std::uint32_t pId;				//4바이트
@@ -96,7 +95,7 @@ struct MsgParticle : public MsgGameEvent	//30byte. 크기 줄이는 것 필요?
 	std::uint8_t extraInfo;			//1바이트		추가적 정보.
 };
 
-struct MsgPickUp : public MsgGameEvent	//6byte, 개체를 획득 시 획득한 플레이어의 클라이언트에게 송신.
+struct MsgPickedUp : public MsgGameEvent	//6byte, 개체를 획득 시 획득한 플레이어의 클라이언트에게 송신.
 {
 	std::uint32_t pId;				//4byte, 획득한 개체의 ID.
 	std::uint8_t pType;				//1byte, 획득한 개체의 종류.
@@ -113,7 +112,7 @@ struct MsgEnterLobby : public MsgGameEvent //5byte, 개체 하나가 삭제될 때 실행.
 	//미래에 추가 필요...
 };
 
-struct PlayerStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 변동될 경우(피해 입음/치유됨) 실행. 사망/부활/버프 등을 겸함
+struct MsgStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 변동될 경우(피해 입음/치유됨) 실행. 사망/부활/버프 등을 겸함
 {
 	std::uint32_t pId;			//4byte, 변동 있는 대상의 ID.
 	float Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
@@ -121,7 +120,7 @@ struct PlayerStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 �
 	std::uint8_t extraBools;	//1byte, 전체 치유/부활/돌진 등을 여기의 값으로 처리할 예정.
 };
 
-struct PlayerUpgrade : public MsgGameEvent //4byte
+struct MsgUpgrade : public MsgGameEvent //4byte
 {
 	std::uint8_t Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣어볼 예정
 };

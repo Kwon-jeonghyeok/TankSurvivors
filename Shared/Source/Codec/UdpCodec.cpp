@@ -7,7 +7,31 @@ void UdpCodecEncode<typename MsgHeaderFront>(T* pData, const char* pResult)
 };
 
 template <typename T>
-void UdpCodecEncode<typename MsgSceneScreenshot>(T* pData, const char* pResult)
+void UdpCodecEncode<typename MsgPlayerDisp>(T* pData, const char* pResult)
+{
+
+};
+
+template <typename T>
+void UdpCodecEncode<typename MsgMonsterDisp>(T* pData, const char* pResult)
+{
+
+};
+
+template <typename T>
+void UdpCodecEncode<typename MsgBossDisp>(T* pData, const char* pResult)
+{
+
+};
+
+template <typename T>
+void UdpCodecEncode<typename MsgProjectileDisp>(T* pData, const char* pResult)
+{
+
+};
+
+template <typename T>
+void UdpCodecEncode<typename MsgDropDisp>(T* pData, const char* pResult)
 {
 
 };
