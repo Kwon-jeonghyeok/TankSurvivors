@@ -13,6 +13,8 @@
 * 
 * 현재 TCP/UDP 상관없이, 송신 측에서 대상의 IP를 기반으로 플레이어를 판단한다 가정 중
 */
+#ifndef MSGTYPE_H
+#define MSGTYPE_H
 
 #include <queue>
 #ifndef INCLUDE_CSTDINT
@@ -30,14 +32,6 @@ msg_GameEvent, msg_Particle, msg_PickedUp, msg_DelObj, msg_EnterLobby, msg_Upgra
 msg_GameStateChange, msg_MsginLobby, msg_Pingpong
 };//현재 개수 19개
 
-class MessageStruct		//현재 codec에서 입력용으로는 사용하지 않을 예정
-{
-public:
-	MsgHeaderFront Head;
-	MsgGeneral* Main;
-	MessageStruct(MsgHeaderFront Head) { this->Head = Head; };
-};
-
 class MsgGeneral
 {
 public:
@@ -48,11 +42,20 @@ class MsgHeaderFront				//현재 총 12byte, 공용 사용, 반환용? 추후 생략될 수도 있
 {
 public:
 	MessageType msgType;			//4byte			EntityDisp 객체의 변수와의 이름 중복 때문에 변수 이름 바꿈
-	std::uint32_t m_OtherTime;		//4byte			변수 이름 편의에 따라 바꿔야 함
+	std::uint32_t m_OtherTime=0;		//4byte			변수 이름 편의에 따라 바꿔야 함
 	std::uint32_t m_Size=0;			//4byte			기본=0,크기 송신용, 자동 생성이 목표
 
 	MsgHeaderFront() { msgType = msg_Null; };
 	MsgHeaderFront(MessageType msgType, std::uint32_t m_OtherTime) { this->msgType = msgType; this->m_OtherTime = m_OtherTime; };
+};
+
+class MessageStruct		//현재 codec에서 입력용으로는 사용하지 않을 예정
+{
+public:
+	MsgHeaderFront Head;
+	MsgGeneral* Main = NULL;
+	MessageStruct() {};
+	MessageStruct(MsgHeaderFront Head) { this->Head = Head; };
 };
 
 class MsgUserInput : public MsgGeneral				//현재 총 26byte 클라->서버
@@ -104,7 +107,7 @@ public:
 struct MsgGameEvent : public MsgGeneral	//현재 그 자체로썬 1byte
 {
 public:
-	std::uint8_t m_Type;				//1바이트		이벤트 타입
+	std::uint8_t m_Type=0;				//1바이트		이벤트 타입
 };
 
 struct MsgParticle : public MsgGameEvent	//30byte. 크기 줄이는 것 필요?
@@ -164,6 +167,8 @@ struct MsginLobby : public MsgGameEvent {};
 struct PingPong : public MsgGameEvent	//5byte
 {
 public:
-	float m_Sendertime;	//4byte.
-	//MsgGameEvent의 pType가 Ping/Pong 여부를 내포.
+	float m_Sendertime=0;	//4byte.
+	PingPong() {};
+	PingPong(uint8_t m_Type, float m_Sendertime) { this->m_Type = m_Type; this->m_Sendertime = m_Sendertime;};
 };
+#endif

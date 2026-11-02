@@ -3,9 +3,9 @@
 
 std::string TcpCodecHeaderEncode(MessageType msgType, std::uint32_t m_OtherTime, std::uint32_t m_Size)
 {
-	std::bitset<96> result(htonf(m_Size));
-	result = result^std::bitset<96>(htonf(m_OtherTime)) << 32;
-	result = result^std::bitset<96>(htonf(msgType)) << 64;
+	std::bitset<96> result(htonf((float)m_Size));
+	result = result^std::bitset<96>(htonf((float)m_OtherTime)) << 32;
+	result = result^std::bitset<96>(htonf((float)msgType)) << 64;
 	return result.to_string();
 }
 // ----------------------------------------
@@ -15,6 +15,7 @@ std::string TcpCodecHeaderEncode(MessageType msgType, std::uint32_t m_OtherTime,
 // 
 // pData에게서 스스로 msgType를 가져오도록 바꿀 수 있을지도?
 // ----------------------------------------
+
 std::uint32_t TcpCodecEncode(std::any pData, MessageType msgType, char* pResult, std::uint32_t time)//크기 반환
 {
 	std::uint32_t returnSize = 0;
@@ -29,13 +30,13 @@ std::uint32_t TcpCodecEncode(std::any pData, MessageType msgType, char* pResult,
 			pResult = new char[TCP_BUFSIZE];
 			std::string resultStr = TcpCodecHeaderEncode(msgType, time, m_Size);
 			resultStr += (char)pDataDerived->m_Type;
-			resultStr += (char*)htonf(pDataDerived->m_Sendertime);
+			resultStr += (char*)htonf((float)(pDataDerived->m_Sendertime));
 			resultStr += "\0";
 #ifdef TCPCODEC_PRINT_RESULT
 			std::cout << resultStr;
 #endif
 			strcpy_s(pResult, TCP_BUFSIZE, resultStr.c_str());
-			return m_Size;
+			returnSize = m_Size;
 		}
 		default:
 		{
@@ -78,9 +79,9 @@ bool TcpCodecTryDecode (const char* pInput, MessageStruct* pOutput)
 		{
 		case msg_Pingpong:
 		{
-			PingPong *newMain = new PingPong;
-			newMain->m_Type= (uint32_t)(InputStr.substr(12, 1).c_str());
-			newMain->m_Sendertime = (MessageType)ntohf((uint32_t)(InputStr.substr(13, 4).c_str()));
+			PingPong *newMain = new PingPong();
+			newMain->m_Type= (uint8_t)(InputStr.substr(12, 1).c_str());
+			newMain->m_Sendertime = (float)ntohf((uint32_t)(InputStr.substr(13, 4).c_str()));
 			pOutput->Main = newMain;
 			break;
 		}
