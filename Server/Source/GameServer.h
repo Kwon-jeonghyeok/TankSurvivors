@@ -6,6 +6,7 @@
 #include "Net/NetError.h"
 #include "Net/NetInterface.h"
 #include "TcpThread.h"
+#include "ServerWorld.h"
 
 class GameServer
 {
@@ -30,4 +31,5 @@ private:
 	HANDLE		m_hTcpThread;
 	int			m_lastClientId;
 
+	ServerWorld m_world;
 };
