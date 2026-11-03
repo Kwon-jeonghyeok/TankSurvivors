@@ -1,3 +1,5 @@
+#include "Net/WinsockContext.h"     // winsock2.h 가 windows.h 보다 먼저 와야 해서 맨 위에
+#include "ClientNet.h"
 #include <iostream>
 #include <vector>
 #include <gl/glew.h>
@@ -13,11 +15,20 @@
 #include "Monster.h"
 #include "Bullet.h"
 
+
 void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 {
+	net::WinsockContext winsock;
+	if (!winsock.Ok()) return;
+
+	// 서버 주소: 실행 인자로 받고, 없으면 내 컴퓨터 (교재 TCPClient 와 같은 방식)
+	const char* serverIp = (argc > 1) ? argv[1] : "127.0.0.1";
+
 	srand(static_cast<unsigned int>(time(NULL))); // 시드 초기화
 	//--- 윈도우 생성하기
 	glutInit(&argc, argv);
+	// q 키(glutLeaveMainLoop)나 창 닫기 때 exit() 하지 말고 glutMainLoop 에서 돌아오게 함
+	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
 	glutInitWindowPosition(0, 0);
 	glutInitWindowSize(SCR_WIDTH, SCR_HEIGHT);
@@ -59,7 +70,10 @@ void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 	glutMouseFunc(Mouse);
 	glutPassiveMotionFunc(PassiveMotion);
 	glutTimerFunc(0, Timer, 0);
+
+	StartNetwork(serverIp, 9000);
 	glutMainLoop();
+	StopNetwork();
 
 	glDisable(GL_DEPTH_TEST);
 }

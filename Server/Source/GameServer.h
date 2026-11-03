@@ -5,6 +5,7 @@
 #include "Net/WinsockContext.h"
 #include "Net/NetError.h"
 #include "Net/NetInterface.h"
+#include "Net/TcpFrame.h"
 #include "TcpThread.h"
 #include "ServerWorld.h"
 
