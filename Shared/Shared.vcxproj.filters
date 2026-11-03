@@ -24,6 +24,9 @@
     <ClCompile Include="Source\Net\NetError.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Net\TcpFrame.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\SharedInfo.h">
@@ -42,6 +45,9 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Source\Net\NetInterface.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Net\TcpFrame.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>

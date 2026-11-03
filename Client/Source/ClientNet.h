@@ -7,3 +7,7 @@ void ProcessNetwork();                               // Timer 에서 매 프레임 호�
 bool SendToServer(const char* data, int len);        // 송신 요청을 큐에 넣음
 bool SendTextToServer(const char* text);
 bool IsConnected();
+
+bool SendFrameToServer(unsigned short type, const void* payload, int len);
+void TestSendSplit(int part);     // [시험] 프레임을 둘로 나눠 보내기 (1: 앞 3바이트, 2: 나머지)
+void TestSendTwoFrames();         // [시험] 프레임 2개를 한 번에 붙여 보내기

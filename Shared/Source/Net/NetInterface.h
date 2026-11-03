@@ -28,11 +28,12 @@ enum NetEventType
 struct NetEvent
 {
 	NetEventType type;
-	int  clientId;                     // 소켓 대신 쓰는 클라이언트 번호 (1, 2, 3, ...)
-	char addr[INET_ADDRSTRLEN];        // 접속 IP (로그용)
-	int  port;                         // 접속 포트 (로그용)
-	char data[NET_MAX_DATA + 1];       // NET_RECEIVED 일 때 받은 데이터
-	int  len;                          // data 길이
+	int  clientId;
+	char addr[INET_ADDRSTRLEN];
+	int  port;
+	unsigned short msgType;            // ← 추가: 프레임의 type
+	char data[NET_MAX_DATA + 1];       // NET_RECEIVED: 이제 "프레임 1개의 payload"
+	int  len;
 };
 
 // ---- 메인 → TCP 스레드 : 누구에게 무엇을 보내라 ----------------------------------

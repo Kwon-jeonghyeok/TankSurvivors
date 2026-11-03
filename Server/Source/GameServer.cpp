@@ -43,11 +43,14 @@ int GameServer::Run()
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
-			case NET_RECEIVED:
-				net::Log("GameServer", "id %d 에서 %d 바이트 수신: %s", ev.clientId, ev.len, ev.data);
-				// 지금은 받은 그대로 돌려준다 (나중에: 요청 판정 → 결과 전송)
-				SendToClient(m_tcpChannel, ev.clientId, ev.data, ev.len);
+			case NET_RECEIVED: {
+				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
+					ev.clientId, ev.msgType, ev.len, ev.data);
+				char frame[TCP_MAX_FRAME];
+				int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
+				if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
 				break;
+			}
 			case NET_DISCONNECTED:
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId) m_lastClientId = 0;
@@ -102,5 +105,8 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 
 void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend)
 {
-	SendToClient(ch, clientId, text, (int)strlen(text), closeAfterSend);
+	char frame[TCP_MAX_FRAME];
+	int n = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
+	if (n < 0) { net::Log("GameServer", "프레임 생성 실패 (너무 김)"); return; }
+	SendToClient(ch, clientId, frame, n, closeAfterSend);
 }

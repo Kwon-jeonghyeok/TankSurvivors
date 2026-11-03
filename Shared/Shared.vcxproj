@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Net\NetError.cpp" />
+    <ClCompile Include="Source\Net\TcpFrame.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
     <ClCompile Include="Source\SharedInfo.cpp" />
   </ItemGroup>
@@ -28,6 +29,7 @@
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
+    <ClInclude Include="Source\Net\TcpFrame.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
     <ClInclude Include="Source\SharedInfo.h" />
   </ItemGroup>

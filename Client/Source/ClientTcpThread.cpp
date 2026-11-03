@@ -1,5 +1,6 @@
 #include "ClientTcpThread.h"
 #include "Net/NetError.h"
+#include "Net/TcpFrame.h"
 #include <cstring>
 
 #define BUFSIZE NET_MAX_DATA
@@ -50,10 +51,11 @@ HANDLE StartClientTcp(TcpChannel* ch, const char* serverIp, int port)
 }
 
 // 메인에 사건을 알린다 (서버의 NetEvent 와 같은 형식, 클라는 clientId = 0)
-static void PushEvent(TcpChannel* ch, NetEventType type, const char* data = nullptr, int len = 0)
+static void PushEvent(TcpChannel* ch, NetEventType type, const char* data = nullptr, int len = 0, unsigned short msgType = 0)
 {
 	NetEvent ev;
 	memset(&ev, 0, sizeof(ev));
+	ev.msgType = msgType;
 	ev.type = type;
 	strcpy(ev.addr, g_serverIp);
 	ev.port = g_serverPort;
@@ -105,6 +107,7 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 
 	char buf[BUFSIZE + 1];
 	SendBuffer sb;
+	RecvBuffer rb;
 	fd_set rset, wset;
 	
 	while (!ch->stop.IsRequested()) {
@@ -138,9 +141,22 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 				break;
 			}
 			else {
-				buf[retval] = '\0';
-				net::Log("TCP 클라", "%d바이트 수신: %s", retval, buf);
-				PushEvent(ch, NET_RECEIVED, buf, retval);
+				if (!rb.Append(buf, retval)) {
+					net::Log("TCP 클라", "수신 버퍼 초과 → 연결 종료");
+					break;
+				}
+				uint16_t type;
+				char payload[TCP_MAX_PAYLOAD + 1];
+				int  plen;
+				FrameResult fr;
+				while ((fr = rb.TryPopFrame(type, payload, plen)) == FrameResult::Ok) {
+					payload[plen] = '\0';
+					PushEvent(ch, NET_RECEIVED, payload, plen, type);
+				}
+				if (fr == FrameResult::Error) {
+					net::Log("TCP 클라", "잘못된 프레임 → 연결 종료");
+					break;
+				}
 			}
 		}
 
