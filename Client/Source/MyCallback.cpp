@@ -207,13 +207,11 @@ GLvoid Reshape(int w, int h) {
 }
 
 GLvoid Keyboard(unsigned char key, int x, int y) {
-	if (key == 't') {                       // [임시] 통신 시험: 서버로 문자열 전송
+	if (key == 't') {                       // [임시] 통신 시험: 서버로 문자열 전송, protocol 적용시 삭제
 		SendTextToServer("hello from client\r\n");
 		return;
 	}
-	if (key == 'y') { TestSendSplit(1); return; }     // [임시] 부분 수신 시험 ①
-	if (key == 'u') { TestSendSplit(2); return; }     // [임시] 부분 수신 시험 ②
-	if (key == 'i') { TestSendTwoFrames(); return; }  // [임시] 붙어 온 프레임 시험
+
 	// 타이틀 화면에서 스페이스바 처리
 	if (currentScene == STATE_TITLE) {
 		if (key == ' ') {

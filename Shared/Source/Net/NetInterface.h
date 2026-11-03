@@ -21,7 +21,7 @@
 enum NetEventType
 {
 	NET_CONNECTED,       // 클라이언트 접속
-	NET_RECEIVED,        // 데이터 수신 (TCP 는 바이트 스트림: 메시지 경계는 보장 안 됨)
+	NET_RECEIVED,        // 프레임 1개 수신 (type 은 msgType, 내용은 data/len)
 	NET_DISCONNECTED,    // 연결 종료 (정상 종료·오류·강제 종료 모두)
 };
 
@@ -31,8 +31,8 @@ struct NetEvent
 	int  clientId;
 	char addr[INET_ADDRSTRLEN];
 	int  port;
-	unsigned short msgType;            // ← 추가: 프레임의 type
-	char data[NET_MAX_DATA + 1];       // NET_RECEIVED: 이제 "프레임 1개의 payload"
+	unsigned short msgType;            // 프레임의 type (NET_RECEIVED 일 때)
+	char data[NET_MAX_DATA + 1];       // 프레임 1개의 payload (+ 로그용 '\0')
 	int  len;
 };
 

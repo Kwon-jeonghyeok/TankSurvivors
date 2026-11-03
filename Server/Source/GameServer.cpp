@@ -103,7 +103,11 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 	NetSendRequest req;
 	memset(&req, 0, sizeof(req));
 	req.clientId = clientId;
-	req.len = (len > NET_MAX_DATA) ? NET_MAX_DATA : len;
+	if (len > NET_MAX_DATA) {
+		net::Log("GameServer", "송신 데이터가 너무 큼 (%d바이트) → 보내지 않음", len);
+		return;
+	}
+	req.len = len;
 	memcpy(req.data, data, req.len);
 	req.closeAfterSend = closeAfterSend;
 	if (!ch.sendQueue.Push(req))

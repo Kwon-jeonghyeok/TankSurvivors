@@ -56,7 +56,7 @@ void ProcessNetwork()
 	}
 }
 
-bool SendToServer(const char* data, int len)
+static bool SendToServer(const char* data, int len)
 {
 	if (!g_connected) {
 		net::Log("ClientNet", "연결되지 않아 보내지 않음");
@@ -65,7 +65,11 @@ bool SendToServer(const char* data, int len)
 	NetSendRequest req;
 	memset(&req, 0, sizeof(req));
 	req.clientId = 0;                                     // 클라는 대상이 서버 하나뿐
-	req.len = (len > NET_MAX_DATA) ? NET_MAX_DATA : len;
+	if (len > NET_MAX_DATA) {
+		net::Log("ClientNet", "송신 데이터가 너무 큼 (%d바이트) → 보내지 않음", len);
+		return false;
+	}
+	req.len = len;
 	memcpy(req.data, data, req.len);
 	if (!g_tcp.sendQueue.Push(req)) {
 		net::Log("ClientNet", "송신 큐가 가득 참: 요청 버림");
@@ -85,33 +89,6 @@ bool SendFrameToServer(unsigned short type, const void* payload, int len)
 bool SendTextToServer(const char* text)
 {
 	return SendFrameToServer(MSG_TEST_TEXT, text, (int)strlen(text));
-}
-
-void TestSendSplit(int part)
-{
-	static char frame[TCP_MAX_FRAME];
-	static int  frameLen = 0;
-	if (part == 1) {
-		const char* text = "split frame test";
-		frameLen = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
-		SendToServer(frame, 3);                                  // 헤더 4바이트도 다 안 보냄
-		net::Log("ClientNet", "[시험] 앞 3바이트만 보냄");
-	}
-	else if (frameLen > 3) {
-		SendToServer(frame + 3, frameLen - 3);
-		net::Log("ClientNet", "[시험] 나머지 %d바이트 보냄", frameLen - 3);
-		frameLen = 0;
-	}
-}
-
-
-void TestSendTwoFrames()
-{
-	char buf[TCP_MAX_FRAME];
-	int n1 = BuildTcpFrame(MSG_TEST_TEXT, "first", 5, buf, sizeof(buf));
-	int n2 = BuildTcpFrame(MSG_TEST_TEXT, "second", 6, buf + n1, sizeof(buf) - n1);
-	SendToServer(buf, n1 + n2);                                  // 한 번의 send 로 두 프레임
-	net::Log("ClientNet", "[시험] 프레임 2개를 붙여서 보냄");
 }
 
 

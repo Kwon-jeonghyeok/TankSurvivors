@@ -22,7 +22,6 @@
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\TcpFrame.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
-    <ClCompile Include="Source\SharedInfo.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Net\NetCommon.h" />
@@ -31,7 +30,6 @@
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\TcpFrame.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
-    <ClInclude Include="Source\SharedInfo.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
