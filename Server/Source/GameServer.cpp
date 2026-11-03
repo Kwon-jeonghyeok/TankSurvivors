@@ -19,7 +19,10 @@ int GameServer::Run()
 		if (_kbhit()) {
 			int key = _getch();
 			if (key == 'q' || key == 'Q') {
-				net::Log("GameServer", "종료 요청 (q 입력)");
+				net::Log("GameServer", "종료 요청 (q 입력) → 클라이언트에 종료 안내");
+				char frame[TCP_MAX_FRAME];
+				int n = BuildTcpFrame(MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+				SendToClient(m_tcpChannel, NET_ALL_CLIENTS, frame, n, true);   // 보내고 끊기
 				m_tcpChannel.stop.Request();
 				break;
 			}
@@ -44,6 +47,10 @@ int GameServer::Run()
 				m_lastClientId = ev.clientId;
 				break;
 			case NET_RECEIVED: {
+				if (ev.msgType == MSG_LEAVE) {
+					net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+					break;
+				}
 				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 					ev.clientId, ev.msgType, ev.len, ev.data);
 				char frame[TCP_MAX_FRAME];

@@ -21,6 +21,8 @@ bool StartNetwork(const char* serverIp, int port)
 void StopNetwork()
 {
 	if (g_hTcpThread == NULL) return;
+	if (g_connected)
+		SendFrameToServer(MSG_LEAVE, nullptr, 0);   // 나가기 통지 (GracefulClose 가 보내 줌)
 	g_tcp.stop.Request();
 	if (WaitForSingleObject(g_hTcpThread, 3000) != WAIT_OBJECT_0)
 		net::Log("ClientNet", "TCP 스레드 종료 대기 시간 초과");
@@ -40,9 +42,11 @@ void ProcessNetwork()
 			net::Log("ClientNet", "서버 접속됨 (%s:%d)", ev.addr, ev.port);
 			break;
 		case NET_RECEIVED:
-			net::Log("ClientNet", "%d바이트 처리: %s", ev.len, ev.data);
+			if (ev.msgType == MSG_SHUTDOWN) {
+				net::Log("ClientNet", "서버가 종료를 알림");
+				break;
+			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
-			// 나중에: 메시지 종류에 따라 ClientWorld 에 반영
 			break;
 		case NET_DISCONNECTED:
 			g_connected = false;

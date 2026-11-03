@@ -36,6 +36,7 @@ static void RemoveSocketInfo(TcpChannel* ch, int nIndex);
 static void DrainSendRequests(TcpChannel* ch);
 static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req);
 static void RemoveClosingSockets(TcpChannel* ch);
+static void FlushBeforeClose(TcpChannel* ch);
 
 DWORD WINAPI TcpThreadProc(LPVOID arg)
 {
@@ -217,9 +218,12 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 		RemoveClosingSockets(ch);                              // 끊을 소켓 정리
 	} /* end of while */
 
-	// 종료 요청: 남은 클라이언트 모두 정리
-	while (nTotalSockets > 0)
+	// 종료 요청: 메인이 마지막으로 넣은 안내(SHUTDOWN)를 제한 시간 안에 보내고 정리
+	FlushBeforeClose(ch);
+	while (nTotalSockets > 0) {
+		shutdown(SocketInfoArray[nTotalSockets - 1]->sock, SD_SEND);   // FIN: 정상 종료 알림
 		RemoveSocketInfo(ch, nTotalSockets - 1);
+	}
 
 	closesocket(listen_sock);
 	printf("[TCP 서버] 소켓 정리 완료, 스레드 종료\n");
@@ -327,5 +331,41 @@ static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 		ptr->closeAfterSend = true;
 		if (ptr->sendlen == 0)            // 보낼 것 없이 끊기만 요청한 경우
 			ptr->closing = true;
+	}
+}
+
+// 종료 직전: 쌓인 송신 데이터를 최대 1초 동안 보낸다
+static void FlushBeforeClose(TcpChannel* ch)
+{
+	DrainSendRequests(ch);                                // 메인이 넣은 마지막 요청까지
+	const ULONGLONG deadline = GetTickCount64() + 1000;
+
+	while (GetTickCount64() < deadline) {
+		fd_set wset;
+		FD_ZERO(&wset);
+		int pending = 0;
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (!ptr->closing && ptr->sendlen > ptr->sendbytes) {
+				FD_SET(ptr->sock, &wset);
+				pending++;
+			}
+		}
+		if (pending == 0) break;                          // 모두 보냄
+
+		timeval tv = { 0, 10 * 1000 };
+		if (select(0, NULL, &wset, NULL, &tv) <= 0) continue;
+
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing || !FD_ISSET(ptr->sock, &wset)) continue;
+			int r = send(ptr->sock, ptr->sendbuf + ptr->sendbytes, ptr->sendlen - ptr->sendbytes, 0);
+			if (r == SOCKET_ERROR) {
+				if (WSAGetLastError() != WSAEWOULDBLOCK) ptr->closing = true;
+				continue;
+			}
+			ptr->sendbytes += r;
+			if (ptr->sendbytes == ptr->sendlen) ptr->sendlen = ptr->sendbytes = 0;
+		}
 	}
 }

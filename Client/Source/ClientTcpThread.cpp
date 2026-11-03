@@ -67,6 +67,50 @@ static void PushEvent(TcpChannel* ch, NetEventType type, const char* data = null
 		net::Log("TCP 클라", "수신 큐가 가득 참: 사건 버림");
 }
 
+// 종료 요청으로 끝날 때만 호출: 남은 송신(LEAVE 포함)을 보내고 FIN → 서버가 닫을 때까지 잠깐 대기
+static void GracefulClose(TcpChannel* ch, SOCKET sock, SendBuffer* sb)
+{
+	const ULONGLONG deadline = GetTickCount64() + 500;    // 최대 0.5초만 기다림 (창 닫기가 늦어지지 않게)
+	DrainSendRequests(ch, sb);                            // 메인이 마지막에 넣은 LEAVE 까지 가져오기
+
+	// (1) 남은 데이터 보내기
+	while (sb->len > sb->bytes && GetTickCount64() < deadline) {
+		fd_set wset;
+		FD_ZERO(&wset);
+		FD_SET(sock, &wset);
+		timeval tv = { 0, 10 * 1000 };
+		if (select(0, NULL, &wset, NULL, &tv) <= 0) continue;
+
+		int r = send(sock, sb->buf + sb->bytes, sb->len - sb->bytes, 0);
+		if (r == SOCKET_ERROR) {
+			if (WSAGetLastError() == WSAEWOULDBLOCK) continue;
+			return;                                       // 이미 끊김 → 바로 정리
+		}
+		sb->bytes += r;
+	}
+
+	// (2) "더 보낼 것 없음"(FIN) 알리기. 받기는 계속 가능
+	shutdown(sock, SD_SEND);
+
+	// (3) 서버가 연결을 닫을 때까지(recv == 0) 대기. 그 사이 온 데이터는 버림
+	char tmp[256];
+	while (GetTickCount64() < deadline) {
+		fd_set rset;
+		FD_ZERO(&rset);
+		FD_SET(sock, &rset);
+		timeval tv = { 0, 10 * 1000 };
+		if (select(0, &rset, NULL, NULL, &tv) <= 0) continue;
+
+		int r = recv(sock, tmp, sizeof(tmp), 0);
+		if (r == 0) {
+			net::Log("TCP 클라", "서버도 연결을 닫음 (정상 종료 완료)");
+			return;
+		}
+		if (r == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK) return;
+	}
+	net::Log("TCP 클라", "정상 종료 대기 시간 초과 → 그대로 닫음");
+}
+
 static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 {
 	TcpChannel* ch = (TcpChannel*)arg;
@@ -175,6 +219,9 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 			}
 		}
 	}
+	// 종료 신호 때문에 루프를 빠져나온 경우만 정상 종료 절차 (오류·서버 종료로 끝난 경우는 바로 닫음)
+	if (ch->stop.IsRequested())
+		GracefulClose(ch, sock, &sb);
 
 	closesocket(sock);
 	PushEvent(ch, NET_DISCONNECTED);
