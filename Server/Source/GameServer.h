@@ -8,6 +8,7 @@
 #include "Net/TcpFrame.h"
 #include "TcpThread.h"
 #include "ServerWorld.h"
+#include "SessionManager.h"
 
 class GameServer
 {
@@ -32,5 +33,6 @@ private:
 	HANDLE		m_hTcpThread;
 	int			m_lastClientId;
 
-	ServerWorld m_world;
+	ServerWorld		m_world;
+	SessionManager	m_sessionManager;
 };

@@ -1,1 +1,64 @@
 #include "SessionManager.h"
+#include "Net/NetError.h"
+
+bool SessionManager::AddSession(int clientId)
+{
+    // 해당 clientId 를 갖는 요소가 있는지 검색 후
+    // 아직 없으면 추가 후 true 반환
+    // 이미 있으면 false 반환
+    return m_sessions.try_emplace(clientId, clientId).second;
+}
+
+void SessionManager::LogSessions() const
+{
+    net::Log("SessionManager", "Sessions: %zu", m_sessions.size());
+    for (const auto& [clientId, session] : m_sessions)
+    {
+        const char* state = "Unknown";
+        switch (session.m_state)
+        {
+        case SessionState::Connected:
+            state = "Connected";
+            break;
+        case SessionState::Lobby:
+            state = "Lobby";
+            break;
+        case SessionState::InGame:
+            state = "InGame";
+            break;
+        case SessionState::Closing:
+            state = "Closing";
+            break;
+        }
+        net::Log("SessionManager", "clientId=%d state=%s", clientId, state);
+    }
+}
+
+bool SessionManager::BeginClosing(int clientId)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || it->second.m_state == SessionState::Closing)
+        return false;
+
+    Session& session = it->second;
+    session.m_state = SessionState::Closing;
+    session.m_tcpCleanupPending = true;
+    session.m_udpCleanupPending = session.m_udpBound;
+    return true;
+}
+
+void SessionManager::OnChannelCleaned(int clientId, SessionChannel channel)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || it->second.m_state != SessionState::Closing)
+        return;
+
+    Session& session = it->second;
+    if (channel == SessionChannel::Tcp)
+        session.m_tcpCleanupPending = false;
+    else
+        session.m_udpCleanupPending = false;
+
+    if (!session.m_tcpCleanupPending && !session.m_udpCleanupPending)
+        m_sessions.erase(it);
+}

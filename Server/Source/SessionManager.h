@@ -26,6 +26,7 @@ class SessionManager
 public:
 	// TCP 접속 이벤트로 Connected 세션을 등록한다. 중복 ID이면 false.
 	bool AddSession(int clientId);
+	void LogSessions() const;
 
 	// 이후 도착한 HELLO의 버전·이름과 서버의 참가 인원을 검증한다.
 	// 승인하면 ID·토큰을 발급하고 Lobby로 전환한다. 거절 사유는 메인이 ERROR 응답에 사용한다.

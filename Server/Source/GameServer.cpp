@@ -10,7 +10,7 @@ int GameServer::Run()
 		return 1;
 	}
 
-	net::Log("GameServer", "서버 실행 중. [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
 
 	const DWORD TICK_MS = 1000 / 30;
 	m_lastClientId = 0;
@@ -28,6 +28,10 @@ int GameServer::Run()
 				SendToClient(m_tcpChannel, NET_ALL_CLIENTS, frame, n, true);   // 보내고 끊기
 				m_tcpChannel.stop.Request();
 				break;
+			}
+			else if (key == 's' || key == 'S')
+			{
+				m_sessionManager.LogSessions();
 			}
 			else if (key == 'b' || key == 'B')
 			{
@@ -50,6 +54,7 @@ int GameServer::Run()
 			switch (ev.type)
 			{
 			case NET_CONNECTED:
+				m_sessionManager.AddSession(ev.clientId);
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
@@ -66,6 +71,8 @@ int GameServer::Run()
 				break;
 			}
 			case NET_DISCONNECTED:
+				m_sessionManager.BeginClosing(ev.clientId);
+				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
