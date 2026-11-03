@@ -19,8 +19,9 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Source\Codec\TcpCodec.cpp" />
-    <ClCompile Include="Source\Codec\UdpCodec.cpp" />
+    <ClCompile Include="Source\Codec\TcpCodec.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
     <ClCompile Include="Source\SharedInfo.cpp" />
@@ -29,7 +30,6 @@
     <ClInclude Include="Source\Codec\CodecShare.h" />
     <ClInclude Include="Source\Codec\MessageType.h" />
     <ClInclude Include="Source\Codec\TcpCodec.h" />
-    <ClInclude Include="Source\Codec\UdpCodec.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
