@@ -22,6 +22,7 @@
 #include "Stage.h"
 #include "Ice.h"
 #include "UserInterface.h"
+#include "ClientNet.h"
 
 int currentScene = STATE_TITLE;
 float gameStartTime = 0.0f;
@@ -206,6 +207,10 @@ GLvoid Reshape(int w, int h) {
 }
 
 GLvoid Keyboard(unsigned char key, int x, int y) {
+	if (key == 't') {                       // [임시] 통신 시험: 서버로 문자열 전송
+		SendTextToServer("hello from client\r\n");
+		return;
+	}
 	// 타이틀 화면에서 스페이스바 처리
 	if (currentScene == STATE_TITLE) {
 		if (key == ' ') {
@@ -289,6 +294,7 @@ GLvoid SpecialKeyUp(int key, int x, int y) {
 }
 
 GLvoid Timer(int value) {
+	ProcessNetwork();
 	if (currentScene != STATE_PLAY) {
 		glutPostRedisplay();
 		glutTimerFunc(16, Timer, 0);

@@ -4,6 +4,39 @@
 
 #define BUFSIZE NET_MAX_DATA
 
+#define SENDBUFSIZE 8192   // 미전송 데이터 상한 (서버와 동일)
+
+// 보낼 데이터를 쌓아 두는 곳 (교재 SOCKETINFO 의 sendbytes 개념)
+struct SendBuffer
+{
+	char buf[SENDBUFSIZE];
+	int  len = 0;      // 쌓인 길이
+	int  bytes = 0;    // 그중 이미 보낸 길이
+};
+
+// 메인의 송신 요청을 꺼내 sendbuf 뒤에 붙인다. 상한을 넘으면 false
+static bool DrainSendRequests(TcpChannel* ch, SendBuffer* sb)
+{
+	NetSendRequest req;
+	int count = 0;
+	while (count < 64 && ch->sendQueue.TryPop(req)) {
+		count++;
+		// 이미 보낸 앞부분은 버리고 남은 데이터를 앞으로 당긴다
+		if (sb->bytes > 0) {
+			memmove(sb->buf, sb->buf + sb->bytes, sb->len - sb->bytes);
+			sb->len -= sb->bytes;
+			sb->bytes = 0;
+		}
+		if (sb->len + req.len > SENDBUFSIZE) {
+			net::Log("TCP 클라", "미전송 데이터 상한 초과 → 연결 종료");
+			return false;
+		}
+		memcpy(sb->buf + sb->len, req.data, req.len);
+		sb->len += req.len;
+	}
+	return true;
+}
+
 static char g_serverIp[INET_ADDRSTRLEN];   // 스레드가 읽을 서버 주소 (시작 전에 한 번만 씀)
 static int  g_serverPort;
 
@@ -71,33 +104,59 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 	PushEvent(ch, NET_CONNECTED);
 
 	char buf[BUFSIZE + 1];
-	fd_set rset;
-
+	SendBuffer sb;
+	fd_set rset, wset;
+	
 	while (!ch->stop.IsRequested()) {
+		// (1) 메인이 넣은 송신 요청을 sendbuf 에 쌓는다
+		if (!DrainSendRequests(ch, &sb)) break;
+
+		// (2) 받기는 항상, 보내기는 쌓인 게 있을 때만 감시
 		FD_ZERO(&rset);
+		FD_ZERO(&wset);
 		FD_SET(sock, &rset);
+		if (sb.len > sb.bytes) FD_SET(sock, &wset);
 
 		timeval timeout;
 		timeout.tv_sec = 0;
-		timeout.tv_usec = 10 * 1000;            // 최대 10ms 대기 → 종료 신호를 주기적으로 확인
-		retval = select(0, &rset, NULL, NULL, &timeout);
+		timeout.tv_usec = 10 * 1000;
+		retval = select(0, &rset, &wset, NULL, &timeout);
 		if (retval == SOCKET_ERROR) { err_display("select()"); break; }
 		if (retval == 0) continue;
 
+		// (3) 받기
 		if (FD_ISSET(sock, &rset)) {
 			retval = recv(sock, buf, BUFSIZE, 0);
 			if (retval == SOCKET_ERROR) {
-				if (WSAGetLastError() == WSAEWOULDBLOCK) continue;
-				err_display("recv()");
-				break;
+				if (WSAGetLastError() != WSAEWOULDBLOCK) {
+					err_display("recv()");
+					break;
+				}
 			}
 			else if (retval == 0) {
 				net::Log("TCP 클라", "서버가 연결을 종료함");
 				break;
 			}
-			buf[retval] = '\0';
-			net::Log("TCP 클라", "%d바이트 수신: %s", retval, buf);
-			PushEvent(ch, NET_RECEIVED, buf, retval);
+			else {
+				buf[retval] = '\0';
+				net::Log("TCP 클라", "%d바이트 수신: %s", retval, buf);
+				PushEvent(ch, NET_RECEIVED, buf, retval);
+			}
+		}
+
+		// (4) 보내기: 보낸 위치(sb.bytes)부터 남은 만큼. 일부만 보내져도 다음 바퀴에 이어서
+		if (FD_ISSET(sock, &wset)) {
+			retval = send(sock, sb.buf + sb.bytes, sb.len - sb.bytes, 0);
+			if (retval == SOCKET_ERROR) {
+				if (WSAGetLastError() != WSAEWOULDBLOCK) {
+					err_display("send()");
+					break;
+				}
+			}
+			else {
+				sb.bytes += retval;
+				if (sb.bytes == sb.len) sb.len = sb.bytes = 0;   // 다 보냄
+			}
 		}
 	}
 

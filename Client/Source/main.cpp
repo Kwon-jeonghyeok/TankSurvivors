@@ -1,6 +1,5 @@
 #include "Net/WinsockContext.h"     // winsock2.h 가 windows.h 보다 먼저 와야 해서 맨 위에
-#include "Net/NetInterface.h"
-#include "ClientTcpThread.h"
+#include "ClientNet.h"
 #include <iostream>
 #include <vector>
 #include <gl/glew.h>
@@ -16,7 +15,6 @@
 #include "Monster.h"
 #include "Bullet.h"
 
-TcpChannel g_tcp;
 
 void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 {
@@ -73,14 +71,9 @@ void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 	glutPassiveMotionFunc(PassiveMotion);
 	glutTimerFunc(0, Timer, 0);
 
-	HANDLE hTcp = StartClientTcp(&g_tcp, serverIp, 9000);
+	StartNetwork(serverIp, 9000);
 	glutMainLoop();
-	// 여기부터는 창이 닫힌 뒤 실행됨: 통신 스레드 종료
-	g_tcp.stop.Request();
-	if (hTcp) {
-		WaitForSingleObject(hTcp, 3000);
-		CloseHandle(hTcp);
-	}
+	StopNetwork();
 
 	glDisable(GL_DEPTH_TEST);
 }
