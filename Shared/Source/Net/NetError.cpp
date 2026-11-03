@@ -10,10 +10,7 @@ namespace net {
         return WSAGetLastError();
     }
 
-    bool IsWouldBlock(int err)
-    {
-        return err == WSAEWOULDBLOCK;   // 10035
-    }
+
 
     std::string ErrorText(int err)
     {

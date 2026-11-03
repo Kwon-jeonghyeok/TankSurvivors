@@ -1,6 +1,7 @@
 ﻿#include "TcpThread.h"
 #include "Net/NetError.h"
 #include "Net/NetInterface.h"
+#include "Net/TcpFrame.h"
 #include <cstdio>
 #include <cstring>
 
@@ -21,6 +22,7 @@ struct SOCKETINFO
 	int    sendbytes;                 // 그중 이미 보낸 길이
 	bool   closeAfterSend;            // 다 보내면 끊기
 	bool   closing;                   // 이번 루프 끝에 정리할 소켓
+	RecvBuffer recvbuf;                // 받은 조각을 모아 프레임으로 자르는 곳
 };
 
 static int nTotalSockets = 0;
@@ -34,6 +36,7 @@ static void RemoveSocketInfo(TcpChannel* ch, int nIndex);
 static void DrainSendRequests(TcpChannel* ch);
 static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req);
 static void RemoveClosingSockets(TcpChannel* ch);
+static void FlushBeforeClose(TcpChannel* ch);
 
 DWORD WINAPI TcpThreadProc(LPVOID arg)
 {
@@ -174,20 +177,35 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 				{
 					ptr->closing = true;                       //정상 종료
 				}
-				else
-				{
-					// 메인에 전달만 한다. 무엇을 보낼지는 메인이 결정.
-					NetEvent ev;
-					memset(&ev, 0, sizeof(ev));
-					ev.type = NET_RECEIVED;
-					ev.clientId = ptr->id;
-					strcpy(ev.addr, ptr->addr);
-					ev.port = ptr->port;
-					memcpy(ev.data, ptr->buf, retval);
-					ev.data[retval] = '\0';
-					ev.len = retval;
-					if (!ch->recvQueue.Push(ev))
-						printf("[TCP 서버] 수신 큐가 가득 참: 데이터 버림 (id %d)\n", ptr->id);
+				else {
+					// 받은 조각을 이어 붙이고, 완성된 프레임만 하나씩 메인에 넘긴다
+					if (!ptr->recvbuf.Append(ptr->buf, retval)) {
+						printf("[TCP 서버] id %d 수신 버퍼 초과 → 연결 종료\n", ptr->id);
+						ptr->closing = true;
+					}
+					else {
+						NetEvent ev;
+						FrameResult fr;
+						while (true) {
+							memset(&ev, 0, sizeof(ev));
+							int plen = 0;
+							fr = ptr->recvbuf.TryPopFrame(ev.msgType, ev.data, plen);
+							if (fr != FrameResult::Ok) break;           // NeedMore 또는 Error
+
+							ev.type = NET_RECEIVED;
+							ev.clientId = ptr->id;
+							strcpy(ev.addr, ptr->addr);
+							ev.port = ptr->port;
+							ev.len = plen;
+							ev.data[plen] = '\0';                       // 로그 출력용
+							if (!ch->recvQueue.Push(ev))
+								printf("[TCP 서버] 수신 큐가 가득 참: 메시지 버림 (id %d)\n", ptr->id);
+						}
+						if (fr == FrameResult::Error) {
+							printf("[TCP 서버] id %d 잘못된 프레임 → 연결 종료\n", ptr->id);
+							ptr->closing = true;
+						}
+					}
 				}
 			}
 
@@ -222,9 +240,12 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 		RemoveClosingSockets(ch);                              // 끊을 소켓 정리
 	} /* end of while */
 
-	// 종료 요청: 남은 클라이언트 모두 정리
-	while (nTotalSockets > 0)
+	// 종료 요청: 메인이 마지막으로 넣은 안내(SHUTDOWN)를 제한 시간 안에 보내고 정리
+	FlushBeforeClose(ch);
+	while (nTotalSockets > 0) {
+		shutdown(SocketInfoArray[nTotalSockets - 1]->sock, SD_SEND);   // FIN: 정상 종료 알림
 		RemoveSocketInfo(ch, nTotalSockets - 1);
+	}
 
 	closesocket(listen_sock);
 	printf("[TCP 서버] 소켓 정리 완료, 스레드 종료\n");
@@ -341,5 +362,41 @@ static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 		ptr->closeAfterSend = true;
 		if (ptr->sendlen == 0)            // 보낼 것 없이 끊기만 요청한 경우
 			ptr->closing = true;
+	}
+}
+
+// 종료 직전: 쌓인 송신 데이터를 최대 1초 동안 보낸다
+static void FlushBeforeClose(TcpChannel* ch)
+{
+	DrainSendRequests(ch);                                // 메인이 넣은 마지막 요청까지
+	const ULONGLONG deadline = GetTickCount64() + 1000;
+
+	while (GetTickCount64() < deadline) {
+		fd_set wset;
+		FD_ZERO(&wset);
+		int pending = 0;
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (!ptr->closing && ptr->sendlen > ptr->sendbytes) {
+				FD_SET(ptr->sock, &wset);
+				pending++;
+			}
+		}
+		if (pending == 0) break;                          // 모두 보냄
+
+		timeval tv = { 0, 10 * 1000 };
+		if (select(0, NULL, &wset, NULL, &tv) <= 0) continue;
+
+		for (int i = 0; i < nTotalSockets; i++) {
+			SOCKETINFO* ptr = SocketInfoArray[i];
+			if (ptr->closing || !FD_ISSET(ptr->sock, &wset)) continue;
+			int r = send(ptr->sock, ptr->sendbuf + ptr->sendbytes, ptr->sendlen - ptr->sendbytes, 0);
+			if (r == SOCKET_ERROR) {
+				if (WSAGetLastError() != WSAEWOULDBLOCK) ptr->closing = true;
+				continue;
+			}
+			ptr->sendbytes += r;
+			if (ptr->sendbytes == ptr->sendlen) ptr->sendlen = ptr->sendbytes = 0;
+		}
 	}
 }

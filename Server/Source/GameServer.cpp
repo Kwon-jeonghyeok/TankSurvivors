@@ -21,9 +21,11 @@ int GameServer::Run()
 		if (_kbhit())
 		{
 			int key = _getch();
-			if (key == 'q' || key == 'Q')
-			{
-				net::Log("GameServer", "종료 요청 (q 입력)");
+			if (key == 'q' || key == 'Q') {
+				net::Log("GameServer", "종료 요청 (q 입력) → 클라이언트에 종료 안내");
+				char frame[TCP_MAX_FRAME];
+				int n = BuildTcpFrame(MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+				SendToClient(m_tcpChannel, NET_ALL_CLIENTS, frame, n, true);   // 보내고 끊기
 				m_tcpChannel.stop.Request();
 				break;
 			}
@@ -51,11 +53,18 @@ int GameServer::Run()
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
-			case NET_RECEIVED:
-				net::Log("GameServer", "id %d 에서 %d 바이트 수신: %s", ev.clientId, ev.len, ev.data);
-				// 지금은 받은 그대로 돌려준다 (나중에: 요청 판정 → 결과 전송)
-				SendToClient(m_tcpChannel, ev.clientId, ev.data, ev.len);
+			case NET_RECEIVED: {
+				if (ev.msgType == MSG_LEAVE) {
+					net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+					break;
+				}
+				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
+					ev.clientId, ev.msgType, ev.len, ev.data);
+				char frame[TCP_MAX_FRAME];
+				int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
+				if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
 				break;
+			}
 			case NET_DISCONNECTED:
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
@@ -104,7 +113,11 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 	NetSendRequest req;
 	memset(&req, 0, sizeof(req));
 	req.clientId = clientId;
-	req.len = (len > NET_MAX_DATA) ? NET_MAX_DATA : len;
+	if (len > NET_MAX_DATA) {
+		net::Log("GameServer", "송신 데이터가 너무 큼 (%d바이트) → 보내지 않음", len);
+		return;
+	}
+	req.len = len;
 	memcpy(req.data, data, req.len);
 	req.closeAfterSend = closeAfterSend;
 	if (!ch.sendQueue.Push(req))
@@ -113,5 +126,8 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 
 void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend)
 {
-	SendToClient(ch, clientId, text, (int)strlen(text), closeAfterSend);
+	char frame[TCP_MAX_FRAME];
+	int n = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
+	if (n < 0) { net::Log("GameServer", "프레임 생성 실패 (너무 김)"); return; }
+	SendToClient(ch, clientId, frame, n, closeAfterSend);
 }

@@ -22,3 +22,28 @@
 - 구성: Client 프로젝트, External(GLEW·freeglut·GLM) 상대 경로 연결, 빌드 후 리소스 자동 복사
 - 검증: (Visual Studio 2022에서 Debug|x64 빌드·실행 확인 후 기록)
 - 메모: 게임 로직은 변경하지 않음. 솔루션 분리(Client/Server/Shared)는 11/2 이재민 담당
+
+## 2026-10-31 (토)
+### 권정혁
+- 작업: 통신 인터페이스·소켓 골격 (#이슈번호)
+  - 솔루션 분리: Shared(정적 라이브러리) / Server(콘솔) / Client 참조 연결
+  - Shared/Net: NetCommon(winsock2 include 순서), WinsockContext(WSAStartup·WSACleanup RAII),
+    NetError(오류 코드 해석·한 줄 로그, 교재 err_quit/err_display 호환)
+  - 교재 TCPServer 기반 서버 → TCP 스레드로 분리, 메인 30Hz 루프
+  - TCP 스레드를 교재 Select 모델로 변경 (넌블로킹, 다중 클라이언트, select 10ms 제한)
+  - StopSignal(CRITICAL_SECTION 래퍼)과 서버 종료 순서 (종료 신호 → WaitForSingleObject → 핸들 정리)
+  - 통신 인터페이스: NetEvent·NetSendRequest·NetQueue(용량 제한 큐), TCP 스레드 ↔ 메인 큐 연결
+  - 메인은 clientId 로만 클라이언트를 구분, 수신은 메인에 전달만 하고 송신은 메인 요청으로 처리
+- 브랜치 / PR: feature/jh-network-skeleton, PR #3 (main merge 완료)
+- 검증: Debug 빌드 O, telnet 2개 접속·에코 O, [b] 전체 공지·[k] 강퇴·[q] 종료 O
+- 메모: 메시지 경계(부분 수신)·클라 통신은 11/3 작업으로 넘김
+
+## 2026-11-03 (화)
+### 권정혁
+- 작업: TCP 연결·부분 송수신·종료 (#이슈번호)
+  - 클라 TCP 스레드(connect, select 10ms, TCP_NODELAY), ClientNet(Start/Stop/ProcessNetwork)
+  - TCP 프레임 [u16 size][u16 type] + RecvBuffer 로 부분 수신·메시지 경계 처리 (서버·클라 공통)
+  - 클라 부분 송신(sendbuf/sendbytes), 정상 종료(LEAVE·SHUTDOWN, shutdown SD_SEND, 제한 시간)
+- 브랜치 / PR: feature/jh-tcp-connect, PR #번호
+- 검증: Debug 빌드 O, 2클라이언트 O, 쪼갠 프레임·붙은 프레임 O, 클라/서버 정상·강제 종료 O
+- 메모: 랜선 끊김 같은 무응답 끊김은 PING/PONG(세션 단계)에서 처리 예정
