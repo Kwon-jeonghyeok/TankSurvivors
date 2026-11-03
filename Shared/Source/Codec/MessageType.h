@@ -17,14 +17,9 @@
 #define MSGTYPE_H
 
 #include <queue>
-#ifndef INCLUDE_CSTDINT
-#include <cstdint>		//cstdint 관련 오류 생길 시 확인 
-#define INCLUDE_CSTDINT
-#endif
-#ifndef INCLUDE_CSTDDEF
-#include <cstddef>		//cstddef 관련 오류 생길 시 확인 
-#define INCLUDE_CSTDDEF
-#endif
+#include <cstdint>
+#include <cstddef>
+#pragma once
 
 enum MessageType{
 msg_Null,msg_InputCmd, msg_PlayerState, msg_MonsterState, msg_BossState, msg_ProjectileState, msg_DropState,
@@ -52,8 +47,9 @@ public:
 class MessageStruct		//현재 codec에서 입력용으로는 사용하지 않을 예정
 {
 public:
+	~MessageStruct() { delete Main; };
 	MsgHeaderFront Head;
-	MsgGeneral* Main = NULL;
+	MsgGeneral* Main = nullptr;
 	MessageStruct() {};
 	MessageStruct(MsgHeaderFront Head) { this->Head = Head; };
 };
@@ -108,6 +104,7 @@ struct MsgGameEvent : public MsgGeneral	//현재 그 자체로썬 1byte
 {
 public:
 	std::uint8_t m_Type=0;				//1바이트		이벤트 타입
+	virtual ~MsgGameEvent() {};
 };
 
 struct MsgParticle : public MsgGameEvent	//30byte. 크기 줄이는 것 필요?
@@ -167,8 +164,8 @@ struct MsginLobby : public MsgGameEvent {};
 struct PingPong : public MsgGameEvent	//5byte
 {
 public:
-	float m_Sendertime=0;	//4byte.
+	std::uint32_t m_Sendertime=0;	//4byte.
 	PingPong() {};
-	PingPong(uint8_t m_Type, float m_Sendertime) { this->m_Type = m_Type; this->m_Sendertime = m_Sendertime;};
+	PingPong(std::uint32_t m_Sendertime) { this->m_Sendertime = m_Sendertime;};
 };
 #endif
