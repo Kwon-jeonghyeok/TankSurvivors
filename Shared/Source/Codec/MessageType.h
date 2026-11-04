@@ -23,25 +23,26 @@
 
 enum MessageType : uint16_t
 {
-	MSG_NULL,
-	MSG_PINGPONG,					//
-	MSG_PINGPONG_TIMECHECK,			//단순 접속 확인 이외에 클라이언트에게 서버와의 딜레이를 알려줄 수 있다.
-	MSG_ENTERLOBBY,					//TCP,플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
-	MSG_GAMESTATECHANGE,			//TCP,게임 시작/종료
-	//MSG_PLAYERACTION,				//TCP? 클라이언트가 특수행동을 서버에 요청 시
-	//MSG_PLAYERACTIONCONFIRM		//TCP,MSG_PLAYERACTION의 승인/거절 여부
-	MSG_PARTICLE,					//TCP? 파티클만 생성
-	MSG_PICKEDUP, MSG_DELOBJ,		//TCP:플레이어의 개체 획득/삭제(UDP로 전환될 수도 있음)
-	MSG_UPGRADE, MSG_PLAYERSELECT,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
+	msg_Null,
+	msg_Pingpong,					//
+	msg_Pingpong_Timecheck,			//단순 접속 확인 이외에 클라이언트에게 서버와의 딜레이를 알려줄 수 있다.
+	msg_Hello,					//TCP: 플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
+	msg_Gamestatechange,			//TCP: 게임 시작/종료
+	//msg_PlayerAction,				//TCP? 클라이언트가 특수행동을 서버에 요청 시
+	//msg_PlayerActionConfirm		//TCP: MSG_PLAYERACTION의 승인/거절 여부
+	msg_Particle,					//TCP? 파티클만 생성
+	msg_Pickedup, msg_Delobj,		//TCP: 플레이어의 개체 획득/삭제(UDP로 전환될 수도 있음)
+	msg_Upgrade, msg_PlayerSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
 
-	MSG_USERINPUT,					//UDP,클라이언트에서 받은 플레이어의 입력
-	MSG_PLAYERSTATE,				//UDP:한 장면을 이루는 개체 개개를 나타내는 구조체들
-	MSG_MONSTERSTATE,
-	MSG_BOSSSTATE,
-	MSG_PROJECTILESTATE,
-	MSG_DROPSTATE,					
+	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
+	msg_PlayerState,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
+	msg_MonsterState,
+	msg_BossState,
+	msg_ProjectileState,
+	msg_DropState,					
 	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
 };
+//main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 
 class MsgGeneral
 {
@@ -72,7 +73,7 @@ public:
 };
 
 struct MsgGameStateChange : public MsgGameEvent
-//2byte, 게임 시작/게임 오버(전원 사망)/게임 클리어 등의 여부
+//1byte, 게임 시작/게임 오버(전원 사망)/게임 클리어 등의 여부
 {
 public:
 	std::uint8_t m_Desc;		//1byte, 이후 관련 enum을 추가 예정; 
@@ -83,10 +84,8 @@ class MsgUserInput : public MsgGeneral
 {
 public:
 	std::uint32_t m_SequenceNumber;	//	4byte		입력 순서.
-	std::byte keys[1];				//	1byte		전후좌우/점프 입력 여부당 1비트로 8비트 중 5비트만 사용 중. 산술연산 지원하지 않으니 비트 연산자만 사용할 것.
+	bool forward, backward, left, right, jump;				//	1byte		전후좌우/점프 입력 여부당 1비트로 8비트 중 5비트만 사용 중.
 };
-//MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
-//UDP 통신 제작 때 추가적인 개체 생성할지 결정 가능할 듯 
 
 struct MsgParticle : public MsgGameEvent
 	//31byte. 크기 줄이는 것 필요?	Server에서 임의로 파티클만을 생성시 Client에 보낼 이벤트.
@@ -158,7 +157,12 @@ struct MsgPlayerSelect : public MsgGameEvent
 	std::uint8_t Choice;
 };
 
-class MsgEntityDisp : public MsgGeneral			//총 21바이트
+//여기서부턴 UDP
+
+class MsgEntityDisp : public MsgGeneral			
+//총 21바이트
+//MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
+//UDP 통신 제작 때 추가적인 개체 생성할지 결정 가능할 듯 
 {
 public:
 	virtual ~MsgEntityDisp() {};
