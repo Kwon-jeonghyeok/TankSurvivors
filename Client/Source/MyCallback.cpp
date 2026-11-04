@@ -23,6 +23,7 @@
 #include "Ice.h"
 #include "UserInterface.h"
 #include "ClientNet.h"
+#include "Codec/MessageType.h"
 
 int currentScene = STATE_TITLE;
 float gameStartTime = 0.0f;
@@ -208,7 +209,10 @@ GLvoid Reshape(int w, int h) {
 
 GLvoid Keyboard(unsigned char key, int x, int y) {
 	if (key == 't') {                       // [임시] 통신 시험: 서버로 문자열 전송, protocol 적용시 삭제
-		SendTextToServer("hello from client\r\n");
+		//SendTextToServer("hello from client\r\n");
+		MsgEnterLobby hello{};
+		strcpy_s(hello.nickname, "Player1");
+		SendFrameToServer(msg_Hello, hello.nickname, sizeof(hello.nickname));
 		return;
 	}
 

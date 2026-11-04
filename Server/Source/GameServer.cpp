@@ -1,22 +1,26 @@
 #include "GameServer.h"
+#include "Codec/MessageType.h"
 
 int GameServer::Run()
 {
 	// TCP 쓰레드 생성
 	m_hTcpThread = CreateThread(NULL, 0, TcpThreadProc, &m_tcpChannel, 0, NULL);
-	if (m_hTcpThread == NULL) {
+	if (m_hTcpThread == NULL)
+	{
 		net::Log("GameServer", "TCP 스레드 생성 실패: %lu", GetLastError());
 		return 1;
 	}
 
-	net::Log("GameServer", "서버 실행 중. [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
 
 	const DWORD TICK_MS = 1000 / 30;
 	m_lastClientId = 0;
 
-	while (!m_tcpChannel.stop.IsRequested()) {
+	while (!m_tcpChannel.stop.IsRequested())
+	{
 		// ---- (1) 콘솔 입력 ----
-		if (_kbhit()) {
+		if (_kbhit())
+		{
 			int key = _getch();
 			if (key == 'q' || key == 'Q') {
 				net::Log("GameServer", "종료 요청 (q 입력) → 클라이언트에 종료 안내");
@@ -26,11 +30,17 @@ int GameServer::Run()
 				m_tcpChannel.stop.Request();
 				break;
 			}
-			else if (key == 'b' || key == 'B') {
+			else if (key == 's' || key == 'S')
+			{
+				m_sessionManager.LogSessions();
+			}
+			else if (key == 'b' || key == 'B')
+			{
 				SendText(m_tcpChannel, NET_ALL_CLIENTS, "[서버 공지] 전체 메시지 시험\r\n");
 				net::Log("GameServer", "전체 공지 요청");
 			}
-			else if ((key == 'k' || key == 'K') && m_lastClientId > 0) {
+			else if ((key == 'k' || key == 'K') && m_lastClientId > 0)
+			{
 				SendText(m_tcpChannel, m_lastClientId, "bye\r\n", true);
 				net::Log("GameServer", "id %d 강퇴 요청", m_lastClientId);
 			}
@@ -39,10 +49,13 @@ int GameServer::Run()
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
 		NetEvent ev;
 		int count = 0;
-		while (count < 64 && m_tcpChannel.recvQueue.TryPop(ev)) {
+		while (count < 64 && m_tcpChannel.recvQueue.TryPop(ev))
+		{
 			count++;
-			switch (ev.type) {
+			switch (ev.type)
+			{
 			case NET_CONNECTED:
+				m_sessionManager.AddSession(ev.clientId);
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
@@ -51,6 +64,32 @@ int GameServer::Run()
 					net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
 					break;
 				}
+
+				if (ev.msgType == msg_Hello)
+				{
+					int nicknameSize = sizeof(MsgEnterLobby::nickname);
+
+					if (ev.len != nicknameSize)
+					{
+						net::Log("GameServer", "HELLO 길이 오류: clientId=%d, len=%d",
+							ev.clientId, ev.len);
+						break;
+					}
+
+					// 첫 '\0'까지만 읽되, 최대 16바이트를 넘지 않는다.
+					auto nameEnd = std::find(ev.data, ev.data + nicknameSize, '\0');
+					std::string nickname(ev.data, nameEnd);
+
+					HelloResult result = m_sessionManager.HandleHello(ev.clientId, nickname);
+					if (result == HelloResult::Accepted)
+						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
+							ev.clientId, nickname.c_str());
+					else
+						net::Log("GameServer", "닉네임 등록 거절: clientId=%d", ev.clientId);
+
+					break;
+				}
+
 				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 					ev.clientId, ev.msgType, ev.len, ev.data);
 				char frame[TCP_MAX_FRAME];
@@ -59,8 +98,11 @@ int GameServer::Run()
 				break;
 			}
 			case NET_DISCONNECTED:
+				m_sessionManager.BeginClosing(ev.clientId);
+				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
-				if (m_lastClientId == ev.clientId) m_lastClientId = 0;
+				if (m_lastClientId == ev.clientId)
+					m_lastClientId = 0;
 				break;
 			}
 		}
@@ -87,12 +129,14 @@ void GameServer::RequestShutdown()
 void GameServer::StopTcpThread()
 {
 	DWORD result = WaitForSingleObject(m_hTcpThread, 3000);
-	if (result == WAIT_OBJECT_0) {
+	if (result == WAIT_OBJECT_0)
+	{
 		DWORD exitCode = 0;
 		GetExitCodeThread(m_hTcpThread, &exitCode);
 		net::Log("GameServer", "TCP 스레드 종료 확인 (종료 코드 %lu)", exitCode);
 	}
-	else {
+	else
+	{
 		net::Log("GameServer", "TCP 스레드 종료 대기 시간 초과");
 	}
 	CloseHandle(m_hTcpThread);
