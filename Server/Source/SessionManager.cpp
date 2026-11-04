@@ -9,6 +9,24 @@ bool SessionManager::AddSession(int clientId)
     return m_sessions.try_emplace(clientId, clientId).second;
 }
 
+// 추후에 버전 검증, 인원 검사 추가할 예정
+HelloResult SessionManager::HandleHello(int clientId, const std::string& nickname)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end())
+        return HelloResult::InvalidSession;
+
+    Session& session = it->second;
+    if (session.m_state != SessionState::Connected)
+        return HelloResult::InvalidSession;
+
+    if (nickname.empty())
+        return HelloResult::InvalidName;
+
+    session.m_playerName = nickname;
+    return HelloResult::Accepted;
+}
+
 void SessionManager::LogSessions() const
 {
     net::Log("SessionManager", "Sessions: %zu", m_sessions.size());

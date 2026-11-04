@@ -30,7 +30,8 @@ public:
 
 	// 이후 도착한 HELLO의 버전·이름과 서버의 참가 인원을 검증한다.
 	// 승인하면 ID·토큰을 발급하고 Lobby로 전환한다. 거절 사유는 메인이 ERROR 응답에 사용한다.
-	HelloResult HandleHello(int clientId, std::uint32_t version, const std::string& name);
+	//HelloResult HandleHello(int clientId, std::uint32_t version, const std::string& name);
+	HelloResult HandleHello(int clientId, const std::string& nickname); // 추후에 원형을 위에 줄로 변경 예정
 
 	// 조회에 성공할 때만 출력 인자에 값을 기록한다.
 	bool TryGetState(int clientId, SessionState& outState) const;
