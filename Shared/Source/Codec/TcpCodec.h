@@ -4,8 +4,7 @@
 #pragma once
 
 int Codec_TestFunc();
-std::string TcpCodecHeaderEncode(MessageType msgType, std::uint32_t m_OtherTime, std::uint32_t m_Size);
-std::uint32_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult, std::uint32_t time);
-bool TcpCodecTryDecode(char* pInput, MessageStruct** pOutput);
+std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult);
+bool TcpCodecTryDecode(enum MessageType type, uint16_t size, char* pInput, MsgGeneral*& pOutput);
 
 #endif

@@ -44,7 +44,7 @@
     <ClInclude Include="Source\Net\NetInterface.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Codec\MessageType.h">
+    <ClInclude Include="Source\Codec\Protocol.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Source\Codec\TcpCodec.h">
