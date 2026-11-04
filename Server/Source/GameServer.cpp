@@ -65,7 +65,7 @@ int GameServer::Run()
 					break;
 				}
 
-				if (ev.msgType == msg_EnterLobby)  // 추후 msg_hello로 이름 변경
+				if (ev.msgType == msg_Hello)
 				{
 					int nicknameSize = sizeof(MsgEnterLobby::nickname);
 

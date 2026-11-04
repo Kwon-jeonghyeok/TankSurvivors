@@ -212,7 +212,7 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 		//SendTextToServer("hello from client\r\n");
 		MsgEnterLobby hello{};
 		strcpy_s(hello.nickname, "Player1");
-		SendFrameToServer(msg_EnterLobby, hello.nickname, sizeof(hello.nickname));
+		SendFrameToServer(msg_Hello, hello.nickname, sizeof(hello.nickname));
 		return;
 	}
 
