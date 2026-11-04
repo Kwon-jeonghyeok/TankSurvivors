@@ -8,7 +8,7 @@
 #include <array>
 #include <vector>
 #include <ws2tcpip.h>
-#include "Codec/Protocol.h"
+#include "Codec/MessageType.h"
 
 #include "Net/NetInterface.h"
 #define TCP_BUFSIZE NET_MAX_DATA

@@ -23,6 +23,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//≈
 	{
 		delete[] pResult;
 		pResult = new char[TCP_BUFSIZE];
+		std::string resultStr;
 		switch (msgType)
 		{
 		case msg_Pingpong_Timecheck:
@@ -31,7 +32,6 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//≈
 			PingPong_Timecheck* pDataDerived = static_cast<PingPong_Timecheck*>(pData);
 			std::uint16_t m_Size = 4;
 
-			std::string resultStr;
 			resultStr.resize(m_Size);
 			std::uint32_t m_Sendertime_n = htonf(pDataDerived->m_Sendertime);
 			std::memcpy(&resultStr[0], &m_Sendertime_n, 4);
@@ -40,7 +40,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//≈
 			returnSize = m_Size;
 			break;
 		}
-		case msg_EnterLobby:
+		case msg_Hello:
 		{
 
 			MsgEnterLobby* pDataDerived = static_cast<MsgEnterLobby*>(pData);
@@ -56,11 +56,9 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//≈
 		}
 		case msg_Gamestatechange:
 		{
-
 			MsgGameStateChange* pDataDerived = static_cast<MsgGameStateChange*>(pData);
 			std::uint16_t m_Size = 1;
 
-			std::string resultStr;
 			resultStr.resize(m_Size);
 			std::memcpy(&resultStr[0], &(pDataDerived->m_Desc), 1);
 
@@ -68,23 +66,130 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//≈
 			returnSize = m_Size;
 			break;
 		}
-		case msg_UserInput:
+		case msg_PlayerAction:
 		{
+			MsgPlayerAction* pDataDerived = static_cast<MsgPlayerAction*>(pData);
+			std::uint16_t m_Size = 2;
 
-			MsgUserInput* pDataDerived = static_cast<MsgUserInput*>(pData);
-			std::uint16_t m_Size = 5;
-
-			std::string resultStr;
 			resultStr.resize(m_Size);
-			std::uint32_t m_Sendertime_n = htonf(pDataDerived->m_SequenceNumber);
-			std::memcpy(&resultStr[0], &m_Sendertime_n, 4);
-			std::uint8_t controls = 
-				(pDataDerived->forward) + 
-				((pDataDerived->backward) << 1) + 
-				((pDataDerived->left) << 2) + 
-				((pDataDerived->forward) << 3) + 
-				((pDataDerived->jump)<<4);
-			std::memcpy(&resultStr[4], &m_Sendertime_n, 1);
+			std::memcpy(&resultStr[0], &(pDataDerived->m_Type), 1);
+			std::memcpy(&resultStr[1], &(pDataDerived->permit), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_Particle:
+		{
+			MsgParticle* pDataDerived = static_cast<MsgParticle*>(pData);
+			std::uint16_t m_Size = 30;
+
+			resultStr.resize(m_Size);
+			float m_Pos_n, m_Vel_n;
+			for (int i = 0; i < 3; i++)
+			{
+				m_Pos_n = htonf(pDataDerived->m_Pos[i]);
+				m_Vel_n = htonf(pDataDerived->m_Vel[i]);
+				std::memcpy(&resultStr[(i * 4)], &(m_Pos_n), 4);
+				std::memcpy(&resultStr[12+(i * 4)], &(m_Pos_n), 4);
+			}
+			std::uint32_t m_ExpireTime_n = htonf(pDataDerived->m_ExpireTime);
+			std::memcpy(&resultStr[24], &(m_ExpireTime_n), 4);
+			std::memcpy(&resultStr[28], &(pDataDerived->m_ParticleType), 1);
+			std::memcpy(&resultStr[29], &(pDataDerived->m_ExtraInfo), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_Pickedup:
+		{
+			MsgPickedUp* pDataDerived = static_cast<MsgPickedUp*>(pData);
+			std::uint16_t m_Size = 9;
+			resultStr.resize(m_Size);
+
+			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
+			std::memcpy(&resultStr[0], &(m_Id_n), 4);
+			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
+			std::memcpy(&resultStr[4], &(m_Time_n), 4);
+			std::memcpy(&resultStr[8], &(pDataDerived->m_Type), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_Delobj:
+		{
+			MsgDelObj* pDataDerived = static_cast<MsgDelObj*>(pData);
+			std::uint16_t m_Size = 8;
+			resultStr.resize(m_Size);
+
+			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
+			std::memcpy(&resultStr[0], &(m_Id_n), 4);
+			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
+			std::memcpy(&resultStr[4], &(m_Time_n), 4);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_HpChange:
+		{
+			MsgHpChange* pDataDerived = static_cast<MsgHpChange*>(pData);
+			std::uint16_t m_Size = 8;
+			resultStr.resize(m_Size);
+
+			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
+			std::memcpy(&resultStr[0], &(m_Id_n), 4);
+			std::uint32_t m_Health_n = htonf(pDataDerived->m_Health);
+			std::memcpy(&resultStr[4], &(m_Health_n), 4);
+			std::memcpy(&resultStr[8], &(pDataDerived->m_Alive), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_ExpChange:
+		{
+			MsgExpChange* pDataDerived = static_cast<MsgExpChange*>(pData);
+			std::uint16_t m_Size = 8;
+			resultStr.resize(m_Size);
+
+			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
+			std::memcpy(&resultStr[0], &(m_Id_n), 4);
+			std::uint32_t m_Exp_n = htonf(pDataDerived->m_Exp);
+			std::memcpy(&resultStr[4], &(m_Exp_n), 4);
+			std::memcpy(&resultStr[8], &(pDataDerived->m_Level), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_Upgrade:
+		{
+			MsgUpgrade* pDataDerived = static_cast<MsgUpgrade*>(pData);
+			std::uint16_t m_Size = 2;
+			resultStr.resize(m_Size);
+			
+			std::uint16_t MergedChoice=0;
+			for (int i=0;i<3;i++)
+			{
+				MergedChoice += pDataDerived->Choice[i]<<(3*i);
+			}
+			MergedChoice = ntohs(MergedChoice);
+			std::memcpy(&resultStr[0], &(MergedChoice), 2);
+			
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_PlayerSelect:
+		{
+			MsgPlayerSelect* pDataDerived = static_cast<MsgPlayerSelect*>(pData);
+			std::uint16_t m_Size = 1;
+
+			resultStr.resize(m_Size);
+			std::memcpy(&resultStr[0], &(pDataDerived->Choice), 1);
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -125,7 +230,7 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 			downCastMain->m_Sendertime = ntohf(m_Sendertime_n);
 			return true;
 		}
-		case msg_EnterLobby:
+		case msg_Hello:
 		{
 			pOutput = new MsgEnterLobby();
 			MsgEnterLobby* downCastMain = dynamic_cast<MsgEnterLobby*>(pOutput);
@@ -141,21 +246,119 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 
 			return true;
 		}
-		case msg_UserInput:
+		case msg_PlayerAction:
 		{
-			pOutput = new MsgUserInput();
-			MsgUserInput* downCastMain = dynamic_cast<MsgUserInput*>(pOutput);
-			uint32_t m_SequenceNumber_n;
-			std::memcpy((&m_SequenceNumber_n), &InputStr[0], 4);
-			downCastMain->m_SequenceNumber = ntohf(m_SequenceNumber_n);
+			pOutput = new MsgPlayerAction();
+			MsgPlayerAction* downCastMain = dynamic_cast<MsgPlayerAction*>(pOutput);
+			std::memcpy(&(downCastMain->permit), &InputStr[0], 1);
+			std::memcpy(&(downCastMain->m_Type), &InputStr[1], 1);
 
-			uint8_t controls;
-			std::memcpy((&controls), &InputStr[4], 1);
-			downCastMain->forward = (controls & 0x01);
-			downCastMain->backward = (controls & 0x02);
-			downCastMain->left = (controls & 0x04);
-			downCastMain->right = (controls & 0x08);
-			downCastMain->jump = (controls & 0x10);
+			return true;
+		}
+		case msg_Particle:
+		{
+			pOutput = new MsgParticle();
+			MsgParticle* downCastMain = dynamic_cast<MsgParticle*>(pOutput);
+
+			float Pos_n,Vel_n;
+			for (int i = 0; i < 3; i++)
+			{
+				std::memcpy(&Pos_n, &InputStr[(i * 4)], 4);
+				std::memcpy(&Vel_n, &InputStr[12+(i * 4)], 4);
+				downCastMain->m_Pos[i] = ntohf(Pos_n);
+				downCastMain->m_Vel[i] = ntohf(Vel_n);
+			}
+
+			uint32_t m_Expiretime_n;
+			std::memcpy((&m_Expiretime_n), &InputStr[24], 4);
+			downCastMain->m_ExpireTime = ntohf(m_Expiretime_n);
+			std::memcpy(&(downCastMain->m_ParticleType), &InputStr[28], 1);
+			std::memcpy(&(downCastMain->m_ExtraInfo), &InputStr[29], 1);
+			
+			return true;
+		}
+		case msg_Pickedup:
+		{
+			pOutput = new MsgPickedUp();
+			MsgPickedUp* downCastMain = dynamic_cast<MsgPickedUp*>(pOutput);
+
+
+			uint32_t m_Id_n, m_Time_n;
+			std::memcpy((&m_Id_n), &InputStr[0], 4);
+			std::memcpy((&m_Time_n), &InputStr[4], 4);
+
+			downCastMain->m_Id = ntohf(m_Id_n);
+			downCastMain->m_Time = ntohf(m_Time_n);
+			std::memcpy(&(downCastMain->m_Type), &InputStr[8], 1);
+
+			return true;
+		}
+		case msg_Delobj:
+		{
+			pOutput = new MsgPickedUp();
+			MsgPickedUp* downCastMain = dynamic_cast<MsgPickedUp*>(pOutput);
+
+			uint32_t m_Id_n, m_Time_n;
+			std::memcpy((&m_Id_n), &InputStr[0], 4);
+			std::memcpy((&m_Time_n), &InputStr[4], 4);
+
+			downCastMain->m_Id = ntohf(m_Id_n);
+			downCastMain->m_Time = ntohf(m_Time_n);
+
+			return true;
+		}
+		case msg_HpChange:
+		{
+			pOutput = new MsgHpChange();
+			MsgHpChange* downCastMain = dynamic_cast<MsgHpChange*>(pOutput);
+
+			uint32_t m_Id_n, m_Health_n;
+			std::memcpy((&m_Id_n), &InputStr[0], 4);
+			std::memcpy((&m_Health_n), &InputStr[4], 4);
+
+			downCastMain->m_Id = ntohf(m_Id_n);
+			downCastMain->m_Health = ntohf(m_Health_n);
+
+			std::memcpy(&(downCastMain->m_Alive), &InputStr[8], 1);
+			//m_Alive=false <=> m_Health = 0 ¿ª ∏∏¡∑«œ¡ˆ æ ¿ª ∂ß ∞Ê∞Ì?
+			return true;
+		}
+		case msg_ExpChange:
+		{
+			pOutput = new MsgExpChange();
+			MsgExpChange* downCastMain = dynamic_cast<MsgExpChange*>(pOutput);
+
+			uint32_t m_Id_n, m_Exp_n;
+			std::memcpy((&m_Id_n), &InputStr[0], 4);
+			std::memcpy((&m_Exp_n), &InputStr[4], 4);
+
+			downCastMain->m_Id = ntohf(m_Id_n);
+			downCastMain->m_Exp = ntohf(m_Exp_n);
+
+			std::memcpy(&(downCastMain->m_Level), &InputStr[8], 1);
+
+			return true;
+		}
+		case msg_Upgrade:
+		{
+			pOutput = new MsgUpgrade();
+			MsgUpgrade* downCastMain = dynamic_cast<MsgUpgrade*>(pOutput);
+
+			uint16_t MergeChoice;
+			std::memcpy((&MergeChoice), &InputStr[0], 2);
+			MergeChoice = ntohs(MergeChoice);
+			for (int i=0;i<2;i++)
+			{
+				downCastMain->Choice[i] = (MsgEnum_UpgradeChoice)(MergeChoice&(1<<(3*i)));
+			}
+
+			return true;
+		}
+		case msg_PlayerSelect:
+		{
+			pOutput = new MsgPlayerSelect();
+			MsgPlayerSelect* downCastMain = dynamic_cast<MsgPlayerSelect*>(pOutput);
+			std::memcpy(&(downCastMain->Choice), &InputStr[0], 1);
 
 			return true;
 		}
