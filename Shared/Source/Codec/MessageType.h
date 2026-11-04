@@ -23,7 +23,7 @@
 
 enum MessageType{
 msg_Null,msg_InputCmd, msg_PlayerState, msg_MonsterState, msg_BossState, msg_ProjectileState, msg_DropState,
-msg_GameEvent, msg_Particle, msg_PickedUp, msg_DelObj, msg_EnterLobby, msg_Upgrade, msg_PlayerSelect,
+msg_GameEvent, msg_Particle, msg_PickedUp, msg_DelObj, msg_Hello, msg_Upgrade, msg_PlayerSelect,
 msg_GameStateChange, msg_MsginLobby, msg_Pingpong
 };//현재 개수 19개
 
