@@ -38,6 +38,16 @@
 - 검증: Debug 빌드 O, telnet 2개 접속·에코 O, [b] 전체 공지·[k] 강퇴·[q] 종료 O
 - 메모: 메시지 경계(부분 수신)·클라 통신은 11/3 작업으로 넘김
 
+## 2026-11-02 (월)
+### 이재민
+- 작업: 서버 메인 루프 분리 및 ServerWorld 클래스 골격 추가
+  - main()에서 처리하던 TCP 스레드 시작, 콘솔 입력, 네트워크 이벤트 처리를 GameServer::Run()으로 이동
+  - GameServer가 ServerWorld를 멤버로 소유하도록 구성하고, 게임 시작(StartGame)·플레이어 제거(RemovePlayer)·틱 갱신(Tick)·초기화(Reset) 메서드 골격 추가
+  - 서버 로그 태그를 Main에서 GameServer로 변경
+- 브랜치 / PR: feature/jm-server-loop, PR #4
+- 검증: Debug | x64 빌드 O, q 입력 후 TCP 스레드 종료 O
+- 메모: ServerWorld의 메서드별 게임 로직은 후속 작업에서 구현 예정
+
 ## 2026-11-03 (화)
 ### 권정혁
 - 작업: TCP 연결·부분 송수신·종료 (#이슈번호)
@@ -47,3 +57,13 @@
 - 브랜치 / PR: feature/jh-tcp-connect, PR #번호
 - 검증: Debug 빌드 O, 2클라이언트 O, 쪼갠 프레임·붙은 프레임 O, 클라/서버 정상·강제 종료 O
 - 메모: 랜선 끊김 같은 무응답 끊김은 PING/PONG(세션 단계)에서 처리 예정
+
+## 2026-11-03 (화)
+### 이재민
+- 작업: Session·SessionManager 추가 및 클라이언트 세션 접속·종료 처리
+  - GameServer가 TCP 접속 이벤트를 받으면 clientId로 세션을 등록하고 Connected 상태로 관리
+  - 서버 콘솔에 [s] 명령을 추가해 등록된 세션 수와 클라이언트별 상태를 조회
+  - TCP 연결 종료 시 세션을 Closing으로 전환하고, 필요한 채널의 정리가 끝나면 세션 목록에서 삭제
+- 브랜치 / PR: feature/jm-session-architecture (접속·종료 처리 커밋 ea4c564)
+- 검증: 클라이언트 접속 후 [s] 명령으로 해당 clientId의 세션이 Connected 상태로 등록된 것 확인
+- 메모: HELLO의 버전·이름·참가 인원 검증과 승인 후 Lobby 전환은 후속 작업
