@@ -1,4 +1,5 @@
 #include "GameServer.h"
+#include "Codec/MessageType.h"
 
 int GameServer::Run()
 {
@@ -63,6 +64,32 @@ int GameServer::Run()
 					net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
 					break;
 				}
+
+				if (ev.msgType == msg_EnterLobby)  // 추후 msg_hello로 이름 변경
+				{
+					int nicknameSize = sizeof(MsgEnterLobby::nickname);
+
+					if (ev.len != nicknameSize)
+					{
+						net::Log("GameServer", "HELLO 길이 오류: clientId=%d, len=%d",
+							ev.clientId, ev.len);
+						break;
+					}
+
+					// 첫 '\0'까지만 읽되, 최대 16바이트를 넘지 않는다.
+					auto nameEnd = std::find(ev.data, ev.data + nicknameSize, '\0');
+					std::string nickname(ev.data, nameEnd);
+
+					HelloResult result = m_sessionManager.HandleHello(ev.clientId, nickname);
+					if (result == HelloResult::Accepted)
+						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
+							ev.clientId, nickname.c_str());
+					else
+						net::Log("GameServer", "닉네임 등록 거절: clientId=%d", ev.clientId);
+
+					break;
+				}
+
 				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 					ev.clientId, ev.msgType, ev.len, ev.data);
 				char frame[TCP_MAX_FRAME];
