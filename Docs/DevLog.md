@@ -67,3 +67,15 @@
 - 브랜치 / PR: feature/jm-session-architecture (접속·종료 처리 커밋 ea4c564)
 - 검증: 클라이언트 접속 후 [s] 명령으로 해당 clientId의 세션이 Connected 상태로 등록된 것 확인
 - 메모: HELLO의 버전·이름·참가 인원 검증과 승인 후 Lobby 전환은 후속 작업
+
+## 2026-11-04 (수)
+### 이재민
+- 작업: `msg_Hello` 수신 및 클라이언트 세션의 로비 입장 처리
+  - Shared의 메시지 타입 이름을 `msg_EnterLobby`에서 `msg_Hello`로 변경하고 클라이언트 송신과 서버 수신에 반영
+  - TCP 스레드가 기존 4바이트 프레임 헤더에서 메시지 타입을 읽고 원본 본문을 `recvQueue`로 전달. `GameServer`는 `msg_Hello` 본문이 16바이트인지 확인한 뒤 닉네임을 추출
+  - `SessionManager::HandleHello()`에서 `clientId`로 세션을 조회하고, `Connected` 상태이며 닉네임이 비어 있지 않으면 이름을 저장한 뒤 `Lobby`로 전환
+  - 클라이언트 게임 창에서 `t`를 누르면 테스트 닉네임 `Player1`을 전송하도록 추가
+  - `TestLib`의 `Release | x64` 구성에 C++17 표준과 Shared 헤더 포함 경로 설정
+- 브랜치 / PR: `feature/jm-session-architecture` (PR #8)
+- 검증: 솔루션 `Release | x64` 빌드 성공. Release 실행 파일로 클라이언트 접속 후 서버 콘솔의 `s`로 `Connected` 상태를 확인하고, 클라이언트 게임 창에서 `t`를 누른 뒤 같은 `clientId`가 `Lobby`로 전환되는 것 확인
+- 메모: 현재 Shared의 `TcpCodec`은 `msg_Hello`를 지원하지 않아 `GameServer`가 닉네임을 직접 읽는다. 후속 작업에서 송수신 헤더 형식을 맞추고 닉네임 파싱을 공용 디코더로 옮길 예정. 버전·참가 인원 검증과 플레이어 ID·토큰 발급 및 승인 응답도 후속 작업으로 남김
