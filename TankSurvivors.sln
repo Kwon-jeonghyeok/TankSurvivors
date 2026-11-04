@@ -9,6 +9,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Shared", "Shared\Shared.vcx
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Server", "Server\Server.vcxproj", "{1E6DFCB2-2346-49B7-BBF2-B7FEDCB9F978}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "TestLib", "TestLib\TestLib.vcxproj", "{200002A9-F079-4BFF-951B-F55C94364539}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -27,6 +29,10 @@ Global
 		{1E6DFCB2-2346-49B7-BBF2-B7FEDCB9F978}.Debug|x64.Build.0 = Debug|x64
 		{1E6DFCB2-2346-49B7-BBF2-B7FEDCB9F978}.Release|x64.ActiveCfg = Release|x64
 		{1E6DFCB2-2346-49B7-BBF2-B7FEDCB9F978}.Release|x64.Build.0 = Release|x64
+		{200002A9-F079-4BFF-951B-F55C94364539}.Debug|x64.ActiveCfg = Debug|x64
+		{200002A9-F079-4BFF-951B-F55C94364539}.Debug|x64.Build.0 = Debug|x64
+		{200002A9-F079-4BFF-951B-F55C94364539}.Release|x64.ActiveCfg = Release|x64
+		{200002A9-F079-4BFF-951B-F55C94364539}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
