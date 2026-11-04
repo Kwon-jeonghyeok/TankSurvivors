@@ -24,6 +24,8 @@ HelloResult SessionManager::HandleHello(int clientId, const std::string& nicknam
         return HelloResult::InvalidName;
 
     session.m_playerName = nickname;
+    session.m_state = SessionState::Lobby;
+
     return HelloResult::Accepted;
 }
 
