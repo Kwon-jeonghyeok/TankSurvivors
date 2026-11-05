@@ -61,7 +61,9 @@ private:
 	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.
 	void RemoveSession(int clientId);
 
-	std::map<int, Session> m_sessions;
-	std::vector<int> m_roundClientIds; // 초기 상태를 보낸 시점에 확정한 참가자
-	std::uint32_t m_baselineId = 0; // 이번 판 참가자 목록이 있을 때만 유효
+	std::map<int, Session>	m_sessions;
+	std::vector<int>		m_roundClientIds;	// 초기 상태를 보낸 시점에 확정한 참가자
+	std::uint32_t			m_baselineId = 0;	// 이번 판 참가자 목록이 있을 때만 유효
+
+	int						m_nextPlayerId = 1;	// 다음에 발급할 플레이어 ID
 };

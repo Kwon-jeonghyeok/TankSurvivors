@@ -58,7 +58,10 @@ HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, cons
         return HelloResult::InternalError;
 
     // 모든 검사 통과
+    session.m_identity.playerId = m_nextPlayerId++;
     session.m_identity.token = token;
+    session.m_hasIdentity = true;
+
     session.m_playerName = nickname;
     session.m_state = SessionState::Lobby;
 
