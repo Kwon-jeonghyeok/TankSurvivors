@@ -221,8 +221,8 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 		{
 			pOutput = new MsgEnterLobby();
 			MsgEnterLobby* downCastMain = dynamic_cast<MsgEnterLobby*>(pOutput);
-			std::memcpy(&(downCastMain->nickname), &InputStr[0], 16);
-			//std::memcpy(&(downCastMain->progName), &InputStr[16], 16);
+			std::memcpy(downCastMain->nickname, &InputStr[0], 16);
+			std::memcpy(&downCastMain->protocolVersion, &InputStr[16], 1);
 			//std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
 			
 
