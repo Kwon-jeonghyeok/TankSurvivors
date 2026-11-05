@@ -79,3 +79,21 @@
 - 브랜치 / PR: `feature/jm-session-architecture` (PR #8)
 - 검증: 솔루션 `Release | x64` 빌드 성공. Release 실행 파일로 클라이언트 접속 후 서버 콘솔의 `s`로 `Connected` 상태를 확인하고, 클라이언트 게임 창에서 `t`를 누른 뒤 같은 `clientId`가 `Lobby`로 전환되는 것 확인
 - 메모: 현재 Shared의 `TcpCodec`은 `msg_Hello`를 지원하지 않아 `GameServer`가 닉네임을 직접 읽는다. 후속 작업에서 송수신 헤더 형식을 맞추고 닉네임 파싱을 공용 디코더로 옮길 예정. 버전·참가 인원 검증과 플레이어 ID·토큰 발급 및 승인 응답도 후속 작업으로 남김
+
+## 2026-11-05 (목)
+### 이재민
+- 작업 — HELLO 코덱 연결·검증 확장 및 플레이어 ID·토큰 발급
+  - 클라이언트가 메시지 객체를 TcpCodecEncode()로 인코딩하고, BuildTcpFrame()으로 헤더를 붙여 전송하도록 변경
+  - 인코더가 호출자의 출력 버퍼를 사용하도록 수정하고, 클라이언트 닉네임 길이 제한·널 종료 처리 추가
+  - 서버에서 HELLO를 TcpCodecTryDecode()로 복원하고, 디코딩 결과를 unique_ptr로 관리하며 실패 처리 추가
+  - HELLO 본문을 닉네임 16바이트 + 버전 1바이트로 확장하고 서버에서 본문 길이 검사
+  - HandleHello()에서 기존 세션 상태·빈 닉네임 검사에 버전·참가 인원 검증 추가. Lobby·InGame 참가자가 이미 3명이면 거절
+  - 승인 시 플레이어 ID를 순차 발급하고 BCryptGenRandom()으로 64비트 토큰을 생성한 뒤, 세션에 저장하고 Lobby로 전환
+  - 거절 시 해당 세션을 Closing으로 전환하고, 임시로 MSG_SHUTDOWN 전송 후 해당 연결만 종료하도록 요청
+  - 서버 [s] 로그에 clientId·playerName·playerId·token·상태 출력
+- 브랜치 / PR — `feature/jm-session-lobby`, PR 보류
+- 검증 — 인코더 연결 후 서버에 Player1 전달 확인. 디코더 연결 및 이후 변경의 빌드·실행 결과는 추가 기록 필요
+- 문제·메모
+  - 디코더의 고정 512바이트 읽기·내부 객체 누수 수정 필요
+  - 임시 SHUTDOWN 응답을 ERROR로 교체하고, WELCOME으로 ID·토큰 전달 예정
+  - READY·로비 상태 메시지 구현 및 퇴장·종료 메시지 규약 통일은 후속 작업
