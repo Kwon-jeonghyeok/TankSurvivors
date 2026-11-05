@@ -44,11 +44,12 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 		case msg_Hello:
 		{
 			MsgEnterLobby* pDataDerived = static_cast<MsgEnterLobby*>(pData);
-			std::uint16_t m_Size = 16;	//->33
+			std::uint16_t m_Size = 17;	// 닉네임 16바이트 + 버전 1바이트
 
 			std::string resultStr;
 			resultStr.resize(m_Size);
-			std::memcpy(&resultStr[0], &(pDataDerived->nickname), 16);
+			std::memcpy(&resultStr[0], pDataDerived->nickname, 16);
+			std::memcpy(&resultStr[16], &pDataDerived->protocolVersion, 1);
 			
 			//std::memcpy(&resultStr[16], &(pDataDerived->progName), 16);
 			//std::memcpy(&resultStr[32], &(pDataDerived->progName), 1);

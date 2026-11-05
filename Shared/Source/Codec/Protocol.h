@@ -85,12 +85,10 @@ struct MsgEnterLobby : public MsgGameEvent
 {
 public:
 	MsgEnterLobby() {};
-	MsgEnterLobby(const char* nick, const char* prog = nullptr, std::uint8_t m_Version=0 )
+	MsgEnterLobby(const char* nick, std::uint8_t protocolVersion =0 )
 	{for (int i=0;i<16;i++) nickname[i] = nick[i];};
 	char nickname[16];				//16byte,	플레이어의 닉네임.
-	//char progName[16];				//16byte,	프로그램 이름.
-	//std::uint8_t m_Version;			//1byte,	프로그램 버전.
-	//미래에 추가 필요...
+	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
 };
 
 enum msgEnum_GameState : std::uint8_t
