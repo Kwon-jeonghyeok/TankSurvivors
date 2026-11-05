@@ -11,7 +11,8 @@ enum class HelloResult
 	InvalidSession,
 	VersionMismatch,
 	LobbyFull,
-	InvalidName
+	InvalidName,
+	InternalError
 };
 
 enum class SessionChannel
@@ -36,6 +37,7 @@ public:
 	bool TryGetState(int clientId, SessionState& outState) const;
 	bool TryGetIdentity(int clientId, SessionIdentity& outIdentity) const;
 	bool TryGetPlayerId(int clientId, int& outPlayerId) const;
+	bool TryGenerateToken(std::uint64_t& outToken);
 
 	// Lobby에서 READY(취소 포함)와 UDP 바인딩 확인을 각각 반영한다.
 	bool SetReady(int clientId, bool ready);
