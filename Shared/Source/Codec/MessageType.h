@@ -28,7 +28,7 @@ enum MessageType : std::uint16_t
 	msg_Pong,						//단순 Pingpong의 경우엔 payload 필요 없음.
 	msg_Ping_Timecheck,				//클라이언트에게 서버와의 딜레이를 알려줄 수 있는 Pingpong.
 	msg_Hello,						//TCP: 플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
-	msg_UdpBind,					//TCP: ?
+	//msg_UdpBind,					//TCP: ?
 	//msg_KeepAlive,				//TCP: ?
 	msg_Leave,						//TCP: ?
 	msg_Gamestatechange,			//TCP: 게임 시작/종료
@@ -91,10 +91,10 @@ public:
 
 enum msgEnum_GameState : std::uint8_t
 {
-	null,
-	gamestart,
-	gameover,
-	gameclear
+	state_null,
+	state_gamestart,
+	state_gameover,
+	state_gameclear
 };
 
 class MsgGameStateChange : public MsgGameEvent
@@ -106,9 +106,9 @@ public:
 
 enum msgEnum_PlayerAction : std::uint8_t
 {
-	noaction,
-	shoot,
-	jump
+	action_null,
+	action_shoot,
+	action_jump
 };
 
 class MsgActionRequest : public MsgGameEvent
@@ -116,8 +116,9 @@ class MsgActionRequest : public MsgGameEvent
 //enum이 둘 다 16종류 이하로 유지된다면 1byte로 압축 가능
 {
 public:
-	msgEnum_PlayerAction m_Type;		//1byte, 이후 관련 enum을 추가 예정
-	MsgPermitStatus permit;				//1byte
+	MsgActionRequest(msgEnum_PlayerAction Type=action_null, MsgPermitStatus perm=permit_request) { m_Type = Type; permit = perm; };//permit 설정 없이 보내면 기본적으로 제안으로 전송됨
+	std::uint8_t m_Type;		//1byte, 이후 관련 enum으로 바꿔야 함
+	std::uint8_t permit;		//1byte
 };
 
 class MsgUserInput : public MsgGeneral
@@ -132,6 +133,16 @@ class MsgParticle : public MsgGameEvent
 //30byte. 크기 줄이는 것 필요?	Server에서 임의로 파티클만을 생성하는 경우가 생길 때, Client에 보낼 이벤트.
 {
 public:
+	MsgParticle() {};
+	MsgParticle(float* pos, float* vel, std::uint32_t expiretime, uint8_t type = 0, uint8_t extra = 0)
+	{
+		for (int i=0;i<3;i++)
+		{
+			m_Pos[i] = pos[i];
+			m_Vel[i] = vel[i];
+		}
+		m_ExpireTime = expiretime; m_ParticleType = type; m_ExtraInfo = extra;
+	};
 	float m_Pos[3];						//12바이트		좌표
 	float m_Vel[3];						//12바이트		속도
 	std::uint32_t m_ExpireTime;			//4바이트		예정된 디스폰 시점
@@ -143,6 +154,13 @@ class MsgPickedUp : public MsgGameEvent
 	//9byte, 아이템 개체을 획득 시 획득한 플레이어의 클라이언트에게 송신. 개체의 타입에 따라 효과가 정해지며 이외엔 삭제 이벤트와 동일하게 작동.
 {
 public:
+	MsgPickedUp() {};
+	MsgPickedUp(std::uint32_t id, std::uint32_t time, std::uint8_t type)
+	{
+		m_Id = id;
+		m_Time = time;
+		m_Type = type;
+	};
 	std::uint32_t m_Id;				//4byte, 획득한 아이템 개체의 ID.
 	std::uint32_t m_Time;		//4바이트		획득 시점. 제거 필요?
 	std::uint8_t m_Type;		//1바이트		아이템 개체의 타입
@@ -160,6 +178,16 @@ class MsgHpChange : public MsgGameEvent
 	//9byte, 개체의 체력이 변동될 경우(피해 입음/치유됨) 모든 플레이어에게 전송하여 자신이나 아군의 상태를 업데이트. 사망/부활을 겸함
 {
 public:
+	MsgHpChange() {};
+	MsgHpChange(std::uint32_t Id,float Health,bool alive)
+	{
+		m_Id = Id; m_Health = Health; m_Alive = alive;
+	}
+	MsgHpChange(std::uint32_t Id, float Health)
+	{
+		m_Id = Id; m_Health = Health;
+		if (Health <= 0) m_Alive = false; else m_Alive=true;
+	}
 	std::uint32_t m_Id;			//4byte, 변동 있는 대상의 ID.
 	float m_Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
 	bool m_Alive;	//1byte, 사망/부활 여부.
@@ -169,6 +197,8 @@ class MsgExpChange : public MsgGameEvent
 	//9byte, 개체의 경험치/레벨이 변동될 경우(피해 입음/치유됨) 모든 플레이어에게 전송하여 자신이나 아군의 상태를 업데이트.
 {
 public:
+	MsgExpChange() { m_Level = 0; };
+	MsgExpChange(std::uint32_t id, float exp, std::uint8_t level = 0) { m_Id = id; m_Exp = exp; m_Level = level; };
 	std::uint32_t m_Id;			//4byte, 변동 있는 대상의 ID.
 	float m_Exp;		//4byte, 변동 이후 대상의 경험치. 경험치 변화량이 아님을 유의.
 	std::uint8_t m_Level;		//1byte, 변동 이후 대상의 레벨.
@@ -185,18 +215,21 @@ public:
 
 enum MsgEnum_UpgradeChoice : std::uint8_t	//입시 enum, 서버에서 사용하는 enum으로 교체 필요.
 {
-	Multishot,
-	Shield,
-	Dash,
-	Attack,
-	Health,
-	Speed
+	upgr_Null,
+	upgr_Multishot,
+	upgr_Shield,
+	upgr_Dash,
+	upgr_Attack,
+	upgr_Health,
+	upgr_Speed
 };
 
 class MsgUpgrade : public MsgGameEvent
 	//4byte, 플레이어 레벨업 시 강화 옵션 제공.
 {
 public:
+	MsgUpgrade(MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
+	{ Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
 	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
 };
 
@@ -205,7 +238,9 @@ class MsgUpgradeSelect : public MsgGameEvent
 	//선택 제한시간은 클라이언트/서버 중 어느 쪽에서 처리 예정?
 {
 public:
-	MsgEnum_UpgradeChoice Choice;
+	MsgUpgradeSelect() {};
+	MsgUpgradeSelect(std::uint8_t num) { Choice = num; };
+	std::uint8_t Choice;
 };
 
 //여기서부턴 UDP
