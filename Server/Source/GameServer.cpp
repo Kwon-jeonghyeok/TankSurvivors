@@ -102,11 +102,27 @@ int GameServer::Run()
 					HelloResult result = m_sessionManager.HandleHello(ev.clientId, hello->protocolVersion, nickname);
 
 					if (result == HelloResult::Accepted)
+					{
 						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
 							ev.clientId, nickname.c_str());
+					}
 					else
+					{
 						net::Log("GameServer", "로비 입장 거절: clientId=%d",
 							ev.clientId);
+
+						char frame[TCP_MAX_FRAME];
+						int n = BuildTcpFrame(
+							MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+
+						if (n > 0)
+						{
+							m_sessionManager.BeginClosing(ev.clientId);
+							SendToClient(m_tcpChannel, ev.clientId, frame, n, true);
+						}
+
+						break;
+					}
 
 					break;
 				}
