@@ -24,17 +24,21 @@
 enum MessageType : std::uint16_t
 {
 	msg_Null,
-	msg_Pingpong,					//단순 Pingpong의 경우엔 payload 필요 없음.
-	msg_Pingpong_Timecheck,			//클라이언트에게 서버와의 딜레이를 알려줄 수 있는 Pingpong.
+	msg_Ping,
+	msg_Pong,						//단순 Pingpong의 경우엔 payload 필요 없음.
+	msg_Ping_Timecheck,				//클라이언트에게 서버와의 딜레이를 알려줄 수 있는 Pingpong.
 	msg_Hello,						//TCP: 플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
+	msg_UdpBind,					//TCP: ?
+	//msg_KeepAlive,				//TCP: ?
+	msg_Leave,						//TCP: ?
 	msg_Gamestatechange,			//TCP: 게임 시작/종료
-	msg_PlayerAction,				//TCP: 클라이언트가 특수행동을 서버에 요청/서버에서 이를 허용/거부
+	msg_ActionRequest,				//TCP: 클라이언트가 특수행동을 서버에 요청/서버에서 이를 허용/거부
 	msg_Particle,					//TCP? 파티클만 생성
 	msg_Pickedup,					//TCP: 플레이어의 개체 획득
 	msg_HpChange, msg_ExpChange, msg_PlayerEffect,	//TCP: 플레이어 체력 변경/경험치 변경/효과 획득을 모두에게 알림.
 	//탱크의 ID가 자신이 조종하는 개체와 일치하면 정보를 별도로 업데이트한다 가정,
 	//토큰 사용 등 다른 형태로 구현될 경우 구조체 변경 필요
-	msg_Upgrade, msg_PlayerSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
+	msg_Upgrade, msg_UpgradeSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
 
 	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
 	msg_PlayerState,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
@@ -49,10 +53,10 @@ enum MessageType : std::uint16_t
 
 enum MsgPermitStatus : std::uint8_t
 {
-	request,
-	accept,
-	deny,
-	pending
+	permit_request,
+	permit_accept,
+	permit_deny,
+	permit_pending
 };
 
 class MsgGeneral
@@ -67,19 +71,21 @@ public:
 	virtual ~MsgGameEvent() {};
 };
 
-class PingPong_Timecheck : public MsgGameEvent
+class Ping_Timecheck : public MsgGameEvent
 	//4byte, payload 사용시에만 존재 예정.
 {
 public:
 	std::uint32_t m_Sendertime = 0;	//4byte.
-	PingPong_Timecheck() {};
+	Ping_Timecheck() {};
 };
 
 struct MsgEnterLobby : public MsgGameEvent
 //16byte, 플레이어가 들어올 때 닉네임.
 {
 public:
-	char nickname[16];				//16byte, 플레이어의 닉네임.
+	char nickname[16];				//16byte,	플레이어의 닉네임.
+	//char progName[16];				//16byte,	프로그램 이름.
+	//std::uint8_t m_Version;			//1byte,	프로그램 버전.
 	//미래에 추가 필요...
 };
 
@@ -100,12 +106,12 @@ public:
 
 enum msgEnum_PlayerAction : std::uint8_t
 {
-	null,
+	noaction,
 	shoot,
 	jump
 };
 
-class MsgPlayerAction : public MsgGameEvent
+class MsgActionRequest : public MsgGameEvent
 //2byte, 발포/점프 등의 특수 행동의 요청/허가/거부
 //enum이 둘 다 16종류 이하로 유지된다면 1byte로 압축 가능
 {
@@ -126,8 +132,8 @@ class MsgParticle : public MsgGameEvent
 //30byte. 크기 줄이는 것 필요?	Server에서 임의로 파티클만을 생성하는 경우가 생길 때, Client에 보낼 이벤트.
 {
 public:
-	glm::vec3 m_Pos;						//12바이트		좌표
-	glm::vec3 m_Vel;						//12바이트		속도
+	float m_Pos[3];						//12바이트		좌표
+	float m_Vel[3];						//12바이트		속도
 	std::uint32_t m_ExpireTime;			//4바이트		예정된 디스폰 시점
 	std::uint8_t m_ParticleType;		//1바이트		파티클 발생 이벤트 타입, enum 필요.
 	std::uint8_t m_ExtraInfo;			//1바이트		추가적 정보.
@@ -194,7 +200,7 @@ public:
 	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
 };
 
-class MsgPlayerSelect : public MsgGameEvent
+class MsgUpgradeSelect : public MsgGameEvent
 	//1byte, 플레이어의 선택지 번호.
 	//선택 제한시간은 클라이언트/서버 중 어느 쪽에서 처리 예정?
 {
@@ -213,7 +219,7 @@ public:
 	virtual ~MsgEntityDisp() {};
 	std::uint32_t m_Time;				//4바이트		시간
 	std::uint32_t m_Id;					//4바이트		개체 ID
-	glm::vec3 m_Pos;					//12바이트		좌표
+	float m_Pos[3];						//12바이트		좌표
 	float m_Rot;						//4바이트		회전방향
 	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
 };

@@ -26,10 +26,10 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		std::string resultStr;
 		switch (msgType)
 		{
-		case msg_Pingpong_Timecheck:
+		case msg_Ping_Timecheck:
 		{
 
-			PingPong_Timecheck* pDataDerived = static_cast<PingPong_Timecheck*>(pData);
+			Ping_Timecheck* pDataDerived = static_cast<Ping_Timecheck*>(pData);
 			std::uint16_t m_Size = 4;
 
 			resultStr.resize(m_Size);
@@ -42,13 +42,16 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		}
 		case msg_Hello:
 		{
-
 			MsgEnterLobby* pDataDerived = static_cast<MsgEnterLobby*>(pData);
-			std::uint16_t m_Size = 16;
+			std::uint16_t m_Size = 16;	//->33
 
 			std::string resultStr;
 			resultStr.resize(m_Size);
 			std::memcpy(&resultStr[0], &(pDataDerived->nickname), 16);
+			/*
+			* std::memcpy(&resultStr[16], &(pDataDerived->progName), 16);
+			* std::memcpy(&resultStr[32], &(pDataDerived->progName), 1);
+			*/
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -66,9 +69,9 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
-		case msg_PlayerAction:
+		case msg_ActionRequest:
 		{
-			MsgPlayerAction* pDataDerived = static_cast<MsgPlayerAction*>(pData);
+			MsgActionRequest* pDataDerived = static_cast<MsgActionRequest*>(pData);
 			std::uint16_t m_Size = 2;
 
 			resultStr.resize(m_Size);
@@ -183,9 +186,9 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
-		case msg_PlayerSelect:
+		case msg_UpgradeSelect:
 		{
-			MsgPlayerSelect* pDataDerived = static_cast<MsgPlayerSelect*>(pData);
+			MsgUpgradeSelect* pDataDerived = static_cast<MsgUpgradeSelect*>(pData);
 			std::uint16_t m_Size = 1;
 
 			resultStr.resize(m_Size);
@@ -220,10 +223,10 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 	{
 		switch (type)
 		{
-		case msg_Pingpong_Timecheck:
+		case msg_Ping_Timecheck:
 		{
-			pOutput = new PingPong_Timecheck();
-			PingPong_Timecheck* downCastMain = dynamic_cast<PingPong_Timecheck*>(pOutput);
+			pOutput = new Ping_Timecheck();
+			Ping_Timecheck* downCastMain = dynamic_cast<Ping_Timecheck*>(pOutput);
 			uint32_t m_Sendertime_n;
 			std::memcpy((&m_Sendertime_n), &InputStr[0], 4);
 
@@ -235,6 +238,10 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 			pOutput = new MsgEnterLobby();
 			MsgEnterLobby* downCastMain = dynamic_cast<MsgEnterLobby*>(pOutput);
 			std::memcpy(&(downCastMain->nickname), &InputStr[0], 16);
+			/*
+			std::memcpy(&(downCastMain->progName), &InputStr[16], 16);
+			std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
+			*/
 
 			return true;
 		}
@@ -246,10 +253,10 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 
 			return true;
 		}
-		case msg_PlayerAction:
+		case msg_ActionRequest:
 		{
-			pOutput = new MsgPlayerAction();
-			MsgPlayerAction* downCastMain = dynamic_cast<MsgPlayerAction*>(pOutput);
+			pOutput = new MsgActionRequest();
+			MsgActionRequest* downCastMain = dynamic_cast<MsgActionRequest*>(pOutput);
 			std::memcpy(&(downCastMain->permit), &InputStr[0], 1);
 			std::memcpy(&(downCastMain->m_Type), &InputStr[1], 1);
 
@@ -354,10 +361,10 @@ bool TcpCodecTryDecode (enum MessageType type, uint16_t size, char* pInput, MsgG
 
 			return true;
 		}
-		case msg_PlayerSelect:
+		case msg_UpgradeSelect:
 		{
-			pOutput = new MsgPlayerSelect();
-			MsgPlayerSelect* downCastMain = dynamic_cast<MsgPlayerSelect*>(pOutput);
+			pOutput = new MsgUpgradeSelect();
+			MsgUpgradeSelect* downCastMain = dynamic_cast<MsgUpgradeSelect*>(pOutput);
 			std::memcpy(&(downCastMain->Choice), &InputStr[0], 1);
 
 			return true;
