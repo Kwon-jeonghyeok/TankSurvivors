@@ -1,5 +1,5 @@
 #include "GameServer.h"
-#include "Codec/MessageType.h"
+#include "Codec/Protocol.h"
 
 int GameServer::Run()
 {

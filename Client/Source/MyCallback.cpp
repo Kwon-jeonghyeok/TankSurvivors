@@ -23,7 +23,7 @@
 #include "Ice.h"
 #include "UserInterface.h"
 #include "ClientNet.h"
-#include "Codec/MessageType.h"
+#include "Codec/Protocol.h"
 
 int currentScene = STATE_TITLE;
 float gameStartTime = 0.0f;
