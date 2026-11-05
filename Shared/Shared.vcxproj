@@ -28,7 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Codec\CodecShare.h" />
-    <ClInclude Include="Source\Codec\MessageType.h" />
+    <ClInclude Include="Source\Codec\Protocol.h" />
     <ClInclude Include="Source\Codec\TcpCodec.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
     <ClInclude Include="Source\Net\NetError.h" />

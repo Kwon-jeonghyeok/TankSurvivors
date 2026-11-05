@@ -21,11 +21,43 @@
 #include <cstddef>
 #pragma once
 
-enum MessageType{
-msg_Null,msg_InputCmd, msg_PlayerState, msg_MonsterState, msg_BossState, msg_ProjectileState, msg_DropState,
-msg_GameEvent, msg_Particle, msg_PickedUp, msg_DelObj, msg_Hello, msg_Upgrade, msg_PlayerSelect,
-msg_GameStateChange, msg_MsginLobby, msg_Pingpong
-};//현재 개수 19개
+enum MessageType : std::uint16_t
+{
+	msg_Null,
+	msg_Ping,
+	msg_Pong,						//단순 Pingpong의 경우엔 payload 필요 없음.
+	msg_Ping_Timecheck,				//클라이언트에게 서버와의 딜레이를 알려줄 수 있는 Pingpong.
+	msg_Hello,						//TCP: 플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
+	//msg_UdpBind,					//TCP: ?
+	//msg_KeepAlive,				//TCP: ?
+	msg_Leave,						//TCP: ?
+	msg_Gamestatechange,			//TCP: 게임 시작/종료
+	msg_ActionRequest,				//TCP: 클라이언트가 특수행동을 서버에 요청/서버에서 이를 허용/거부
+	msg_Particle,					//TCP? 파티클만 생성
+	msg_Pickedup,					//TCP: 플레이어의 개체 획득
+	msg_HpChange, msg_ExpChange, msg_PlayerEffect,	//TCP: 플레이어 체력 변경/경험치 변경/효과 획득을 모두에게 알림.
+	//탱크의 ID가 자신이 조종하는 개체와 일치하면 정보를 별도로 업데이트한다 가정,
+	//토큰 사용 등 다른 형태로 구현될 경우 구조체 변경 필요
+	msg_Upgrade, msg_UpgradeSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
+
+	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
+	msg_PlayerState,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
+	msg_MonsterState,
+	msg_BossState,
+	msg_ProjectileState,
+	msg_DropState,	
+	msg_Delobj,						//UDP: 특정 개체 삭제
+	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
+};
+//main에서 pull할 경우 충돌 발생 가능, 대비할 것.
+
+enum MsgPermitStatus : std::uint8_t
+{
+	permit_request,
+	permit_accept,
+	permit_deny,
+	permit_pending
+};
 
 class MsgGeneral
 {
@@ -33,45 +65,204 @@ public:
 	virtual ~MsgGeneral() {};
 };
 
-class MsgHeaderFront				//현재 총 12byte, 공용 사용, 반환용? 추후 생략될 수도 있음
+struct MsgGameEvent : public MsgGeneral	//가상 클래스
 {
 public:
-	MessageType msgType;			//4byte			EntityDisp 객체의 변수와의 이름 중복 때문에 변수 이름 바꿈
-	std::uint32_t m_OtherTime=0;		//4byte			변수 이름 편의에 따라 바꿔야 함
-	std::uint32_t m_Size=0;			//4byte			기본=0,크기 송신용, 자동 생성이 목표
-
-	MsgHeaderFront() { msgType = msg_Null; };
-	MsgHeaderFront(MessageType msgType, std::uint32_t m_OtherTime) { this->msgType = msgType; this->m_OtherTime = m_OtherTime; };
+	virtual ~MsgGameEvent() {};
 };
 
-class MessageStruct		//현재 codec에서 입력용으로는 사용하지 않을 예정
+class Ping_Timecheck : public MsgGameEvent
+	//4byte, payload 사용시에만 존재 예정.
 {
 public:
-	~MessageStruct() { delete Main; };
-	MsgHeaderFront Head;
-	MsgGeneral* Main = nullptr;
-	MessageStruct() {};
-	MessageStruct(MsgHeaderFront Head) { this->Head = Head; };
+	Ping_Timecheck() {};
+	Ping_Timecheck(std::uint32_t time) { m_Sendertime = time; };
+	std::uint32_t m_Sendertime = 0;	//4byte.
 };
 
-class MsgUserInput : public MsgGeneral				//현재 총 26byte 클라->서버
+struct MsgEnterLobby : public MsgGameEvent
+//16byte, 플레이어가 들어올 때 닉네임.
+{
+public:
+	MsgEnterLobby() {};
+	MsgEnterLobby(const char* nick, const char* prog = nullptr, std::uint8_t m_Version=0 )
+	{for (int i=0;i<16;i++) nickname[i] = nick[i];};
+	char nickname[16];				//16byte,	플레이어의 닉네임.
+	//char progName[16];				//16byte,	프로그램 이름.
+	//std::uint8_t m_Version;			//1byte,	프로그램 버전.
+	//미래에 추가 필요...
+};
+
+enum msgEnum_GameState : std::uint8_t
+{
+	state_null,
+	state_gamestart,
+	state_gameover,
+	state_gameclear
+};
+
+class MsgGameStateChange : public MsgGameEvent
+//1byte, 게임 시작/게임 오버(전원 사망)/게임 클리어 등의 여부
+{
+public:
+	MsgGameStateChange(msgEnum_GameState desc = state_null) { m_Desc = desc; };
+	msgEnum_GameState m_Desc;		//1byte, 이후 관련 enum을 추가 예정
+};
+
+enum msgEnum_PlayerAction : std::uint8_t
+{
+	action_null,
+	action_shoot,
+	action_jump
+};
+
+class MsgActionRequest : public MsgGameEvent
+//2byte, 발포/점프 등의 특수 행동의 요청/허가/거부
+//enum이 둘 다 16종류 이하로 유지된다면 1byte로 압축 가능
+{
+public:
+	MsgActionRequest(msgEnum_PlayerAction Type=action_null, MsgPermitStatus perm=permit_request) { m_Type = Type; permit = perm; };//permit 설정 없이 보내면 기본적으로 제안으로 전송됨
+	std::uint8_t m_Type;		//1byte, 이후 관련 enum으로 바꿔야 함
+	std::uint8_t permit;		//1byte
+};
+
+class MsgUserInput : public MsgGeneral
+//현재 총 5byte, MSG_USERINPUT, 클라->서버. 플레이어의 Input를 전달한다.
 {
 public:
 	std::uint32_t m_SequenceNumber;	//	4byte		입력 순서.
-	std::byte keys[1];				//	1byte		전후좌우/점프 입력 여부당 1비트로 총 5비트만 사용 중. 산술연산 지원하지 않으니 비트 연산자만 사용할 것.	
+	bool forward, backward, left, right, jump;				//	1byte		전후좌우/점프 입력 여부당 1비트로 8비트 중 5비트만 사용 중.
 };
+
+class MsgParticle : public MsgGameEvent
+//30byte. 크기 줄이는 것 필요?	Server에서 임의로 파티클만을 생성하는 경우가 생길 때, Client에 보낼 이벤트.
+{
+public:
+	MsgParticle() {};
+	MsgParticle(float* pos, float* vel, std::uint32_t expiretime, uint8_t type = 0, uint8_t extra = 0)
+	{
+		for (int i=0;i<3;i++)
+		{
+			m_Pos[i] = pos[i];
+			m_Vel[i] = vel[i];
+		}
+		m_ExpireTime = expiretime; m_ParticleType = type; m_ExtraInfo = extra;
+	};
+	float m_Pos[3];						//12바이트		좌표
+	float m_Vel[3];						//12바이트		속도
+	std::uint32_t m_ExpireTime;			//4바이트		예정된 디스폰 시점
+	std::uint8_t m_ParticleType;		//1바이트		파티클 발생 이벤트 타입, enum 필요.
+	std::uint8_t m_ExtraInfo;			//1바이트		추가적 정보.
+};
+
+class MsgPickedUp : public MsgGameEvent
+	//9byte, 아이템 개체을 획득 시 획득한 플레이어의 클라이언트에게 송신. 개체의 타입에 따라 효과가 정해지며 이외엔 삭제 이벤트와 동일하게 작동.
+{
+public:
+	MsgPickedUp() {};
+	MsgPickedUp(std::uint32_t id, std::uint32_t time, std::uint8_t type)
+	{
+		m_Id = id;
+		m_Time = time;
+		m_Type = type;
+	};
+	std::uint32_t m_Id;				//4byte, 획득한 아이템 개체의 ID.
+	std::uint32_t m_Time;		//4바이트		획득 시점. 제거 필요?
+	std::uint8_t m_Type;		//1바이트		아이템 개체의 타입
+};
+
+class MsgDelObj : public MsgGameEvent
+	//8byte, 개체 하나가 삭제될 때 획득한 플레이어 이외의 모두에게 전송됨. 
+{
+public:
+	std::uint32_t m_Id;				//4byte, 삭제할 개체의 ID.
+	std::uint32_t m_Time;		//4byte	개체가 삭제된 시점.
+};
+
+class MsgHpChange : public MsgGameEvent
+	//9byte, 개체의 체력이 변동될 경우(피해 입음/치유됨) 모든 플레이어에게 전송하여 자신이나 아군의 상태를 업데이트. 사망/부활을 겸함
+{
+public:
+	MsgHpChange() {};
+	MsgHpChange(std::uint32_t Id,float Health,bool alive)
+	{
+		m_Id = Id; m_Health = Health; m_Alive = alive;
+	}
+	MsgHpChange(std::uint32_t Id, float Health)
+	{
+		m_Id = Id; m_Health = Health;
+		if (Health <= 0) m_Alive = false; else m_Alive=true;
+	}
+	std::uint32_t m_Id;			//4byte, 변동 있는 대상의 ID.
+	float m_Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
+	bool m_Alive;	//1byte, 사망/부활 여부.
+};
+
+class MsgExpChange : public MsgGameEvent
+	//9byte, 개체의 경험치/레벨이 변동될 경우(피해 입음/치유됨) 모든 플레이어에게 전송하여 자신이나 아군의 상태를 업데이트.
+{
+public:
+	MsgExpChange() { m_Level = 0; };
+	MsgExpChange(std::uint32_t id, float exp, std::uint8_t level = 0) { m_Id = id; m_Exp = exp; m_Level = level; };
+	std::uint32_t m_Id;			//4byte, 변동 있는 대상의 ID.
+	float m_Exp;		//4byte, 변동 이후 대상의 경험치. 경험치 변화량이 아님을 유의.
+	std::uint8_t m_Level;		//1byte, 변동 이후 대상의 레벨.
+};
+
+class MsgEffect : public MsgGameEvent
+	//5byte, 개체가 특수효과를 얻을 경우 종료 시점과 함께 전달.
+	//돌진 아이템 효과만을 처리한다면 특수효과 타입은 삭제될 수 있음.
+{
+public:
+	std::uint32_t m_expireTime;	//4byte, 종료 시점.
+	std::uint8_t m_effectType;	//1byte, 특수효과 타입?
+};
+
+enum MsgEnum_UpgradeChoice : std::uint8_t	//입시 enum, 서버에서 사용하는 enum으로 교체 필요.
+{
+	upgr_Null,
+	upgr_Multishot,
+	upgr_Shield,
+	upgr_Dash,
+	upgr_Attack,
+	upgr_Health,
+	upgr_Speed
+};
+
+class MsgUpgrade : public MsgGameEvent
+	//4byte, 플레이어 레벨업 시 강화 옵션 제공.
+{
+public:
+	MsgUpgrade(MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
+	{ Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
+	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
+};
+
+class MsgUpgradeSelect : public MsgGameEvent
+	//1byte, 플레이어의 선택지 번호.
+	//선택 제한시간은 클라이언트/서버 중 어느 쪽에서 처리 예정?
+{
+public:
+	MsgUpgradeSelect() {};
+	MsgUpgradeSelect(std::uint8_t num) { Choice = num; };
+	std::uint8_t Choice;
+};
+
+//여기서부턴 UDP
+
+class MsgEntityDisp : public MsgGeneral			
+//총 21바이트
 //MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
 //UDP 통신 제작 때 추가적인 개체 생성할지 결정 가능할 듯 
-class MsgEntityDisp : public MsgGeneral			//총 21바이트
 {
 public:
 	virtual ~MsgEntityDisp() {};
-	std::uint32_t m_Id;				//4바이트
-	float m_Pos[3];					//12바이트		좌표
+	std::uint32_t m_Time;				//4바이트		시간
+	std::uint32_t m_Id;					//4바이트		개체 ID
+	float m_Pos[3];						//12바이트		좌표
 	float m_Rot;						//4바이트		회전방향
 	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
 };
-//codec 인코딩 과정에선 필요없는 정보를 굳이 같이 보내지는 않을 예정
 
 class MsgPlayerDisp:public MsgEntityDisp		//현재 총 25byte 서버->클라
 {
@@ -84,88 +275,18 @@ class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할
 {
 };
 
-struct MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
+class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
 };
 
-struct MsgProjectileDisp :public MsgEntityDisp				//현재 총 28byte 서버->클라
+class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
-public:
-	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
 };
 
-struct MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
+class MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
 {
 public:
 	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
 };
 
-struct MsgGameEvent : public MsgGeneral	//현재 그 자체로썬 1byte
-{
-public:
-	std::uint8_t m_Type=0;				//1바이트		이벤트 타입
-	virtual ~MsgGameEvent() {};
-};
-
-struct MsgParticle : public MsgGameEvent	//30byte. 크기 줄이는 것 필요?
-{
-public:
-	float m_Pos[3];					//12바이트		좌표
-	float m_Vel[3];					//12바이트		속도
-	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
-	std::uint8_t m_Type;				//1바이트		파티클 타입. 이벤트 타입과 합치는 것 고려.
-	std::uint8_t m_ExtraInfo;			//1바이트		추가적 정보.
-};
-
-struct MsgPickedUp : public MsgGameEvent	//6byte, 개체를 획득 시 획득한 플레이어의 클라이언트에게 송신.
-{
-public:
-	std::uint32_t m_Id;				//4byte, 획득한 개체의 ID.
-	std::uint8_t m_Type;				//1byte, 획득한 개체의 종류.
-};
-
-struct MsgDelObj : public MsgGameEvent //5byte, 개체 하나가 삭제될 때 획득한 플레이어 이외의 모두에게 전송됨.
-{
-public:
-	std::uint32_t m_Id;				//4byte, 삭제할 개체의 ID.
-};
-
-struct MsgEnterLobby : public MsgGameEvent //17byte, 플레이어가 들어올 때 닉네임.
-{
-public:
-	char nickname[16];				//16byte, 플레이어의 닉네임.
-	//미래에 추가 필요...
-};
-
-struct MsgStatusChange : public MsgGameEvent	//14byte, 개체의 체력/경험치가 변동될 경우(피해 입음/치유됨) 실행. 사망/부활/버프 등을 겸함
-{
-public:
-	std::uint32_t m_Id;			//4byte, 변동 있는 대상의 ID.
-	float Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
-	float Exp;		//4byte, 변동 이후 대상의 경험치. 변화량이 아님을 유의.
-	std::uint8_t m_Desc;	//1byte, 전체 치유/부활/돌진 등을 여기의 값으로 처리할 예정.
-};
-
-struct MsgUpgrade : public MsgGameEvent //4byte
-{
-public:
-	std::uint8_t Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣어볼 예정
-};
-
-struct MsgPlayerSelect : public MsgGameEvent {};
-
-struct MsgGameStateChange : public MsgGameEvent		//2byte
-{
-public:
-	std::uint8_t m_Desc;		//1byte, 이후 관련 enum을 추가 예정; 
-};
-struct MsginLobby : public MsgGameEvent {};
-
-struct PingPong : public MsgGameEvent	//5byte
-{
-public:
-	std::uint32_t m_Sendertime=0;	//4byte.
-	PingPong() {};
-	PingPong(std::uint32_t m_Sendertime) { this->m_Sendertime = m_Sendertime;};
-};
 #endif
