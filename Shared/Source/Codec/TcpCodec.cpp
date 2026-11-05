@@ -22,8 +22,8 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 	std::uint16_t returnSize = 0;
 	try
 	{
-		delete[] pResult;
-		pResult = new char[TCP_BUFSIZE];
+		//delete[] pResult;
+		//pResult = new char[TCP_BUFSIZE];
 		std::string resultStr;
 		switch (msgType)
 		{

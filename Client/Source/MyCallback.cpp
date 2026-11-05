@@ -210,9 +210,23 @@ GLvoid Reshape(int w, int h) {
 GLvoid Keyboard(unsigned char key, int x, int y) {
 	if (key == 't') {                       // [임시] 통신 시험: 서버로 문자열 전송, protocol 적용시 삭제
 		//SendTextToServer("hello from client\r\n");
-		MsgEnterLobby hello{};
-		strcpy_s(hello.nickname, "Player1");
-		SendFrameToServer(msg_Hello, hello.nickname, sizeof(hello.nickname));
+		
+		//MsgEnterLobby hello{};
+		//strcpy_s(hello.nickname, "Player1");
+		//SendFrameToServer(msg_Hello, hello.nickname, sizeof(hello.nickname));
+
+		MsgEnterLobby hello;
+
+		std::memset(hello.nickname, 0, sizeof(hello.nickname));
+
+		const char* name = "Player1";
+		size_t nameLen = std::strlen(name);
+		if (nameLen >= sizeof(hello.nickname))
+			nameLen = sizeof(hello.nickname) - 1;
+
+		std::memcpy(hello.nickname, name, nameLen);
+
+		SendFrameToServer(msg_Hello, &hello);
 		return;
 	}
 
