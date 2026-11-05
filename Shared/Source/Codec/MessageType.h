@@ -75,14 +75,18 @@ class Ping_Timecheck : public MsgGameEvent
 	//4byte, payload 사용시에만 존재 예정.
 {
 public:
-	std::uint32_t m_Sendertime = 0;	//4byte.
 	Ping_Timecheck() {};
+	Ping_Timecheck(std::uint32_t time) { m_Sendertime = time; };
+	std::uint32_t m_Sendertime = 0;	//4byte.
 };
 
 struct MsgEnterLobby : public MsgGameEvent
 //16byte, 플레이어가 들어올 때 닉네임.
 {
 public:
+	MsgEnterLobby() {};
+	MsgEnterLobby(const char* nick, const char* prog = nullptr, std::uint8_t m_Version=0 )
+	{for (int i=0;i<16;i++) nickname[i] = nick[i];};
 	char nickname[16];				//16byte,	플레이어의 닉네임.
 	//char progName[16];				//16byte,	프로그램 이름.
 	//std::uint8_t m_Version;			//1byte,	프로그램 버전.
@@ -101,6 +105,7 @@ class MsgGameStateChange : public MsgGameEvent
 //1byte, 게임 시작/게임 오버(전원 사망)/게임 클리어 등의 여부
 {
 public:
+	MsgGameStateChange(msgEnum_GameState desc = state_null) { m_Desc = desc; };
 	msgEnum_GameState m_Desc;		//1byte, 이후 관련 enum을 추가 예정
 };
 
