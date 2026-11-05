@@ -20,12 +20,33 @@ HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, cons
     if (session.m_state != SessionState::Connected)
         return HelloResult::InvalidSession;
 
+    // 버전 검사
     if (version != PROTOCOL_VERSION)
         return HelloResult::VersionMismatch;
 
+    // 닉네임 검사
     if (nickname.empty())
         return HelloResult::InvalidName;
 
+    // 인원 초과 검사
+    constexpr int MAX_PLAYERS = 3;
+    int participantCount = 0;
+
+    for (const auto& entry : m_sessions)
+    {
+        const Session& currentSession = entry.second;
+
+        if (currentSession.m_state == SessionState::Lobby ||
+            currentSession.m_state == SessionState::InGame)
+        {
+            ++participantCount;
+        }
+    }
+
+    if (participantCount >= MAX_PLAYERS)
+        return HelloResult::LobbyFull;
+
+    // 모든 검사 통과
     session.m_playerName = nickname;
     session.m_state = SessionState::Lobby;
 
