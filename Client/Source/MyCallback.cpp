@@ -226,6 +226,8 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 
 		std::memcpy(hello.nickname, name, nameLen);
 
+		hello.protocolVersion = PROTOCOL_VERSION;
+
 		SendFrameToServer(msg_Hello, &hello);
 		return;
 	}

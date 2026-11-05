@@ -70,6 +70,13 @@ int GameServer::Run()
 				{
 					MsgGeneral* decoded = nullptr;
 
+					if (ev.len != 17)
+					{
+						net::Log("GameServer", "HELLO 길이 오류: clientId=%d, len=%d",
+							ev.clientId, ev.len);
+						break;
+					}
+
 					bool decodedOk = TcpCodecTryDecode(msg_Hello, ev.data, decoded);
 
 					std::unique_ptr<MsgGeneral> message(decoded);
@@ -92,13 +99,13 @@ int GameServer::Run()
 
 					std::string nickname(nameBegin, nameEnd);
 
-					HelloResult result = m_sessionManager.HandleHello(ev.clientId, nickname);
+					HelloResult result = m_sessionManager.HandleHello(ev.clientId, hello->protocolVersion, nickname);
 
 					if (result == HelloResult::Accepted)
 						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
 							ev.clientId, nickname.c_str());
 					else
-						net::Log("GameServer", "닉네임 등록 거절: clientId=%d",
+						net::Log("GameServer", "로비 입장 거절: clientId=%d",
 							ev.clientId);
 
 					break;

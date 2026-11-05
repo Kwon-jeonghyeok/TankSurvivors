@@ -1,5 +1,6 @@
 #include "SessionManager.h"
 #include "Net/NetError.h"
+#include "Codec/Protocol.h"
 
 bool SessionManager::AddSession(int clientId)
 {
@@ -9,8 +10,7 @@ bool SessionManager::AddSession(int clientId)
     return m_sessions.try_emplace(clientId, clientId).second;
 }
 
-// 추후에 버전 검증, 인원 검사 추가할 예정
-HelloResult SessionManager::HandleHello(int clientId, const std::string& nickname)
+HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, const std::string& nickname)
 {
     auto it = m_sessions.find(clientId);
     if (it == m_sessions.end())
@@ -19,6 +19,9 @@ HelloResult SessionManager::HandleHello(int clientId, const std::string& nicknam
     Session& session = it->second;
     if (session.m_state != SessionState::Connected)
         return HelloResult::InvalidSession;
+
+    if (version != PROTOCOL_VERSION)
+        return HelloResult::VersionMismatch;
 
     if (nickname.empty())
         return HelloResult::InvalidName;
