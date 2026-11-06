@@ -93,6 +93,7 @@
     <ClCompile Include="Source\CameraMain.cpp" />
     <ClCompile Include="Source\ClientNet.cpp" />
     <ClCompile Include="Source\ClientTcpThread.cpp" />
+    <ClCompile Include="Source\ClientUdpThread.cpp" />
     <ClCompile Include="Source\Ice.cpp" />
     <ClCompile Include="Source\Monster.cpp" />
     <ClCompile Include="Source\MyCallback.cpp" />
@@ -110,6 +111,7 @@
     <ClInclude Include="Source\CameraMain.h" />
     <ClInclude Include="Source\ClientNet.h" />
     <ClInclude Include="Source\ClientTcpThread.h" />
+    <ClInclude Include="Source\ClientUdpThread.h" />
     <ClInclude Include="Source\Ice.h" />
     <ClInclude Include="Source\Monster.h" />
     <ClInclude Include="Source\MyCallback.h" />

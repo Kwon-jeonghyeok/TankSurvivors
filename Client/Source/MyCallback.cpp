@@ -231,6 +231,11 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 		SendFrameToServer(msg_Hello, &hello);
 		return;
 	}
+	if (key == 'u') {                       // [임시] UDP 에코 시험
+		const char* text = "udp hello";
+		SendUdpToServer(msg_Ping, text, (int)strlen(text));
+		return;
+	}
 
 	// 타이틀 화면에서 스페이스바 처리
 	if (currentScene == STATE_TITLE) {

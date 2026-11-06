@@ -9,3 +9,6 @@ bool IsConnected();
 
 //bool SendFrameToServer(unsigned short type, const void* payload, int len);
 bool SendFrameToServer(unsigned short type, void* message);
+
+// UDP 로 서버에 보낸다 (헤더의 seq·token 은 ClientNet 이 채움)
+bool SendUdpToServer(unsigned short type, const void* payload, int len);

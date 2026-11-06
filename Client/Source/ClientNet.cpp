@@ -4,16 +4,29 @@
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
 #include <cstring>
+#include "ClientUdpThread.h"
+#include "Net/UdpPacket.h"
 
 static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
 static HANDLE     g_hTcpThread = NULL;
 static bool       g_connected = false;   // 메인 스레드만 읽고 씀
+
+static UdpChannel g_udp;                 // 메인 ↔ UDP 스레드
+static HANDLE     g_hUdpThread = NULL;
+static uint32_t   g_udpSeq = 0;          // 보낼 때마다 1씩 증가 (메인 스레드만 사용)
+static uint64_t   g_token = 0;           // WELCOME 으로 받을 토큰 (5단계 전까지는 0)
 
 bool StartNetwork(const char* serverIp, int port)
 {
 	g_hTcpThread = StartClientTcp(&g_tcp, serverIp, port);
 	if (g_hTcpThread == NULL) {
 		net::Log("ClientNet", "TCP 스레드 생성 실패: %lu", GetLastError());
+		return false;
+	}
+
+	g_hUdpThread = StartClientUdp(&g_udp, serverIp, port);
+	if (g_hUdpThread == NULL) {
+		net::Log("ClientNet", "UDP 스레드 생성 실패: %lu", GetLastError());
 		return false;
 	}
 	return true;
@@ -29,6 +42,14 @@ void StopNetwork()
 		net::Log("ClientNet", "TCP 스레드 종료 대기 시간 초과");
 	CloseHandle(g_hTcpThread);
 	g_hTcpThread = NULL;
+
+	if (g_hUdpThread != NULL) {
+		g_udp.stop.Request();
+		if (WaitForSingleObject(g_hUdpThread, 3000) != WAIT_OBJECT_0)
+			net::Log("ClientNet", "UDP 스레드 종료 대기 시간 초과");
+		CloseHandle(g_hUdpThread);
+		g_hUdpThread = NULL;
+	}
 }
 
 void ProcessNetwork()
@@ -54,6 +75,16 @@ void ProcessNetwork()
 			net::Log("ClientNet", "서버와 연결 끊김");
 			break;
 		}
+	}
+
+	// UDP 스레드가 받은 패킷 처리
+	UdpEvent uev;
+	int ucount = 0;
+	while (ucount < 64 && g_udp.recvQueue.TryPop(uev)) {
+		ucount++;
+		uev.payload[uev.len < NET_MAX_DATA ? uev.len : NET_MAX_DATA - 1] = '\0';   // 로그 출력용
+		net::Log("ClientNet", "UDP 수신 type=%u seq=%u len=%d: %s",
+			uev.type, uev.seq, uev.len, uev.payload);
 	}
 }
 
@@ -123,4 +154,20 @@ bool SendFrameToServer(unsigned short type, void* message)
 bool IsConnected()
 {
 	return g_connected;
+}
+
+bool SendUdpToServer(unsigned short type, const void* payload, int len)
+{
+	UdpSendRequest req;
+	memset(&req, 0, sizeof(req));                     // to 는 UDP 스레드가 서버 주소로 채움
+	req.len = BuildUdpPacket(type, ++g_udpSeq, g_token, payload, len, req.data, sizeof(req.data));
+	if (req.len < 0) {
+		net::Log("ClientNet", "UDP 패킷 생성 실패 (%d바이트)", len);
+		return false;
+	}
+	if (!g_udp.sendQueue.Push(req)) {
+		net::Log("ClientNet", "UDP 송신 큐가 가득 참: 요청 버림");
+		return false;
+	}
+	return true;
 }
