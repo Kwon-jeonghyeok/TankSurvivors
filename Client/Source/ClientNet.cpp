@@ -2,6 +2,7 @@
 #include "ClientTcpThread.h"
 #include "Net/NetError.h"
 #include "Net/TcpFrame.h"
+#include "Codec/TcpCodec.h"
 #include <cstring>
 
 static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
@@ -21,8 +22,8 @@ bool StartNetwork(const char* serverIp, int port)
 void StopNetwork()
 {
 	if (g_hTcpThread == NULL) return;
-	if (g_connected)
-		SendFrameToServer(MSG_LEAVE, nullptr, 0);   // 나가기 통지 (GracefulClose 가 보내 줌)
+	//if (g_connected)
+	//	SendFrameToServer(MSG_LEAVE, nullptr, 0);   // 나가기 통지 (GracefulClose 가 보내 줌)
 	g_tcp.stop.Request();
 	if (WaitForSingleObject(g_hTcpThread, 3000) != WAIT_OBJECT_0)
 		net::Log("ClientNet", "TCP 스레드 종료 대기 시간 초과");
@@ -77,19 +78,46 @@ static bool SendToServer(const char* data, int len)
 	}
 	return true;
 }
-bool SendFrameToServer(unsigned short type, const void* payload, int len)
+
+//bool SendFrameToServer(unsigned short type, const void* payload, int len)
+bool SendFrameToServer(unsigned short type, void* message)
 {
+	if (message == nullptr)
+		return false;
+
+	// 메시지 객체 → 본문 바이트
+	char payload[TCP_BUFSIZE]{};
+
+	int payloadLen = TcpCodecEncode(
+		message,
+		static_cast<MessageType>(type),
+		payload);
+
+	if (payloadLen <= 0 || payloadLen > TCP_MAX_PAYLOAD)
+	{
+		net::Log("ClientNet", "인코딩 실패 또는 본문 크기 초과");
+		return false;
+	}
+
 	char frame[TCP_MAX_FRAME];
-	int n = BuildTcpFrame(type, payload, len, frame, sizeof(frame));
-	if (n < 0) { net::Log("ClientNet", "프레임 생성 실패"); return false; }
+
+	int n = BuildTcpFrame(
+		type, payload, payloadLen, frame, sizeof(frame));
+
+	if (n < 0)
+	{
+		net::Log("ClientNet", "프레임 생성 실패");
+		return false;
+	}
+
 	return SendToServer(frame, n);
 }
 
 
-bool SendTextToServer(const char* text)
-{
-	return SendFrameToServer(MSG_TEST_TEXT, text, (int)strlen(text));
-}
+//bool SendTextToServer(const char* text)
+//{
+//	return SendFrameToServer(MSG_TEST_TEXT, text, (int)strlen(text));
+//}
 
 
 bool IsConnected()

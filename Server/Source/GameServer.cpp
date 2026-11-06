@@ -1,5 +1,6 @@
 #include "GameServer.h"
 #include "Codec/Protocol.h"
+#include "Codec/TcpCodec.h"
 
 int GameServer::Run()
 {
@@ -67,25 +68,61 @@ int GameServer::Run()
 
 				if (ev.msgType == msg_Hello)
 				{
-					int nicknameSize = sizeof(MsgEnterLobby::nickname);
+					MsgGeneral* decoded = nullptr;
 
-					if (ev.len != nicknameSize)
+					if (ev.len != 17)
 					{
 						net::Log("GameServer", "HELLO 길이 오류: clientId=%d, len=%d",
 							ev.clientId, ev.len);
 						break;
 					}
 
-					// 첫 '\0'까지만 읽되, 최대 16바이트를 넘지 않는다.
-					auto nameEnd = std::find(ev.data, ev.data + nicknameSize, '\0');
-					std::string nickname(ev.data, nameEnd);
+					bool decodedOk = TcpCodecTryDecode(msg_Hello, ev.data, decoded);
 
-					HelloResult result = m_sessionManager.HandleHello(ev.clientId, nickname);
+					std::unique_ptr<MsgGeneral> message(decoded);
+
+					if (!decodedOk)
+					{
+						net::Log("GameServer", "HELLO 디코딩 실패: clientId=%d", ev.clientId);
+						break;
+					}
+
+					auto* hello = dynamic_cast<MsgEnterLobby*>(message.get());
+					if (hello == nullptr)
+						break;
+
+					const char* nameBegin = hello->nickname;
+					const char* nameEnd = std::find(
+						hello->nickname,
+						hello->nickname + sizeof(hello->nickname),
+						'\0');
+
+					std::string nickname(nameBegin, nameEnd);
+
+					HelloResult result = m_sessionManager.HandleHello(ev.clientId, hello->protocolVersion, nickname);
+
 					if (result == HelloResult::Accepted)
+					{
 						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
 							ev.clientId, nickname.c_str());
+					}
 					else
-						net::Log("GameServer", "닉네임 등록 거절: clientId=%d", ev.clientId);
+					{
+						net::Log("GameServer", "로비 입장 거절: clientId=%d",
+							ev.clientId);
+
+						char frame[TCP_MAX_FRAME];
+						int n = BuildTcpFrame(
+							MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+
+						if (n > 0)
+						{
+							m_sessionManager.BeginClosing(ev.clientId);
+							SendToClient(m_tcpChannel, ev.clientId, frame, n, true);
+						}
+
+						break;
+					}
 
 					break;
 				}
