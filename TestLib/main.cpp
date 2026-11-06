@@ -1,4 +1,5 @@
 #include "Codec/TcpCodec.h"
+#include "Codec/UdpCodec.h"
 #include <iostream>
 #pragma once
 
@@ -136,10 +137,30 @@ void TestClass_UpgrSel()
 	TcpCodecTryDecode(msg_UpgradeSelect, buf, output);
 }
 
+void TestClass_UInput()
+{
+	void* input = new MsgUserInput(2, true, false, false, true, false);//data
+	char* buf = new char[TCP_BUFSIZE];
+	UdpCodecEncode(input, msg_UserInput, buf);
+	MsgGeneral* output = nullptr;
+	UdpCodecTryDecode(msg_UserInput, buf, output);
+}
+
+void TestClass_Player()
+{
+	void* input = new MsgPlayerDisp(2441, 1234, new float[3] {30.6, 15.33, 35.65}, 12.5, 56.1);//data
+	char* buf = new char[TCP_BUFSIZE];
+	UdpCodecEncode(input, msg_PlayerState, buf);
+	MsgGeneral* output = nullptr;
+	UdpCodecTryDecode(msg_PlayerState, buf, output);
+}
+//이제 유사 구조의 나머지 UDP들만 간단하게 테스트하고 MsgEntityQueue/데이터 저장고만 손보면 됨
 
 int main(int argc, char* argv[])
 {
-	TestClass_UpgrSel();
+	TestClass_Player();
 }
+
+
 
 //cpp 파일이 빌드 대상에서 제외되어 있거나, 클래스명/네임스페이스/호출 규약 등이 일치하지 않음?

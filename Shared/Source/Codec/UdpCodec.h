@@ -1,5 +1,5 @@
-#ifndef TCPCODEC_H
-#define TCPCODEC_H
+#ifndef UDPCODEC_H
+#define UDPCODEC_H
 #include "Codec/CodecShare.h"
 #pragma once
 

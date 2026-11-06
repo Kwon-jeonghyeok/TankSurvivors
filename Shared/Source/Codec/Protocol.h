@@ -353,6 +353,7 @@ public:
 
 class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+public:
 	MsgMonsterDisp() {};
 	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
 	{
@@ -366,6 +367,7 @@ class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할
 
 class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+public:
 	MsgBossDisp() {};
 	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
 	{
@@ -379,6 +381,7 @@ class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 �
 
 class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+public:
 	MsgProjectileDisp() {};
 	MsgProjectileDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
 	{
@@ -393,8 +396,10 @@ class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가
 
 class MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
 {
+
+public:
 	MsgDropDisp() {};
-	MsgDropDisp(std::uint32_t time, std::uint32_t Expiretime, std::uint32_t id, float* pos, float rot=0, std::uint32_t type)
+	MsgDropDisp(std::uint32_t time, std::uint32_t Expiretime, std::uint32_t id, float* pos, float rot=0, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_ExpireTime = Expiretime;
@@ -403,7 +408,6 @@ class MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
 		m_Rot = rot;
 		m_Type = type;
 	};
-public:
 	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
 };
 

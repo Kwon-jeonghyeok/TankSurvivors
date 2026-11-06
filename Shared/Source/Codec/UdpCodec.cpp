@@ -41,6 +41,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			MsgPlayerDisp* pDataDerived = static_cast<MsgPlayerDisp*>(pData);
 			std::uint16_t m_Size = 29;
 
+			resultStr.resize(m_Size);
 			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
@@ -64,6 +65,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			MsgMonsterDisp* pDataDerived = static_cast<MsgMonsterDisp*>(pData);
 			std::uint16_t m_Size = 25;
 
+			resultStr.resize(m_Size);
 			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
@@ -85,6 +87,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			MsgBossDisp* pDataDerived = static_cast<MsgBossDisp*>(pData);
 			std::uint16_t m_Size = 25;
 
+			resultStr.resize(m_Size);
 			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
@@ -106,6 +109,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			MsgProjectileDisp* pDataDerived = static_cast<MsgProjectileDisp*>(pData);
 			std::uint16_t m_Size = 25;
 
+			resultStr.resize(m_Size);
 			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
@@ -137,7 +141,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 	return returnSize;
 };
 
-bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput,std::uint16_t size=0)
+bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput,std::uint16_t size)
 //size´Â ÀÏ¹ÝÀûÀ¸·Î ¹«½ÃµÇ¸ç MsgEntityQueue(±¸ÇöµÇÁö ¾ÊÀ½)¿¡¼­¸¸ »ç¿ëµÈ´Ù.
 {
 	//std::cin.read(pInput, 512);
@@ -161,7 +165,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 			if (downCastMain->setbools(mergedControl)) return true;
 			throw(std::invalid_argument("UdpCodecTryDecode: case msg_UserInput: ¼ö½Å¹ÞÀº mergedControlÀÌ ¹üÀ§¸¦ ¹þ¾î³³´Ï´Ù."));
 		}
-		case msg_PlayerState://¹Ì¿Ï
+		case msg_PlayerState:
 		{
 			pOutput = new MsgPlayerDisp();
 			MsgPlayerDisp* downCastMain = dynamic_cast<MsgPlayerDisp*>(pOutput);
