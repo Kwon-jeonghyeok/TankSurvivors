@@ -41,7 +41,11 @@ public:
 
 	// Lobby에서 READY(취소 포함)와 UDP 바인딩 확인을 각각 반영한다.
 	bool SetReady(int clientId, bool ready);
-	bool OnUdpBound(const SessionIdentity& identity);
+	// UDP_BIND: playerId·token 이 같은 세션에 이 UDP 주소를 기록한다. 성공하면 clientId 를 돌려준다.
+	bool OnUdpBound(const SessionIdentity& identity, std::uint32_t ip, std::uint16_t port, int& outClientId);
+
+	// BIND 이후의 UDP 패킷: token 과 보낸 주소가 모두 등록된 것과 같을 때만 clientId 를 돌려준다.
+	bool TryGetClientByUdp(std::uint64_t token, std::uint32_t ip, std::uint16_t port, int& outClientId) const;
 	bool AllReady() const; // 로비 참가자가 2~3명이고 전원이 READY·UDP 바인딩 완료
 
 	// 시작 조건을 만족하면 이번 판 참가자와 초기 상태 ID를 고정한다.

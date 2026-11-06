@@ -22,6 +22,7 @@
     <ClCompile Include="Source\Codec\TcpCodec.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="Source\Net\NetControl.cpp" />
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\TcpFrame.cpp" />
     <ClCompile Include="Source\Net\UdpPacket.cpp" />
@@ -32,6 +33,7 @@
     <ClInclude Include="Source\Codec\Protocol.h" />
     <ClInclude Include="Source\Codec\TcpCodec.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
+    <ClInclude Include="Source\Net\NetControl.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />

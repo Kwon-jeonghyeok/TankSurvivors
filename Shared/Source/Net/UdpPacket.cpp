@@ -2,7 +2,7 @@
 #include <cstring>
 
 // ---- 64비트 값은 htonl 을 두 번 (상위 32비트 먼저) ------------------------------
-static void PutU64(char* p, uint64_t v)
+void PutU64(char* p, uint64_t v)
 {
 	uint32_t hi = htonl((uint32_t)(v >> 32));
 	uint32_t lo = htonl((uint32_t)(v & 0xFFFFFFFF));
@@ -10,7 +10,7 @@ static void PutU64(char* p, uint64_t v)
 	memcpy(p + 4, &lo, 4);
 }
 
-static uint64_t GetU64(const char* p)
+uint64_t GetU64(const char* p)
 {
 	uint32_t hi, lo;
 	memcpy(&hi, p, 4);

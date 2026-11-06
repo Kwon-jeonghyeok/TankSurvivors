@@ -1,7 +1,7 @@
 #include "GameServer.h"
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
-
+#include "Net/NetControl.h"
 
 int GameServer::Run()
 {
@@ -98,6 +98,17 @@ int GameServer::Run()
 					{
 						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
 							ev.clientId, nickname.c_str());
+
+						// WELCOME: 발급한 playerId·token 을 클라에 알린다 (클라는 이 token 으로 UDP_BIND)
+						SessionIdentity id;
+						if (m_sessionManager.TryGetIdentity(ev.clientId, id))
+						{
+							char payload[WELCOME_LEN];
+							int plen = EncodeWelcome(id.playerId, id.token, payload);
+							char frame[TCP_MAX_FRAME];
+							int n = BuildTcpFrame(msg_Welcome, payload, plen, frame, sizeof(frame));
+							if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
+						}
 					}
 					else
 					{
@@ -130,6 +141,7 @@ int GameServer::Run()
 			case NET_DISCONNECTED:
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
+				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
@@ -138,24 +150,13 @@ int GameServer::Run()
 		}
 
 		// ---- (2-2) UDP 스레드가 보낸 패킷 처리 (임시: 교재 에코 서버처럼 그대로 돌려보냄) ----
+				// ---- (2-2) UDP 스레드가 보낸 패킷 처리 ----
 		UdpEvent uev;
 		int ucount = 0;
 		while (ucount < 64 && m_udpChannel.recvQueue.TryPop(uev))
 		{
 			ucount++;
-			char addr[INET_ADDRSTRLEN];
-			inet_ntop(AF_INET, &uev.from.sin_addr, addr, sizeof(addr));
-			net::Log("GameServer", "UDP 수신 %s:%d type=%u seq=%u token=%llu len=%d",
-				addr, ntohs(uev.from.sin_port), uev.type, uev.seq,
-				(unsigned long long)uev.token, uev.len);
-
-			UdpSendRequest req;
-			memset(&req, 0, sizeof(req));
-			req.to = uev.from;                                   // 받은 주소로 답장
-			req.len = BuildUdpPacket(uev.type, uev.seq, uev.token,
-				uev.payload, uev.len, req.data, sizeof(req.data));
-			if (req.len > 0 && !m_udpChannel.sendQueue.Push(req))
-				net::Log("GameServer", "UDP 송신 큐가 가득 참");
+			HandleUdpPacket(uev);
 		}
 
 		// ---- (3) 게임 갱신 자리 ----
@@ -264,4 +265,53 @@ void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool c
 	int n = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
 	if (n < 0) { net::Log("GameServer", "프레임 생성 실패 (너무 김)"); return; }
 	SendToClient(ch, clientId, frame, n, closeAfterSend);
+}
+
+void GameServer::HandleUdpPacket(const UdpEvent& uev)
+{
+	char addr[INET_ADDRSTRLEN];
+	inet_ntop(AF_INET, &uev.from.sin_addr, addr, sizeof(addr));
+	const uint32_t ip = uev.from.sin_addr.s_addr;    // 네트워크 순서 그대로 (세션 저장값과 비교)
+	const uint16_t port = uev.from.sin_port;
+
+	// (1) UDP_BIND: 이 주소를 token 주인의 세션에 등록하고 TCP 로 ACK
+	if (uev.type == msg_UdpBind)
+	{
+		SessionIdentity id;
+		id.token = uev.token;
+		if (!DecodeUdpBind(uev.payload, uev.len, id.playerId))
+		{
+			net::Log("GameServer", "UDP_BIND 형식 오류 (%s:%d)", addr, ntohs(port));
+			return;
+		}
+
+		int clientId = 0;
+		if (!m_sessionManager.OnUdpBound(id, ip, port, clientId))
+		{
+			net::Log("GameServer", "UDP_BIND 거절: 맞는 세션 없음 (%s:%d, playerId=%d)",
+				addr, ntohs(port), id.playerId);
+			return;
+		}
+
+		net::Log("GameServer", "UDP_BIND 확인: clientId=%d playerId=%d ← %s:%d",
+			clientId, id.playerId, addr, ntohs(port));
+
+		char frame[TCP_MAX_FRAME];
+		int n = BuildTcpFrame(msg_UdpBindAck, nullptr, 0, frame, sizeof(frame));
+		if (n > 0) SendToClient(m_tcpChannel, clientId, frame, n);
+		return;
+	}
+
+	// (2) 그 외: BIND 된 세션(token + 주소 일치)의 패킷만 받는다
+	int clientId = 0;
+	if (!m_sessionManager.TryGetClientByUdp(uev.token, ip, port, clientId))
+	{
+		net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u)",
+			addr, ntohs(port), uev.type);
+		return;
+	}
+
+	net::Log("GameServer", "UDP 수신 clientId=%d type=%u seq=%u len=%d",
+		clientId, uev.type, uev.seq, uev.len);
+	// 6단계: 여기서 msg_UserInput 처리
 }

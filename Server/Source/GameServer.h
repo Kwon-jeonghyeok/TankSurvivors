@@ -31,7 +31,7 @@ private:
 	// 메인 → TCP 스레드 송신 요청 만들기
 	void SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend = false);
 	void SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend = false);
-
+	void HandleUdpPacket(const UdpEvent& uev);	// UDP 패킷 1개 처리 (BIND / 그 외)
 
 	TcpChannel	m_tcpChannel;
 	HANDLE		m_hTcpThread = NULL;
