@@ -130,8 +130,37 @@ class MsgUserInput : public MsgGeneral
 //현재 총 5byte, MSG_USERINPUT, 클라->서버. 플레이어의 Input를 전달한다.
 {
 public:
+	MsgUserInput(std::uint32_t seqnum=0,
+		bool f = false, bool b = false,
+		bool l = false, bool r = false,bool j=false)
+	{
+		m_SequenceNumber = seqnum;
+		forward = f; backward = b;
+		left = l; right = r;
+		jump = j;
+	};
 	std::uint32_t m_SequenceNumber;	//	4byte		입력 순서.
 	bool forward, backward, left, right, jump;				//	1byte		전후좌우/점프 입력 여부당 1비트로 8비트 중 5비트만 사용 중.
+	bool setbools(std::uint8_t mergedControl)
+	{
+		if (mergedControl >= 0x20) return false;
+		forward = mergedControl & 0x01;
+		backward = mergedControl & 0x02;
+		left = mergedControl & 0x04;
+		right = mergedControl & 0x08;
+		jump = mergedControl & 0x10;
+		return true;
+	};
+	std::uint8_t getbools()
+	{
+		std::uint8_t mergedControl = 
+		(std::uint8_t)(forward 
+			+ (backward * 0x02) 
+			+ (left * 0x04) 
+			+ (right * 0x08) 
+			+ (jump * 0x10));
+		return mergedControl;
+	};
 };
 
 class MsgParticle : public MsgGameEvent
@@ -251,11 +280,22 @@ public:
 //여기서부턴 UDP
 
 class MsgEntityDisp : public MsgGeneral			
-//총 21바이트
+//총 25바이트
 //MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
 //UDP 통신 제작 때 추가적인 개체 생성할지 결정 가능할 듯 
 {
 public:
+	MsgEntityDisp()
+	{
+	};
+	MsgEntityDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	{
+		m_Time = time;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = type;
+	};
 	virtual ~MsgEntityDisp() {};
 	std::uint32_t m_Time;				//4바이트		시간
 	std::uint32_t m_Id;					//4바이트		개체 ID
@@ -264,27 +304,105 @@ public:
 	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
 };
 
-class MsgPlayerDisp:public MsgEntityDisp		//현재 총 25byte 서버->클라
+
+class MsgEntityQueue
+//크기 유동적, EntityQueue를 상속받은 동일 클래스의 개체에 대한 메세지를 여러 개 저장할 수 있음
 {
 public:
+	MsgEntityQueue(MessageType type = msg_Null) { m_Type = type; };	//MsgEntityDisp를 상속받은 개체만 처리 가능.
+	~MsgEntityQueue()
+	{
+		while (!EntityQueue.empty())
+		{
+			delete EntityQueue.front();
+			EntityQueue.pop();
+		}
+	};
+	size_t size() { return EntityQueue.size(); };
+	bool empty() { return EntityQueue.empty(); };
+	void swap(std::queue<MsgEntityDisp*> queue) { EntityQueue.swap(queue); };
+	void pop() {
+		delete EntityQueue.front();
+		EntityQueue.pop();
+	};
+	MsgEntityDisp* front() { return EntityQueue.front(); };
+	void push(MsgEntityDisp* pVal) { EntityQueue.push(pVal); };
+
+	MessageType m_Type;
+	std::uint16_t m_Size;//큐의 각 개체의 크기?
+	std::queue<MsgEntityDisp*> EntityQueue;
+};
+
+class MsgPlayerDisp:public MsgEntityDisp		//현재 총 29byte 서버->클라
+{
+public:
+	MsgPlayerDisp() {};
+	MsgPlayerDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, float turretrot)
+	{
+
+		m_Time = time;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = 0;
+		m_TurretRot = turretrot;
+	};
 	float m_TurretRot;				//4바이트		플레이어 터렛의 회전방향
 	//이외에 회전방패 강화 관련해서 방패의 회전 정도를 전송해야 할지도
 };
 
 class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+	MsgMonsterDisp() {};
+	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	{
+		m_Time = time;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = type;
+	};
 };
 
 class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+	MsgBossDisp() {};
+	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	{
+		m_Time = time;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = type;
+	};
 };
 
 class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
+	MsgProjectileDisp() {};
+	MsgProjectileDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	{
+		m_Time = time;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = type;
+	};
+	//m_ExpireTime
 };
 
 class MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
 {
+	MsgDropDisp() {};
+	MsgDropDisp(std::uint32_t time, std::uint32_t Expiretime, std::uint32_t id, float* pos, float rot=0, std::uint32_t type)
+	{
+		m_Time = time;
+		m_ExpireTime = Expiretime;
+		m_Id = id;
+		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
+		m_Rot = rot;
+		m_Type = type;
+	};
 public:
 	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
 };
