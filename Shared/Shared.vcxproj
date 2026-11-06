@@ -24,6 +24,7 @@
     </ClCompile>
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\TcpFrame.cpp" />
+    <ClCompile Include="Source\Net\UdpPacket.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -35,6 +36,7 @@
     <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\TcpFrame.h" />
+    <ClInclude Include="Source\Net\UdpPacket.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
