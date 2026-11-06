@@ -2,6 +2,7 @@
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
 
+
 int GameServer::Run()
 {
 	// TCP 쓰레드 생성
@@ -11,6 +12,17 @@ int GameServer::Run()
 		net::Log("GameServer", "TCP 스레드 생성 실패: %lu", GetLastError());
 		return 1;
 	}
+
+	// UDP 스레드 생성
+	m_hUdpThread = CreateThread(NULL, 0, UdpThreadProc, &m_udpChannel, 0, NULL);
+	if (m_hUdpThread == NULL)
+	{
+		net::Log("GameServer", "UDP 스레드 생성 실패: %lu", GetLastError());
+		m_tcpChannel.stop.Request();
+		StopTcpThread();
+		return 1;
+	}
+
 
 	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
 
@@ -144,9 +156,36 @@ int GameServer::Run()
 			}
 		}
 
+		// ---- (2-2) UDP 스레드가 보낸 패킷 처리 (임시: 교재 에코 서버처럼 그대로 돌려보냄) ----
+		UdpEvent uev;
+		int ucount = 0;
+		while (ucount < 64 && m_udpChannel.recvQueue.TryPop(uev))
+		{
+			ucount++;
+			char addr[INET_ADDRSTRLEN];
+			inet_ntop(AF_INET, &uev.from.sin_addr, addr, sizeof(addr));
+			net::Log("GameServer", "UDP 수신 %s:%d type=%u seq=%u token=%llu len=%d",
+				addr, ntohs(uev.from.sin_port), uev.type, uev.seq,
+				(unsigned long long)uev.token, uev.len);
+
+			UdpSendRequest req;
+			memset(&req, 0, sizeof(req));
+			req.to = uev.from;                                   // 받은 주소로 답장
+			req.len = BuildUdpPacket(uev.type, uev.seq, uev.token,
+				uev.payload, uev.len, req.data, sizeof(req.data));
+			if (req.len > 0 && !m_udpChannel.sendQueue.Push(req))
+				net::Log("GameServer", "UDP 송신 큐가 가득 참");
+		}
+
 		// ---- (3) 게임 갱신 자리 ----
 		Sleep(TICK_MS);
 	}
+
+	// UDP 스레드 종료
+	m_udpChannel.stop.Request();
+	if (WaitForSingleObject(m_hUdpThread, 3000) != WAIT_OBJECT_0)
+		net::Log("GameServer", "UDP 스레드 종료 대기 시간 초과");
+	CloseHandle(m_hUdpThread);
 
 	StopTcpThread();
 	net::Log("GameServer", "서버 종료");

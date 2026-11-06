@@ -9,6 +9,8 @@
 #include "TcpThread.h"
 #include "ServerWorld.h"
 #include "SessionManager.h"
+#include "UdpThread.h"
+#include "Net/UdpPacket.h"
 
 class GameServer
 {
@@ -31,6 +33,8 @@ private:
 
 	TcpChannel	m_tcpChannel;
 	HANDLE		m_hTcpThread;
+	UdpChannel	m_udpChannel;
+	HANDLE		m_hUdpThread = NULL;
 	int			m_lastClientId;
 
 	ServerWorld		m_world;
