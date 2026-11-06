@@ -41,6 +41,11 @@ private:
 	// UDP_BIND 가 확인된 주소 (네트워크 바이트 순서 그대로 저장, 비교용)
 	std::uint32_t m_udpIp = 0;
 	std::uint16_t m_udpPort = 0;
+
+	// 최신 입력 (UDP INPUT, seq 가 더 큰 것만 반영)
+	std::uint32_t m_lastInputSeq = 0;
+	std::uint8_t  m_inputBits = 0;
+
 	bool m_baselineAcked = false;	// 새 초기 월드를 보낼 때 false로 초기화
 
 	// Closing에서 각 채널의 정리 완료 통지를 기다린다.

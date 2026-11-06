@@ -23,6 +23,11 @@ static bool       g_udpBound = false;    // UDP_BIND_ACK 받음 → UDP 사용 가능
 static ULONGLONG  g_lastBindTick = 0;    // 마지막으로 BIND 를 보낸 시각
 static int        g_bindTries = 0;       // BIND 보낸 횟수
 
+static uint8_t    g_inputBits = 0;       // 지금 눌려 있는 키 (메인 스레드만 사용)
+static ULONGLONG  g_lastInputTick = 0;   // 마지막 INPUT 송신 시각
+
+constexpr ULONGLONG INPUT_INTERVAL_MS = 33;   // 약 30Hz (서버 틱과 같게)
+
 constexpr ULONGLONG BIND_INTERVAL_MS = 200;   // 재전송 간격
 constexpr int       BIND_MAX_TRIES = 25;    // 200ms × 25 = 5초 동안 ACK 가 없으면 포기
 
@@ -140,6 +145,17 @@ void ProcessNetwork()
 			}
 		}
 	}
+	// INPUT 송신: UDP 가 확인된 뒤에만, 약 33ms 마다 현재 키 상태를 보낸다 (바뀌지 않아도 보냄)
+	if (g_udpBound) {
+		ULONGLONG now = GetTickCount64();
+		if (now - g_lastInputTick >= INPUT_INTERVAL_MS) {
+			char payload[INPUT_LEN];
+			int plen = EncodeInput(g_inputBits, payload);
+			SendUdpToServer(msg_UserInput, payload, plen);
+			g_lastInputTick = now;
+		}
+	}
+
 }
 
 static bool SendToServer(const char* data, int len)
@@ -224,4 +240,10 @@ bool SendUdpToServer(unsigned short type, const void* payload, int len)
 		return false;
 	}
 	return true;
+}
+
+void SetNetInput(unsigned char bit, bool down)
+{
+	if (down) g_inputBits |= bit;          // 해당 비트 켜기
+	else      g_inputBits &= ~bit;         // 해당 비트 끄기
 }

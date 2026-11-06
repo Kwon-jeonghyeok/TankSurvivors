@@ -61,6 +61,11 @@ public:
 	bool BeginClosing(int clientId);
 	void OnChannelCleaned(int clientId, SessionChannel channel);
 
+	// UDP INPUT: 이전보다 seq 가 클 때만 반영한다 (늦게 온·중복 패킷은 false)
+	bool OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits);
+	// 서버 이동 판정(11/10)이 매 틱 읽어 간다
+	bool TryGetInput(int clientId, std::uint8_t& outKeyBits) const;
+
 private:
 	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.
 	void RemoveSession(int clientId);

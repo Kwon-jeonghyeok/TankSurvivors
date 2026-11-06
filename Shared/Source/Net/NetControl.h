@@ -16,3 +16,19 @@ bool DecodeWelcome(const char* in, int len, int& playerId, uint64_t& token);  //
 
 int  EncodeUdpBind(int playerId, char* out);                                  // 반환: 4
 bool DecodeUdpBind(const char* in, int len, int& playerId);
+
+//   INPUT       (UDP) : [u8 keyBits]                1바이트 (seq 는 UDP 헤더에 있음)
+constexpr int INPUT_LEN = 1;
+
+// 입력 비트 (지금 눌려 있는 키 = 상태, 사건이 아님)
+enum InputBit : uint8_t
+{
+	INPUT_FORWARD = 1 << 0,   // w
+	INPUT_BACKWARD = 1 << 1,   // s
+	INPUT_LEFT = 1 << 2,   // a
+	INPUT_RIGHT = 1 << 3,   // d
+	INPUT_JUMP = 1 << 4,   // space
+};
+
+int  EncodeInput(uint8_t keyBits, char* out);                    // 반환: 1
+bool DecodeInput(const char* in, int len, uint8_t& keyBits);

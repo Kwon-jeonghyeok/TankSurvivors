@@ -35,3 +35,16 @@ bool DecodeUdpBind(const char* in, int len, int& playerId)
 	playerId = (int)ntohl(nid);
 	return true;
 }
+
+int EncodeInput(uint8_t keyBits, char* out)
+{
+	out[0] = (char)keyBits;      // 1바이트는 바이트 순서 변환이 필요 없다
+	return INPUT_LEN;
+}
+
+bool DecodeInput(const char* in, int len, uint8_t& keyBits)
+{
+	if (len != INPUT_LEN) return false;
+	keyBits = (uint8_t)in[0];
+	return (keyBits & ~0x1F) == 0;   // 쓰지 않는 상위 3비트가 켜져 있으면 잘못된 패킷
+}

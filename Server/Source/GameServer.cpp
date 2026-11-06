@@ -311,7 +311,32 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 		return;
 	}
 
-	net::Log("GameServer", "UDP 수신 clientId=%d type=%u seq=%u len=%d",
-		clientId, uev.type, uev.seq, uev.len);
-	// 6단계: 여기서 msg_UserInput 처리
+
+	// (3) INPUT: 최신 입력만 세션에 저장 (이동 판정은 UpdateGame 에서 11/10 구현)
+	if (uev.type == msg_UserInput)
+	{
+		uint8_t keyBits = 0;
+		if (!DecodeInput(uev.payload, uev.len, keyBits))
+		{
+			net::Log("GameServer", "INPUT 형식 오류: clientId=%d len=%d", clientId, uev.len);
+			return;
+		}
+
+		uint8_t before = 0;
+		m_sessionManager.TryGetInput(clientId, before);
+		if (!m_sessionManager.OnInput(clientId, uev.seq, keyBits))
+			return;                                  // 늦게 온·중복 패킷 (조용히 버림)
+
+		if (keyBits != before)                       // 30Hz 로그 폭주 방지: 바뀔 때만 출력
+			net::Log("GameServer", "INPUT clientId=%d seq=%u keys=[%c%c%c%c%c]",
+				clientId, uev.seq,
+				(keyBits & INPUT_FORWARD) ? 'W' : '-',
+				(keyBits & INPUT_BACKWARD) ? 'S' : '-',
+				(keyBits & INPUT_LEFT) ? 'A' : '-',
+				(keyBits & INPUT_RIGHT) ? 'D' : '-',
+				(keyBits & INPUT_JUMP) ? 'J' : '-');
+		return;
+	}
+
+	net::Log("GameServer", "UDP 알 수 없는 종류: clientId=%d type=%u", clientId, uev.type);
 }

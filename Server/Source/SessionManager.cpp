@@ -199,3 +199,27 @@ bool SessionManager::TryGetIdentity(int clientId, SessionIdentity& outIdentity) 
     outIdentity = it->second.m_identity;
     return true;
 }
+
+bool SessionManager::OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end())
+        return false;
+
+    Session& session = it->second;
+    if (seq <= session.m_lastInputSeq)
+        return false;                   // 늦게 도착했거나 같은 패킷 → 과거 입력으로 되돌리지 않는다
+
+    session.m_lastInputSeq = seq;
+    session.m_inputBits = keyBits;
+    return true;
+}
+
+bool SessionManager::TryGetInput(int clientId, std::uint8_t& outKeyBits) const
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || !it->second.m_udpBound)
+        return false;
+    outKeyBits = it->second.m_inputBits;
+    return true;
+}

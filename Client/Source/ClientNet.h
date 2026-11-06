@@ -12,3 +12,6 @@ bool SendFrameToServer(unsigned short type, void* message);
 
 // UDP 로 서버에 보낸다 (헤더의 seq·token 은 ClientNet 이 채움)
 bool SendUdpToServer(unsigned short type, const void* payload, int len);
+
+// 게임 코드(키 콜백)가 입력 상태를 알려 준다. 실제 송신은 ProcessNetwork 가 30Hz 로 한다.
+void SetNetInput(unsigned char bit, bool down);
