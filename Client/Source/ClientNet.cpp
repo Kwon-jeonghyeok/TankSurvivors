@@ -18,38 +18,42 @@ static uint64_t   g_token = 0;           // WELCOME 으로 받을 토큰 (5단계 전까지
 
 bool StartNetwork(const char* serverIp, int port)
 {
-	g_hTcpThread = StartClientTcp(&g_tcp, serverIp, port);
-	if (g_hTcpThread == NULL) {
-		net::Log("ClientNet", "TCP 스레드 생성 실패: %lu", GetLastError());
-		return false;
-	}
-
+	// UDP 먼저: TCP 로 WELCOME(토큰)을 받자마자 UDP 로 BIND 를 보낼 수 있게
 	g_hUdpThread = StartClientUdp(&g_udp, serverIp, port);
 	if (g_hUdpThread == NULL) {
 		net::Log("ClientNet", "UDP 스레드 생성 실패: %lu", GetLastError());
 		return false;
 	}
+
+	g_hTcpThread = StartClientTcp(&g_tcp, serverIp, port);
+	if (g_hTcpThread == NULL) {
+		net::Log("ClientNet", "TCP 스레드 생성 실패: %lu", GetLastError());
+		StopNetwork();                      // 먼저 켠 UDP 스레드 정리
+		return false;
+	}
 	return true;
+}
+// 스레드 1개의 종료를 기다리고 핸들을 닫는다
+static void WaitAndCloseThread(HANDLE& h, const char* name)
+{
+	if (h == NULL) return;
+	if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0)
+		net::Log("ClientNet", "%s 스레드 종료 대기 시간 초과", name);
+	CloseHandle(h);
+	h = NULL;
 }
 
 void StopNetwork()
 {
-	if (g_hTcpThread == NULL) return;
-	//if (g_connected)
-	//	SendFrameToServer(MSG_LEAVE, nullptr, 0);   // 나가기 통지 (GracefulClose 가 보내 줌)
+	// 두 스레드에 신호를 먼저 → 동시에 정리 시작
+	//  - TCP: 남은 송신(LEAVE) 전송 → FIN → 서버가 닫을 때까지 최대 0.5초 (GracefulClose)
+	//  - UDP: 바로 closesocket
+	g_udp.stop.Request();
 	g_tcp.stop.Request();
-	if (WaitForSingleObject(g_hTcpThread, 3000) != WAIT_OBJECT_0)
-		net::Log("ClientNet", "TCP 스레드 종료 대기 시간 초과");
-	CloseHandle(g_hTcpThread);
-	g_hTcpThread = NULL;
 
-	if (g_hUdpThread != NULL) {
-		g_udp.stop.Request();
-		if (WaitForSingleObject(g_hUdpThread, 3000) != WAIT_OBJECT_0)
-			net::Log("ClientNet", "UDP 스레드 종료 대기 시간 초과");
-		CloseHandle(g_hUdpThread);
-		g_hUdpThread = NULL;
-	}
+	WaitAndCloseThread(g_hUdpThread, "UDP");
+	WaitAndCloseThread(g_hTcpThread, "TCP");
+	g_connected = false;
 }
 
 void ProcessNetwork()
