@@ -150,3 +150,76 @@ bool SessionManager::TryGenerateToken(std::uint64_t& outToken)
     outToken = token;
     return true;
 }
+
+bool SessionManager::OnUdpBound(const SessionIdentity& identity, std::uint32_t ip, std::uint16_t port, int& outClientId)
+{
+    for (auto& [clientId, session] : m_sessions)
+    {
+        if (!session.m_hasIdentity || session.m_identity.token != identity.token)
+            continue;
+
+        // token 은 맞는데 playerId 가 다르면 잘못된 요청
+        if (session.m_identity.playerId != identity.playerId)
+            return false;
+
+        // 로비·게임 중인 세션만 (Closing 은 거절)
+        if (session.m_state != SessionState::Lobby && session.m_state != SessionState::InGame)
+            return false;
+
+        session.m_udpIp = ip;
+        session.m_udpPort = port;
+        session.m_udpBound = true;
+        outClientId = clientId;
+        return true;
+    }
+    return false;	// 그런 token 을 가진 세션 없음
+}
+
+bool SessionManager::TryGetClientByUdp(std::uint64_t token, std::uint32_t ip, std::uint16_t port, int& outClientId) const
+{
+    for (const auto& [clientId, session] : m_sessions)
+    {
+        if (!session.m_udpBound || session.m_state == SessionState::Closing)
+            continue;
+        if (session.m_identity.token == token &&
+            session.m_udpIp == ip && session.m_udpPort == port)
+        {
+            outClientId = clientId;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SessionManager::TryGetIdentity(int clientId, SessionIdentity& outIdentity) const
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || !it->second.m_hasIdentity)
+        return false;
+    outIdentity = it->second.m_identity;
+    return true;
+}
+
+bool SessionManager::OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end())
+        return false;
+
+    Session& session = it->second;
+    if (seq <= session.m_lastInputSeq)
+        return false;                   // 늦게 도착했거나 같은 패킷 → 과거 입력으로 되돌리지 않는다
+
+    session.m_lastInputSeq = seq;
+    session.m_inputBits = keyBits;
+    return true;
+}
+
+bool SessionManager::TryGetInput(int clientId, std::uint8_t& outKeyBits) const
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || !it->second.m_udpBound)
+        return false;
+    outKeyBits = it->second.m_inputBits;
+    return true;
+}

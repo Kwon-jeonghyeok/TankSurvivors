@@ -1,34 +1,27 @@
 #include "GameServer.h"
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
+#include "Net/NetControl.h"
 
 int GameServer::Run()
 {
-	// TCP 쓰레드 생성
-	m_hTcpThread = CreateThread(NULL, 0, TcpThreadProc, &m_tcpChannel, 0, NULL);
-	if (m_hTcpThread == NULL)
-	{
-		net::Log("GameServer", "TCP 스레드 생성 실패: %lu", GetLastError());
+
+	if (!StartNetThreads())
 		return 1;
-	}
 
 	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
 
 	const DWORD TICK_MS = 1000 / 30;
 	m_lastClientId = 0;
 
-	while (!m_tcpChannel.stop.IsRequested())
+	while (!m_tcpChannel.stop.IsRequested() && !m_udpChannel.stop.IsRequested())
 	{
 		// ---- (1) 콘솔 입력 ----
 		if (_kbhit())
 		{
 			int key = _getch();
 			if (key == 'q' || key == 'Q') {
-				net::Log("GameServer", "종료 요청 (q 입력) → 클라이언트에 종료 안내");
-				char frame[TCP_MAX_FRAME];
-				int n = BuildTcpFrame(MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
-				SendToClient(m_tcpChannel, NET_ALL_CLIENTS, frame, n, true);   // 보내고 끊기
-				m_tcpChannel.stop.Request();
+				BeginShutdown("q 입력");
 				break;
 			}
 			else if (key == 's' || key == 'S')
@@ -105,6 +98,17 @@ int GameServer::Run()
 					{
 						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
 							ev.clientId, nickname.c_str());
+
+						// WELCOME: 발급한 playerId·token 을 클라에 알린다 (클라는 이 token 으로 UDP_BIND)
+						SessionIdentity id;
+						if (m_sessionManager.TryGetIdentity(ev.clientId, id))
+						{
+							char payload[WELCOME_LEN];
+							int plen = EncodeWelcome(id.playerId, id.token, payload);
+							char frame[TCP_MAX_FRAME];
+							int n = BuildTcpFrame(msg_Welcome, payload, plen, frame, sizeof(frame));
+							if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
+						}
 					}
 					else
 					{
@@ -137,6 +141,7 @@ int GameServer::Run()
 			case NET_DISCONNECTED:
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
+				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
@@ -144,11 +149,25 @@ int GameServer::Run()
 			}
 		}
 
+		// ---- (2-2) UDP 스레드가 보낸 패킷 처리 (임시: 교재 에코 서버처럼 그대로 돌려보냄) ----
+				// ---- (2-2) UDP 스레드가 보낸 패킷 처리 ----
+		UdpEvent uev;
+		int ucount = 0;
+		while (ucount < 64 && m_udpChannel.recvQueue.TryPop(uev))
+		{
+			ucount++;
+			HandleUdpPacket(uev);
+		}
+
 		// ---- (3) 게임 갱신 자리 ----
 		Sleep(TICK_MS);
 	}
 
-	StopTcpThread();
+	// 통신 스레드가 스스로 멈춰서 루프를 빠져나온 경우: 클라에게도 알린다
+	if (!m_tcpChannel.stop.IsRequested() || !m_udpChannel.stop.IsRequested())
+		BeginShutdown("통신 스레드 중단");
+
+	StopNetThreads();
 	net::Log("GameServer", "서버 종료");
 	return 0;
 }
@@ -158,26 +177,71 @@ void GameServer::UpdateGame()
 
 }
 
-void GameServer::RequestShutdown()
+// 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
+static void WaitAndCloseThread(HANDLE& h, const char* name)
 {
-
-}
-
-void GameServer::StopTcpThread()
-{
-	DWORD result = WaitForSingleObject(m_hTcpThread, 3000);
+	if (h == NULL) return;                                  // 시작된 적 없음
+	DWORD result = WaitForSingleObject(h, 3000);
 	if (result == WAIT_OBJECT_0)
 	{
 		DWORD exitCode = 0;
-		GetExitCodeThread(m_hTcpThread, &exitCode);
-		net::Log("GameServer", "TCP 스레드 종료 확인 (종료 코드 %lu)", exitCode);
+		GetExitCodeThread(h, &exitCode);
+		net::Log("GameServer", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
 	}
 	else
 	{
-		net::Log("GameServer", "TCP 스레드 종료 대기 시간 초과");
+		net::Log("GameServer", "%s 스레드 종료 대기 시간 초과", name);
 	}
-	CloseHandle(m_hTcpThread);
+	CloseHandle(h);
+	h = NULL;
 }
+
+bool GameServer::StartNetThreads()
+{
+	// (1) UDP 먼저: 클라가 TCP 로 토큰을 받자마자 UDP 로 BIND 를 보내므로 미리 받을 준비가 되어 있어야 한다
+	m_hUdpThread = CreateThread(NULL, 0, UdpThreadProc, &m_udpChannel, 0, NULL);
+	if (m_hUdpThread == NULL)
+	{
+		net::Log("GameServer", "UDP 스레드 생성 실패: %lu", GetLastError());
+		return false;                                       // 아직 켠 것이 없으므로 정리할 것도 없음
+	}
+
+	// (2) TCP: 이제부터 클라 접속을 받는다
+	m_hTcpThread = CreateThread(NULL, 0, TcpThreadProc, &m_tcpChannel, 0, NULL);
+	if (m_hTcpThread == NULL)
+	{
+		net::Log("GameServer", "TCP 스레드 생성 실패: %lu", GetLastError());
+		StopNetThreads();                                   // 먼저 켠 UDP 스레드 정리
+		return false;
+	}
+	return true;
+}
+
+void GameServer::BeginShutdown(const char* reason)
+{
+	net::Log("GameServer", "종료 시작 (%s) → 클라이언트에 종료 안내", reason);
+
+	// TCP 스레드가 살아 있으면 마지막 안내를 보내고 끊는다 (TCP 스레드가 FlushBeforeClose 로 최대 1초 전송)
+	char frame[TCP_MAX_FRAME];
+	int n = BuildTcpFrame(MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+	if (n > 0)
+		SendToClient(m_tcpChannel, NET_ALL_CLIENTS, frame, n, true);
+
+	// 두 채널 모두에 신호를 먼저 준다 → 두 스레드가 동시에 정리를 시작
+	m_udpChannel.stop.Request();
+	m_tcpChannel.stop.Request();
+}
+
+void GameServer::StopNetThreads()
+{
+	// 어떤 경로로 왔든 신호는 반드시 켜져 있게 (Request 는 여러 번 불러도 안전)
+	m_udpChannel.stop.Request();
+	m_tcpChannel.stop.Request();
+
+	WaitAndCloseThread(m_hUdpThread, "UDP");   // UDP 는 바로 끝남 (남은 송신은 버림)
+	WaitAndCloseThread(m_hTcpThread, "TCP");   // TCP 는 SHUTDOWN 전송·FIN 정리 후 끝남
+}
+
 
 void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend)
 {
@@ -201,4 +265,78 @@ void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool c
 	int n = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
 	if (n < 0) { net::Log("GameServer", "프레임 생성 실패 (너무 김)"); return; }
 	SendToClient(ch, clientId, frame, n, closeAfterSend);
+}
+
+void GameServer::HandleUdpPacket(const UdpEvent& uev)
+{
+	char addr[INET_ADDRSTRLEN];
+	inet_ntop(AF_INET, &uev.from.sin_addr, addr, sizeof(addr));
+	const uint32_t ip = uev.from.sin_addr.s_addr;    // 네트워크 순서 그대로 (세션 저장값과 비교)
+	const uint16_t port = uev.from.sin_port;
+
+	// (1) UDP_BIND: 이 주소를 token 주인의 세션에 등록하고 TCP 로 ACK
+	if (uev.type == msg_UdpBind)
+	{
+		SessionIdentity id;
+		id.token = uev.token;
+		if (!DecodeUdpBind(uev.payload, uev.len, id.playerId))
+		{
+			net::Log("GameServer", "UDP_BIND 형식 오류 (%s:%d)", addr, ntohs(port));
+			return;
+		}
+
+		int clientId = 0;
+		if (!m_sessionManager.OnUdpBound(id, ip, port, clientId))
+		{
+			net::Log("GameServer", "UDP_BIND 거절: 맞는 세션 없음 (%s:%d, playerId=%d)",
+				addr, ntohs(port), id.playerId);
+			return;
+		}
+
+		net::Log("GameServer", "UDP_BIND 확인: clientId=%d playerId=%d ← %s:%d",
+			clientId, id.playerId, addr, ntohs(port));
+
+		char frame[TCP_MAX_FRAME];
+		int n = BuildTcpFrame(msg_UdpBindAck, nullptr, 0, frame, sizeof(frame));
+		if (n > 0) SendToClient(m_tcpChannel, clientId, frame, n);
+		return;
+	}
+
+	// (2) 그 외: BIND 된 세션(token + 주소 일치)의 패킷만 받는다
+	int clientId = 0;
+	if (!m_sessionManager.TryGetClientByUdp(uev.token, ip, port, clientId))
+	{
+		net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u)",
+			addr, ntohs(port), uev.type);
+		return;
+	}
+
+
+	// (3) INPUT: 최신 입력만 세션에 저장 (이동 판정은 UpdateGame 에서 11/10 구현)
+	if (uev.type == msg_UserInput)
+	{
+		uint8_t keyBits = 0;
+		if (!DecodeInput(uev.payload, uev.len, keyBits))
+		{
+			net::Log("GameServer", "INPUT 형식 오류: clientId=%d len=%d", clientId, uev.len);
+			return;
+		}
+
+		uint8_t before = 0;
+		m_sessionManager.TryGetInput(clientId, before);
+		if (!m_sessionManager.OnInput(clientId, uev.seq, keyBits))
+			return;                                  // 늦게 온·중복 패킷 (조용히 버림)
+
+		if (keyBits != before)                       // 30Hz 로그 폭주 방지: 바뀔 때만 출력
+			net::Log("GameServer", "INPUT clientId=%d seq=%u keys=[%c%c%c%c%c]",
+				clientId, uev.seq,
+				(keyBits & INPUT_FORWARD) ? 'W' : '-',
+				(keyBits & INPUT_BACKWARD) ? 'S' : '-',
+				(keyBits & INPUT_LEFT) ? 'A' : '-',
+				(keyBits & INPUT_RIGHT) ? 'D' : '-',
+				(keyBits & INPUT_JUMP) ? 'J' : '-');
+		return;
+	}
+
+	net::Log("GameServer", "UDP 알 수 없는 종류: clientId=%d type=%u", clientId, uev.type);
 }

@@ -33,7 +33,6 @@ enum MessageType : std::uint16_t
 	msg_Pong,						//단순 Pingpong의 경우엔 payload 필요 없음.
 	msg_Ping_Timecheck,				//클라이언트에게 서버와의 딜레이를 알려줄 수 있는 Pingpong.
 	msg_Hello,						//TCP: 플레이어가 로비 입장시 클라이언트에서 서버로 닉네임 전달.
-	//msg_UdpBind,					//TCP: ?
 	//msg_KeepAlive,				//TCP: ?
 	msg_Leave,						//TCP: ?
 	msg_Gamestatechange,			//TCP: 게임 시작/종료
@@ -53,6 +52,11 @@ enum MessageType : std::uint16_t
 	msg_DropState,	
 	msg_Delobj,						//UDP: 특정 개체 삭제
 	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
+
+		// ---- 연결 제어 (권정혁, 11/6) ----
+	msg_Welcome,					//TCP 서버→클라: HELLO 승인, playerId·token 전달
+	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
+	msg_UdpBindAck,					//TCP 서버→클라: UDP_BIND 확인 (UDP 경로 열림)
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 

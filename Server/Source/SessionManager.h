@@ -41,7 +41,11 @@ public:
 
 	// Lobby에서 READY(취소 포함)와 UDP 바인딩 확인을 각각 반영한다.
 	bool SetReady(int clientId, bool ready);
-	bool OnUdpBound(const SessionIdentity& identity);
+	// UDP_BIND: playerId·token 이 같은 세션에 이 UDP 주소를 기록한다. 성공하면 clientId 를 돌려준다.
+	bool OnUdpBound(const SessionIdentity& identity, std::uint32_t ip, std::uint16_t port, int& outClientId);
+
+	// BIND 이후의 UDP 패킷: token 과 보낸 주소가 모두 등록된 것과 같을 때만 clientId 를 돌려준다.
+	bool TryGetClientByUdp(std::uint64_t token, std::uint32_t ip, std::uint16_t port, int& outClientId) const;
 	bool AllReady() const; // 로비 참가자가 2~3명이고 전원이 READY·UDP 바인딩 완료
 
 	// 시작 조건을 만족하면 이번 판 참가자와 초기 상태 ID를 고정한다.
@@ -56,6 +60,11 @@ public:
 	// true면 메인이 채널 정리를 요청한다. 중복 통지에는 다시 요청하지 않는다.
 	bool BeginClosing(int clientId);
 	void OnChannelCleaned(int clientId, SessionChannel channel);
+
+	// UDP INPUT: 이전보다 seq 가 클 때만 반영한다 (늦게 온·중복 패킷은 false)
+	bool OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits);
+	// 서버 이동 판정(11/10)이 매 틱 읽어 간다
+	bool TryGetInput(int clientId, std::uint8_t& outKeyBits) const;
 
 private:
 	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.

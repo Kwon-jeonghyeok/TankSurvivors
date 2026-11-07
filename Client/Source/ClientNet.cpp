@@ -4,31 +4,71 @@
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
 #include <cstring>
+#include "ClientUdpThread.h"
+#include "Net/UdpPacket.h"
+#include "Net/NetControl.h"
+#include "Codec/Protocol.h"
 
 static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
 static HANDLE     g_hTcpThread = NULL;
 static bool       g_connected = false;   // 메인 스레드만 읽고 씀
 
+static UdpChannel g_udp;                 // 메인 ↔ UDP 스레드
+static HANDLE     g_hUdpThread = NULL;
+static uint32_t   g_udpSeq = 0;          // 보낼 때마다 1씩 증가 (메인 스레드만 사용)
+static uint64_t   g_token = 0;           // WELCOME 으로 받은 토큰
+static int        g_playerId = 0;        // WELCOME 으로 받은 플레이어 ID
+static bool       g_hasWelcome = false;  // WELCOME 받음 → BIND 시작
+static bool       g_udpBound = false;    // UDP_BIND_ACK 받음 → UDP 사용 가능
+static ULONGLONG  g_lastBindTick = 0;    // 마지막으로 BIND 를 보낸 시각
+static int        g_bindTries = 0;       // BIND 보낸 횟수
+
+static uint8_t    g_inputBits = 0;       // 지금 눌려 있는 키 (메인 스레드만 사용)
+static ULONGLONG  g_lastInputTick = 0;   // 마지막 INPUT 송신 시각
+
+constexpr ULONGLONG INPUT_INTERVAL_MS = 33;   // 약 30Hz (서버 틱과 같게)
+
+constexpr ULONGLONG BIND_INTERVAL_MS = 200;   // 재전송 간격
+constexpr int       BIND_MAX_TRIES = 25;    // 200ms × 25 = 5초 동안 ACK 가 없으면 포기
+
 bool StartNetwork(const char* serverIp, int port)
 {
+	// UDP 먼저: TCP 로 WELCOME(토큰)을 받자마자 UDP 로 BIND 를 보낼 수 있게
+	g_hUdpThread = StartClientUdp(&g_udp, serverIp, port);
+	if (g_hUdpThread == NULL) {
+		net::Log("ClientNet", "UDP 스레드 생성 실패: %lu", GetLastError());
+		return false;
+	}
+
 	g_hTcpThread = StartClientTcp(&g_tcp, serverIp, port);
 	if (g_hTcpThread == NULL) {
 		net::Log("ClientNet", "TCP 스레드 생성 실패: %lu", GetLastError());
+		StopNetwork();                      // 먼저 켠 UDP 스레드 정리
 		return false;
 	}
 	return true;
 }
+// 스레드 1개의 종료를 기다리고 핸들을 닫는다
+static void WaitAndCloseThread(HANDLE& h, const char* name)
+{
+	if (h == NULL) return;
+	if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0)
+		net::Log("ClientNet", "%s 스레드 종료 대기 시간 초과", name);
+	CloseHandle(h);
+	h = NULL;
+}
 
 void StopNetwork()
 {
-	if (g_hTcpThread == NULL) return;
-	//if (g_connected)
-	//	SendFrameToServer(MSG_LEAVE, nullptr, 0);   // 나가기 통지 (GracefulClose 가 보내 줌)
+	// 두 스레드에 신호를 먼저 → 동시에 정리 시작
+	//  - TCP: 남은 송신(LEAVE) 전송 → FIN → 서버가 닫을 때까지 최대 0.5초 (GracefulClose)
+	//  - UDP: 바로 closesocket
+	g_udp.stop.Request();
 	g_tcp.stop.Request();
-	if (WaitForSingleObject(g_hTcpThread, 3000) != WAIT_OBJECT_0)
-		net::Log("ClientNet", "TCP 스레드 종료 대기 시간 초과");
-	CloseHandle(g_hTcpThread);
-	g_hTcpThread = NULL;
+
+	WaitAndCloseThread(g_hUdpThread, "UDP");
+	WaitAndCloseThread(g_hTcpThread, "TCP");
+	g_connected = false;
 }
 
 void ProcessNetwork()
@@ -47,14 +87,75 @@ void ProcessNetwork()
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
 			}
+			if (ev.msgType == msg_Welcome) {
+				if (DecodeWelcome(ev.data, ev.len, g_playerId, g_token)) {
+					g_hasWelcome = true;
+					g_udpBound = false;
+					g_bindTries = 0;
+					g_lastBindTick = 0;            // 0 이면 다음 확인 때 바로 BIND 전송
+					net::Log("ClientNet", "WELCOME: playerId=%d token=%llu → UDP_BIND 시작",
+						g_playerId, (unsigned long long)g_token);
+				}
+				else {
+					net::Log("ClientNet", "WELCOME 형식 오류 (%d바이트)", ev.len);
+				}
+				break;
+			}
+			if (ev.msgType == msg_UdpBindAck) {
+				if (!g_udpBound)
+					net::Log("ClientNet", "UDP_BIND_ACK: UDP 연결 확인 (BIND %d회)", g_bindTries);
+				g_udpBound = true;                 // 재전송 중 중복 ACK 는 무시
+				break;
+			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
 			g_connected = false;
+			g_hasWelcome = false;
+			g_udpBound = false;
 			net::Log("ClientNet", "서버와 연결 끊김");
 			break;
 		}
 	}
+
+	// UDP 스레드가 받은 패킷 처리
+	UdpEvent uev;
+	int ucount = 0;
+	while (ucount < 64 && g_udp.recvQueue.TryPop(uev)) {
+		ucount++;
+		uev.payload[uev.len < NET_MAX_DATA ? uev.len : NET_MAX_DATA - 1] = '\0';   // 로그 출력용
+		net::Log("ClientNet", "UDP 수신 type=%u seq=%u len=%d: %s",
+			uev.type, uev.seq, uev.len, uev.payload);
+	}
+
+	// UDP_BIND 재전송: WELCOME 을 받았고 아직 ACK 가 없으면 200ms 마다 다시 보낸다
+	if (g_hasWelcome && !g_udpBound) {
+		ULONGLONG now = GetTickCount64();
+		if (now - g_lastBindTick >= BIND_INTERVAL_MS) {
+			if (g_bindTries >= BIND_MAX_TRIES) {
+				net::Log("ClientNet", "UDP_BIND 실패: %d회 동안 ACK 없음 (UDP 차단 여부 확인)", g_bindTries);
+				g_hasWelcome = false;              // 더 보내지 않음
+			}
+			else {
+				char payload[UDPBIND_LEN];
+				int plen = EncodeUdpBind(g_playerId, payload);
+				SendUdpToServer(msg_UdpBind, payload, plen);
+				g_lastBindTick = now;
+				g_bindTries++;
+			}
+		}
+	}
+	// INPUT 송신: UDP 가 확인된 뒤에만, 약 33ms 마다 현재 키 상태를 보낸다 (바뀌지 않아도 보냄)
+	if (g_udpBound) {
+		ULONGLONG now = GetTickCount64();
+		if (now - g_lastInputTick >= INPUT_INTERVAL_MS) {
+			char payload[INPUT_LEN];
+			int plen = EncodeInput(g_inputBits, payload);
+			SendUdpToServer(msg_UserInput, payload, plen);
+			g_lastInputTick = now;
+		}
+	}
+
 }
 
 static bool SendToServer(const char* data, int len)
@@ -123,4 +224,26 @@ bool SendFrameToServer(unsigned short type, void* message)
 bool IsConnected()
 {
 	return g_connected;
+}
+
+bool SendUdpToServer(unsigned short type, const void* payload, int len)
+{
+	UdpSendRequest req;
+	memset(&req, 0, sizeof(req));                     // to 는 UDP 스레드가 서버 주소로 채움
+	req.len = BuildUdpPacket(type, ++g_udpSeq, g_token, payload, len, req.data, sizeof(req.data));
+	if (req.len < 0) {
+		net::Log("ClientNet", "UDP 패킷 생성 실패 (%d바이트)", len);
+		return false;
+	}
+	if (!g_udp.sendQueue.Push(req)) {
+		net::Log("ClientNet", "UDP 송신 큐가 가득 참: 요청 버림");
+		return false;
+	}
+	return true;
+}
+
+void SetNetInput(unsigned char bit, bool down)
+{
+	if (down) g_inputBits |= bit;          // 해당 비트 켜기
+	else      g_inputBits &= ~bit;         // 해당 비트 끄기
 }
