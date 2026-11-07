@@ -156,9 +156,36 @@ void TestClass_Player()
 }
 //이제 유사 구조의 나머지 UDP들만 간단하게 테스트하고 MsgEntityQueue/데이터 저장고만 손보면 됨
 
+void TestClass_Monster()
+{
+	void* input = new MsgMonsterDisp(2441, 1234, new float[3] {30.6, 15.33, 35.65}, 12.5, 1);//data
+	char* buf = new char[TCP_BUFSIZE];
+	UdpCodecEncode(input, msg_MonsterState, buf);
+	MsgGeneral* output = nullptr;
+	UdpCodecTryDecode(msg_MonsterState, buf, output);
+}
+void TestClass_Boss()
+{
+	void* input = new MsgBossDisp(2441, 1234, new float[3] {30.6, 15.33, 35.65}, 12.5, 1);//data
+	char* buf = new char[TCP_BUFSIZE];
+	UdpCodecEncode(input, msg_BossState, buf);
+	MsgGeneral* output = nullptr;
+	UdpCodecTryDecode(msg_BossState, buf, output);
+}
+void TestClass_Projectile()
+{
+	void* input = new MsgProjectileDisp(2441, 1234, new float[3] {30.6, 15.33, 35.65}, 12.5, 1);//data
+	char* buf = new char[TCP_BUFSIZE];
+	UdpCodecEncode(input, msg_ProjectileState, buf);
+	MsgGeneral* output = nullptr;
+	UdpCodecTryDecode(msg_ProjectileState, buf, output);
+}
+
 int main(int argc, char* argv[])
 {
-	TestClass_Player();
+	TestClass_Monster();
+	TestClass_Boss();
+	TestClass_Projectile();
 }
 
 

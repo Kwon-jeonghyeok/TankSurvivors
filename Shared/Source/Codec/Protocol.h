@@ -17,6 +17,7 @@
 #define MSGTYPE_H
 
 #include <queue>
+#include <unordered_map>
 #include <cstdint>
 #include <cstddef>
 #pragma once
@@ -304,33 +305,30 @@ public:
 	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
 };
 
-
-class MsgEntityQueue
-//크기 유동적, EntityQueue를 상속받은 동일 클래스의 개체에 대한 메세지를 여러 개 저장할 수 있음
+//개체 일반화 가능할까?
+class MsgUnified:public MsgGeneral
 {
-public:
-	MsgEntityQueue(MessageType type = msg_Null) { m_Type = type; };	//MsgEntityDisp를 상속받은 개체만 처리 가능.
-	~MsgEntityQueue()
+	std::unordered_map<std::string, std::string> data;
+	~MsgUnified()
 	{
-		while (!EntityQueue.empty())
-		{
-			delete EntityQueue.front();
-			EntityQueue.pop();
-		}
-	};
-	size_t size() { return EntityQueue.size(); };
-	bool empty() { return EntityQueue.empty(); };
-	void swap(std::queue<MsgEntityDisp*> queue) { EntityQueue.swap(queue); };
-	void pop() {
-		delete EntityQueue.front();
-		EntityQueue.pop();
-	};
-	MsgEntityDisp* front() { return EntityQueue.front(); };
-	void push(MsgEntityDisp* pVal) { EntityQueue.push(pVal); };
-
-	MessageType m_Type;
-	std::uint16_t m_Size;//큐의 각 개체의 크기?
-	std::queue<MsgEntityDisp*> EntityQueue;
+		data.clear();
+	}
+	bool add(std::string varname, std::string vardata)
+	{
+		data.emplace(varname,vardata);
+	}
+	bool erase(std::string varname)
+	{
+		if (data.count(varname)>0) data.erase(varname);
+	}
+	bool clear()
+	{
+		data.clear();
+	}
+	std::string search(std::string varname)
+	{
+		std::unordered_map<std::string, std::string>::const_iterator result = data.find(varname);
+	}
 };
 
 class MsgPlayerDisp:public MsgEntityDisp		//현재 총 29byte 서버->클라
@@ -355,7 +353,7 @@ class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할
 {
 public:
 	MsgMonsterDisp() {};
-	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_Id = id;
@@ -369,7 +367,7 @@ class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 �
 {
 public:
 	MsgBossDisp() {};
-	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_Id = id;
