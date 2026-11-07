@@ -11,7 +11,8 @@ enum class HelloResult
 	InvalidSession,
 	VersionMismatch,
 	LobbyFull,
-	InvalidName
+	InvalidName,
+	InternalError
 };
 
 enum class SessionChannel
@@ -30,13 +31,13 @@ public:
 
 	// 이후 도착한 HELLO의 버전·이름과 서버의 참가 인원을 검증한다.
 	// 승인하면 ID·토큰을 발급하고 Lobby로 전환한다. 거절 사유는 메인이 ERROR 응답에 사용한다.
-	//HelloResult HandleHello(int clientId, std::uint32_t version, const std::string& name);
-	HelloResult HandleHello(int clientId, const std::string& nickname); // 추후에 원형을 위에 줄로 변경 예정
+	HelloResult HandleHello(int clientId, std::uint8_t version, const std::string& nickname);
 
 	// 조회에 성공할 때만 출력 인자에 값을 기록한다.
 	bool TryGetState(int clientId, SessionState& outState) const;
 	bool TryGetIdentity(int clientId, SessionIdentity& outIdentity) const;
 	bool TryGetPlayerId(int clientId, int& outPlayerId) const;
+	bool TryGenerateToken(std::uint64_t& outToken);
 
 	// Lobby에서 READY(취소 포함)와 UDP 바인딩 확인을 각각 반영한다.
 	bool SetReady(int clientId, bool ready);
@@ -60,7 +61,9 @@ private:
 	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.
 	void RemoveSession(int clientId);
 
-	std::map<int, Session> m_sessions;
-	std::vector<int> m_roundClientIds; // 초기 상태를 보낸 시점에 확정한 참가자
-	std::uint32_t m_baselineId = 0; // 이번 판 참가자 목록이 있을 때만 유효
+	std::map<int, Session>	m_sessions;
+	std::vector<int>		m_roundClientIds;	// 초기 상태를 보낸 시점에 확정한 참가자
+	std::uint32_t			m_baselineId = 0;	// 이번 판 참가자 목록이 있을 때만 유효
+
+	int						m_nextPlayerId = 1;	// 다음에 발급할 플레이어 ID
 };

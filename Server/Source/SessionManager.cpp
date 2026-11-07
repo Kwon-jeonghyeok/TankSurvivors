@@ -1,5 +1,11 @@
+#include <Windows.h>
+#include <bcrypt.h>
+
 #include "SessionManager.h"
 #include "Net/NetError.h"
+#include "Codec/Protocol.h"
+
+#pragma comment(lib, "bcrypt.lib")
 
 bool SessionManager::AddSession(int clientId)
 {
@@ -9,8 +15,7 @@ bool SessionManager::AddSession(int clientId)
     return m_sessions.try_emplace(clientId, clientId).second;
 }
 
-// 추후에 버전 검증, 인원 검사 추가할 예정
-HelloResult SessionManager::HandleHello(int clientId, const std::string& nickname)
+HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, const std::string& nickname)
 {
     auto it = m_sessions.find(clientId);
     if (it == m_sessions.end())
@@ -20,8 +25,42 @@ HelloResult SessionManager::HandleHello(int clientId, const std::string& nicknam
     if (session.m_state != SessionState::Connected)
         return HelloResult::InvalidSession;
 
+    // 버전 검사
+    if (version != PROTOCOL_VERSION)
+        return HelloResult::VersionMismatch;
+
+    // 닉네임 검사
     if (nickname.empty())
         return HelloResult::InvalidName;
+
+    // 인원 초과 검사
+    constexpr int MAX_PLAYERS = 3;
+    int participantCount = 0;
+
+    for (const auto& entry : m_sessions)
+    {
+        const Session& currentSession = entry.second;
+
+        if (currentSession.m_state == SessionState::Lobby ||
+            currentSession.m_state == SessionState::InGame)
+        {
+            ++participantCount;
+        }
+    }
+
+    if (participantCount >= MAX_PLAYERS)
+        return HelloResult::LobbyFull;
+
+    // 토큰 발급 검사
+    std::uint64_t token = 0;
+
+    if (!TryGenerateToken(token))
+        return HelloResult::InternalError;
+
+    // 모든 검사 통과
+    session.m_identity.playerId = m_nextPlayerId++;
+    session.m_identity.token = token;
+    session.m_hasIdentity = true;
 
     session.m_playerName = nickname;
     session.m_state = SessionState::Lobby;
@@ -50,7 +89,14 @@ void SessionManager::LogSessions() const
             state = "Closing";
             break;
         }
-        net::Log("SessionManager", "clientId=%d state=%s", clientId, state);
+        net::Log(
+            "SessionManager",
+            "clientId=%d playerName=%s playerId=%d token=%llu state=%s",
+            clientId,
+            session.m_playerName.c_str(),
+            session.m_identity.playerId,
+            static_cast<unsigned long long>(session.m_identity.token),
+            state);
     }
 }
 
@@ -81,4 +127,26 @@ void SessionManager::OnChannelCleaned(int clientId, SessionChannel channel)
 
     if (!session.m_tcpCleanupPending && !session.m_udpCleanupPending)
         m_sessions.erase(it);
+}
+
+bool SessionManager::TryGenerateToken(std::uint64_t& outToken)
+{
+    outToken = 0;
+    std::uint64_t token = 0;
+
+    do
+    {
+        NTSTATUS status = BCryptGenRandom(
+            nullptr,
+            reinterpret_cast<PUCHAR>(&token),
+            static_cast<ULONG>(sizeof(token)),
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+
+        if (status < 0)
+            return false;
+
+    } while (token == 0);
+
+    outToken = token;
+    return true;
 }
