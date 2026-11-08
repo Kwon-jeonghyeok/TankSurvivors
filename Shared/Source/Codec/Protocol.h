@@ -144,34 +144,21 @@ class MsgUserInput : public MsgGeneral
 {
 public:
 	MsgUserInput(std::uint32_t seqnum=0,
-		bool f = false, bool b = false,
-		bool l = false, bool r = false,bool j=false)
+		std::uint8_t mergedcontrol=0)
 	{
 		m_SequenceNumber = seqnum;
-		forward = f; backward = b;
-		left = l; right = r;
-		jump = j;
+		m_MergedControl = mergedcontrol;
 	};
 	std::uint32_t m_SequenceNumber;	//	4byte		입력 순서.
-	bool forward, backward, left, right, jump;				//	1byte		전후좌우/점프 입력 여부당 1비트로 8비트 중 5비트만 사용 중.
-	bool setbools(std::uint8_t mergedControl)
-	{
-		if (mergedControl >= 0x20) return false;
-		forward = mergedControl & 0x01;
-		backward = mergedControl & 0x02;
-		left = mergedControl & 0x04;
-		right = mergedControl & 0x08;
-		jump = mergedControl & 0x10;
-		return true;
-	};
-	std::uint8_t getbools()
+	std::uint8_t m_MergedControl;
+	std::uint8_t mergebools(bool f, bool b, bool l, bool r, bool j)
 	{
 		std::uint8_t mergedControl = 
-		(std::uint8_t)(forward 
-			+ (backward * 0x02) 
-			+ (left * 0x04) 
-			+ (right * 0x08) 
-			+ (jump * 0x10));
+		(std::uint8_t)(f 
+			+ (b * 0x02) 
+			+ (l * 0x04) 
+			+ (r * 0x08) 
+			+ (j * 0x10));
 		return mergedControl;
 	};
 };

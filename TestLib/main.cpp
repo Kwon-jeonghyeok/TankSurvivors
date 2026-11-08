@@ -139,7 +139,7 @@ void TestClass_UpgrSel()
 
 void TestClass_UInput()
 {
-	void* input = new MsgUserInput(2, true, false, false, true, false);//data
+	void* input = new MsgUserInput(2, 5);//data
 	char* buf = new char[TCP_BUFSIZE];
 	UdpCodecEncode(input, msg_UserInput, buf);
 	MsgGeneral* output = nullptr;
@@ -183,9 +183,7 @@ void TestClass_Projectile()
 
 int main(int argc, char* argv[])
 {
-	TestClass_Monster();
-	TestClass_Boss();
-	TestClass_Projectile();
+	TestClass_UInput();
 }
 
 

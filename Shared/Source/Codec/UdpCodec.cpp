@@ -30,7 +30,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			std::uint32_t m_SequenceNumber_n = htonf(pDataDerived->m_SequenceNumber);
 			std::memcpy(&resultStr[0], &m_SequenceNumber_n, 4);
 			
-			std::uint8_t mergedControl = pDataDerived->getbools();
+			std::uint8_t mergedControl = pDataDerived->m_MergedControl;
 			std::memcpy(&resultStr[4], &mergedControl, 1);
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -157,13 +157,12 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 			pOutput = new MsgUserInput();
 			MsgUserInput* downCastMain = dynamic_cast<MsgUserInput*>(pOutput);
 			uint32_t m_SequenceNumber_n;
-			uint8_t mergedControl;
+			uint8_t m_mergedControl_n;
 			std::memcpy((&m_SequenceNumber_n), &InputStr[0], 4);
-			std::memcpy((&mergedControl), &InputStr[4], 1);
+			std::memcpy(&(downCastMain->m_MergedControl), &InputStr[4], 1);
 
 			downCastMain->m_SequenceNumber = ntohf(m_SequenceNumber_n);
-			if (downCastMain->setbools(mergedControl)) return true;
-			throw(std::invalid_argument("UdpCodecTryDecode: case msg_UserInput: ¼ö½Å¹ÞÀº mergedControlÀÌ ¹üÀ§¸¦ ¹þ¾î³³´Ï´Ù."));
+			return true;
 		}
 		case msg_PlayerState:
 		{
