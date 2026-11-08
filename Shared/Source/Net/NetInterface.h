@@ -92,3 +92,36 @@ struct TcpChannel
 	NetQueue<NetEvent>       recvQueue;   // TCP 스레드 → 메인
 	NetQueue<NetSendRequest> sendQueue;   // 메인 → TCP 스레드
 };
+
+// =============================================================================
+// UDP 스레드 ↔ 메인 (TCP 와 같은 규칙: 큐에는 값을 넣는다)
+//   TCP 는 clientId 로 상대를 구분하지만, UDP 는 연결이 없으므로
+//   recvfrom 이 알려 준 "주소"를 그대로 메인에 넘긴다.
+// =============================================================================
+
+// ---- UDP 스레드 → 메인 : 패킷 1개 도착 --------------------------------------------
+struct UdpEvent
+{
+	SOCKADDR_IN from;                  // 보낸 쪽 주소 (recvfrom 의 출력 인자)
+	uint16_t    type;                  // 헤더의 메시지 종류
+	uint32_t    seq;                   // 헤더의 순번
+	uint64_t    token;                 // 헤더의 토큰
+	char        payload[NET_MAX_DATA]; // 헤더를 뗀 본문
+	int         len;                   // 본문 길이
+};
+
+// ---- 메인 → UDP 스레드 : 이 주소로 이 패킷을 보내라 ------------------------------
+struct UdpSendRequest
+{
+	SOCKADDR_IN to;                    // 받을 쪽 주소 (서버: 세션에 저장한 주소 / 클라: 서버 주소)
+	char        data[NET_MAX_DATA];    // BuildUdpPacket 으로 만든 패킷 전체
+	int         len;
+};
+
+// ---- 메인과 UDP 스레드가 공유하는 것 (CreateThread 인자로 주소 전달) --------------
+struct UdpChannel
+{
+	StopSignal               stop;        // 종료 신호
+	NetQueue<UdpEvent>       recvQueue;   // UDP 스레드 → 메인
+	NetQueue<UdpSendRequest> sendQueue;   // 메인 → UDP 스레드
+};

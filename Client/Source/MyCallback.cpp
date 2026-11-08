@@ -24,6 +24,7 @@
 #include "UserInterface.h"
 #include "ClientNet.h"
 #include "Codec/Protocol.h"
+#include "Net/NetControl.h"
 
 int currentScene = STATE_TITLE;
 float gameStartTime = 0.0f;
@@ -269,18 +270,23 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 	switch (key) {
 	case 'w':
 		if (myTank) myTank->SetIsFront(true);
+		SetNetInput(INPUT_FORWARD, true);
 		break;
 	case 's':
 		if (myTank) myTank->SetIsBack(true);
+		SetNetInput(INPUT_BACKWARD, true);
 		break;
 	case 'a':
 		if (myTank) myTank->SetIsLeft(true);
+		SetNetInput(INPUT_LEFT, true);
 		break;
 	case 'd':
 		if (myTank) myTank->SetIsRight(true);
+		SetNetInput(INPUT_RIGHT, true);
 		break;
 	case ' ':
 		if (myTank) myTank->SetIsJumping(true);
+		SetNetInput(INPUT_JUMP, true);
 		break;
 	case 'q':
 		glutLeaveMainLoop();
@@ -292,15 +298,22 @@ GLvoid KeyboardUp(unsigned char key, int x, int y) {
 	switch (key) {
 	case 'w':
 		if (myTank) myTank->SetIsFront(false);
+		SetNetInput(INPUT_FORWARD, false);
 		break;
 	case 's':
 		if (myTank) myTank->SetIsBack(false);
+		SetNetInput(INPUT_BACKWARD, false);
 		break;
 	case 'a':
 		if (myTank) myTank->SetIsLeft(false);
+		SetNetInput(INPUT_LEFT, false);
 		break;
 	case 'd':
 		if (myTank) myTank->SetIsRight(false);
+		SetNetInput(INPUT_RIGHT, false);
+		break;
+	case ' ':                                   // 새로 추가: 점프 키를 뗀 상태도 보내야 함
+		SetNetInput(INPUT_JUMP, false);
 		break;
 	}
 	glutPostRedisplay();

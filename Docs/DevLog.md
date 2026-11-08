@@ -97,3 +97,42 @@
   - 디코더의 고정 512바이트 읽기·내부 객체 누수 수정 필요
   - 임시 SHUTDOWN 응답을 ERROR로 교체하고, WELCOME으로 ID·토큰 전달 예정
   - READY·로비 상태 메시지 구현 및 퇴장·종료 메시지 규약 통일은 후속 작업
+
+  ## 2026-11-06 (금)
+### 권정혁
+- 작업: UDP 연결(UDP_BIND·토큰)·서버/클라 3스레드 시작·종료·입력 송신
+  - UDP 패킷 형식 `[u16 type][u16 payloadLen][u32 seq][u64 token][payload]` 추가 (`Shared/Net/UdpPacket`)
+    - 헤더 16바이트 고정, payloadLen 은 받은 크기와 비교하는 검증용 (UDP 는 데이터그램이라 자르기 불필요)
+    - 64비트 token 은 htonl 2회(상위 32비트 먼저)로 변환하는 PutU64/GetU64 사용
+  - `UdpEvent`·`UdpSendRequest`·`UdpChannel` 추가 (TCP 와 같은 큐 구조, clientId 대신 송신자 주소 전달)
+  - 서버 UDP 스레드 (`Server/UdpThread`): 교재 UDPServer 기반 bind(9000) + 넌블로킹 select 10ms, recvfrom 최대 64개씩, sendto 즉시 송신
+  - 클라 UDP 스레드 (`Client/ClientUdpThread`): 교재 UDPClient 기반, bind(포트 0), 서버가 아닌 송신자 패킷 버림
+  - 공통: SIO_UDP_CONNRESET 끄기 (상대 포트가 닫혔을 때 recvfrom 이 WSAECONNRESET 으로 실패하는 윈도우 동작 방지)
+  - 3스레드 시작·종료 정리 (서버 `StartNetThreads`/`BeginShutdown`/`StopNetThreads`, 클라 `StartNetwork`/`StopNetwork`)
+    - 시작: UDP → TCP 순서 (토큰을 받자마자 BIND 할 수 있도록), 중간 실패 시 먼저 켠 스레드 정리
+    - 종료: 두 채널에 신호를 먼저 준 뒤 각각 WaitForSingleObject → CloseHandle
+    - 서버 메인 루프가 두 채널을 모두 확인, 통신 스레드 하나가 멈추면 SHUTDOWN 안내 후 전체 종료
+  - WELCOME / UDP_BIND / UDP_BIND_ACK 추가 (`Protocol.h` enum 끝 22~24, 본문은 `Shared/Net/NetControl`)
+    - 서버: HELLO 승인 직후 WELCOME(playerId·token, 12바이트)을 TCP 로 송신
+    - 클라: WELCOME 수신 후 UDP_BIND(헤더 token + 본문 playerId)를 ACK 올 때까지 200ms 마다 재전송 (최대 25회)
+    - 서버: `SessionManager::OnUdpBound` 구현 (token·playerId 일치, Lobby/InGame 만) → recvfrom 주소를 세션에 저장 → TCP 로 ACK
+    - BIND 이후 UDP 패킷은 `TryGetClientByUdp`(token + IP·포트 일치)를 통과한 것만 처리
+  - INPUT 송신: 클라가 키 상태 1바이트(W·S·A·D·점프 비트)를 약 30Hz 로 UDP 송신 (바뀌지 않아도 반복 송신)
+    - 서버: `OnInput` 에서 seq 가 이전보다 클 때만 최신 입력으로 저장 (늦게 온·중복 패킷 버림), `TryGetInput` 으로 조회
+    - 키 콜백에서 `SetNetInput` 호출, 점프 키를 뗄 때(KeyboardUp ' ')도 상태 반영하도록 추가
+  - `NET_DISCONNECTED` 에서 UDP 정리 완료도 통지 (BIND 한 세션이 Closing 에 남아 삭제되지 않던 문제)
+- 브랜치 / PR: feature/jh-udp-connect, PR #번호 (커밋 a755853 ~ 4c7659d)
+- 검증:
+  - Debug 빌드 O
+  - 서버 실행 시 UDP → TCP 순서로 스레드 시작 로그 확인
+  - BIND 전 UDP 패킷은 "등록되지 않은 송신자"로 버려짐 확인
+  - t(HELLO) → WELCOME → UDP_BIND 확인 → UDP_BIND_ACK 수신 확인
+  - INPUT: 2번째 클라(clientId=2) seq 가 1씩 증가, 키 상태 변화가 서버에 그대로 반영 ([W----] → [W-A--] → [W---J] 등)
+- 메모:
+  - Protocol.h 에 msg_Welcome·msg_UdpBind·msg_UdpBindAck 를 enum 끝에 추가함 (신승민 확인 필요)
+  - WELCOME·UDP_BIND·INPUT 본문은 임시로 NetControl 에 둠 → TcpCodec/UdpCodec 으로 옮길지 상의 필요
+  - INPUT 실제 형식은 UDP 헤더 seq + 키 비트 1바이트 (MsgUserInput 의 bool 5개와 다름)
+  - 이재민 파일 수정: OnUdpBound 시그니처 변경·구현, TryGetClientByUdp·OnInput·TryGetInput 추가, HELLO 승인 시 WELCOME 송신
+  - 11/10 서버 이동은 TryGetInput 으로 입력을 읽고, 점프는 비트가 0→1 로 바뀔 때만 처리
+  - MSG_TEST_TEXT·MSG_LEAVE·MSG_SHUTDOWN(1~3) 임시 상수와 Protocol.h 번호 통일은 남아 있음
+  - 서버 → 클라 UDP(POSE) 송신은 11/9 작업

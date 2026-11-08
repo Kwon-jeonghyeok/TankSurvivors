@@ -27,6 +27,12 @@
     <ClCompile Include="Source\Net\TcpFrame.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Net\UdpPacket.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Net\NetControl.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Codec\UdpCodec.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -60,6 +66,12 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Source\Codec\UdpCodec.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Net\UdpPacket.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Net\NetControl.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>

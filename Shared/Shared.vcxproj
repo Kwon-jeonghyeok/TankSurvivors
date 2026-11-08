@@ -23,8 +23,10 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="Source\Codec\UdpCodec.cpp" />
+    <ClCompile Include="Source\Net\NetControl.cpp" />
     <ClCompile Include="Source\Net\NetError.cpp" />
     <ClCompile Include="Source\Net\TcpFrame.cpp" />
+    <ClCompile Include="Source\Net\UdpPacket.cpp" />
     <ClCompile Include="Source\Net\WinsockContext.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -33,10 +35,12 @@
     <ClInclude Include="Source\Codec\TcpCodec.h" />
     <ClInclude Include="Source\Codec\UdpCodec.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
+    <ClInclude Include="Source\Net\NetControl.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\TcpFrame.h" />
+    <ClInclude Include="Source\Net\UdpPacket.h" />
     <ClInclude Include="Source\Net\WinsockContext.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">

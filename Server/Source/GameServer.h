@@ -9,6 +9,8 @@
 #include "TcpThread.h"
 #include "ServerWorld.h"
 #include "SessionManager.h"
+#include "UdpThread.h"
+#include "Net/UdpPacket.h"
 
 class GameServer
 {
@@ -21,16 +23,20 @@ public:
 private:
 
 	void UpdateGame();		// 진행 중인 게임을 한 틱만 갱신.
-	void RequestShutdown();	// 종료 신호를 설정해 메인 루프와 TCP 스레드에 종료를 요청한다.
-	void StopTcpThread();	// TCP 스레드에 종료 신호를 보장하고, 실제 종료를 확인한 뒤 핸들을 닫는다.
 
+	// ---- 통신 스레드 시작·종료 (계획서 5장: UDP 먼저 켜고, 끌 때는 신호를 먼저 모두 준 뒤 기다린다) ----
+	bool StartNetThreads();						// UDP → TCP 순서로 시작. 하나라도 실패하면 이미 켠 것을 정리하고 false
+	void BeginShutdown(const char* reason);		// 클라에 SHUTDOWN 안내를 넣고 두 채널에 종료 신호
+	void StopNetThreads();						// 종료 신호를 보장한 뒤 두 스레드의 실제 종료를 기다리고 핸들을 닫는다
 	// 메인 → TCP 스레드 송신 요청 만들기
 	void SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend = false);
 	void SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend = false);
-
+	void HandleUdpPacket(const UdpEvent& uev);	// UDP 패킷 1개 처리 (BIND / 그 외)
 
 	TcpChannel	m_tcpChannel;
-	HANDLE		m_hTcpThread;
+	HANDLE		m_hTcpThread = NULL;
+	UdpChannel	m_udpChannel;
+	HANDLE		m_hUdpThread = NULL;
 	int			m_lastClientId;
 
 	ServerWorld		m_world;
