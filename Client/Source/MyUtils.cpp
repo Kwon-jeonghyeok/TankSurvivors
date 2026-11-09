@@ -620,7 +620,7 @@ void Init() {
 	skyboxTexture = textureID;
 
 	// ¸Ê »ý¼º
-	InitMap(static_cast<std::uint32_t>(std::time(nullptr)));
+	//InitMap(static_cast<std::uint32_t>(std::time(nullptr)));
 
 	float centerHeight = GetTerrainHeight(0.0f, 0.0f);
 
