@@ -41,4 +41,6 @@ private:
 
 	ServerWorld		m_world;
 	SessionManager	m_sessionManager;
+
+	std::uint32_t m_nextBaselineId = 1;
 };

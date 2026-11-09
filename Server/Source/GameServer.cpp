@@ -131,6 +131,77 @@ int GameServer::Run()
 					break;
 				}
 
+				if (ev.msgType == msg_Ready)
+				{
+					if (ev.len != 1)
+					{
+						net::Log("GameServer",
+							"READY 길이 오류: clientId=%d, len=%d",
+							ev.clientId, ev.len);
+						break;
+					}
+
+					MsgGeneral* decoded = nullptr;
+					bool decodedOk = TcpCodecTryDecode(msg_Ready, ev.data, decoded);
+					std::unique_ptr<MsgGeneral> message(decoded);
+
+					if (!decodedOk)
+					{
+						net::Log("GameServer",
+							"READY 디코딩 실패: clientId=%d", ev.clientId);
+						break;
+					}
+
+					auto* readyMessage = dynamic_cast<MsgReady*>(message.get());
+					if (readyMessage == nullptr)
+					{
+						net::Log("GameServer",
+							"READY 타입 오류: clientId=%d", ev.clientId);
+						break;
+					}
+
+					const bool ready = (readyMessage->ready == 1);
+
+					if (!m_sessionManager.SetReady(ev.clientId, ready))
+					{
+						net::Log("GameServer",
+							"준비 변경 거절: clientId=%d", ev.clientId);
+						break;
+					}
+
+					net::Log("GameServer",
+						"준비 상태 변경: clientId=%d ready=%d",
+						ev.clientId, static_cast<int>(ready));
+
+					// TODO: 변경된 로비 상태를 참가자들에게 전송
+
+					if (m_sessionManager.AllReady())
+					{
+						const std::uint32_t baselineId = m_nextBaselineId++;
+
+						std::vector<int> clientIds =
+							m_sessionManager.BeginBaseline(baselineId);
+
+						if (!clientIds.empty())
+						{
+							net::Log("GameServer",
+								"초기 상태 전송 준비: baselineId=%u, 참가자=%zu",
+								static_cast<unsigned int>(baselineId),
+								clientIds.size());
+
+							// TODO: 이번 판의 초기 월드 상태 준비
+
+							for (int clientId : clientIds)
+							{
+								// TODO: baselineId와 초기 상태를 담은 메시지를
+								// 해당 clientId에게 TCP로 전송
+							}
+						}
+					}
+
+					break;
+				}
+
 				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 					ev.clientId, ev.msgType, ev.len, ev.data);
 				char frame[TCP_MAX_FRAME];
