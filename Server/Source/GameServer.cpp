@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <memory>
+#include <random>
 
 #include "GameServer.h"
 #include "Codec/Protocol.h"
@@ -428,12 +429,28 @@ void GameServer::TryBeginBaseline()
 	if (clientIds.empty())
 		return;
 
+	std::vector<PlayerId> playerIds;
+	playerIds.reserve(clientIds.size());
+
+	for (int clientId : clientIds)
+	{
+		SessionIdentity identity{};
+		if (!m_sessionManager.TryGetIdentity(clientId, identity))
+		{
+			net::Log("GameServer", "Missing identity for baseline: clientId=%d", clientId);
+			return;
+		}
+
+		playerIds.push_back(identity.playerId);
+	}
+
+	const auto terrainSeed = static_cast<std::uint32_t>(std::random_device{}());
+	m_world.PrepareRound(terrainSeed, playerIds);
+
 	net::Log("GameServer",
 		"초기 상태 전송 준비: baselineId=%u, 참가자=%zu",
 		static_cast<unsigned int>(baselineId),
 		clientIds.size());
-
-	// TODO: 이번 판의 초기 월드 상태 준비
 
 	for (int clientId : clientIds)
 	{

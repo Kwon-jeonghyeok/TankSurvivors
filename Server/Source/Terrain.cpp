@@ -53,3 +53,32 @@ void Terrain::Generate(std::uint32_t seed)
         }
     }
 }
+
+
+bool Terrain::IsValidIndex(int gridX, int gridZ) const
+{
+    return gridX >= 0 && gridX < MAP_SIZE &&
+        gridZ >= 0 && gridZ < MAP_SIZE;
+}
+
+int Terrain::GetCellHeight(int gridX, int gridZ) const
+{
+    if (!IsValidIndex(gridX, gridZ))
+        return -1;
+
+    return m_heights[gridX * MAP_SIZE + gridZ];
+}
+
+float Terrain::GetHeight(float x, float z) const
+{
+    constexpr float HALF_MAP_WIDTH = (MAP_SIZE / 2.0f) * BLOCK_SIZE;
+    if (!(x >= -HALF_MAP_WIDTH && x < HALF_MAP_WIDTH &&
+          z >= -HALF_MAP_WIDTH && z < HALF_MAP_WIDTH))
+    {
+        return -100.0f;
+    }
+
+    const int gridX = static_cast<int>(std::floor(x / BLOCK_SIZE)) + MAP_SIZE / 2;
+    const int gridZ = static_cast<int>(std::floor(z / BLOCK_SIZE)) + MAP_SIZE / 2;
+    return static_cast<float>(GetCellHeight(gridX, gridZ));
+}
