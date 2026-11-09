@@ -118,18 +118,16 @@ inline constexpr int BASELINE_MAX_PLAYERS = 3;
 struct BaselinePlayer
 {
 	std::uint32_t playerId = 0;
-	float x = 0.0f;
-	float y = 0.0f;
-	float z = 0.0f;
+	float pos[3]{};
 	float yaw = 0.0f; // 도 단위. 0도는 +Z 방향
 	float hp = 0.0f;
 };
 struct MsgBaseline : public MsgGameEvent
 {
-	std::uint32_t baselineId = 0;
-	std::uint32_t terrainSeed = 0;
-	std::uint8_t playerCount = 0;
-	BaselinePlayer players[BASELINE_MAX_PLAYERS]{};
+	std::uint32_t m_baselineId = 0;
+	std::uint32_t m_terrainSeed = 0;
+	std::uint8_t m_playerCount = 0;
+	BaselinePlayer m_players[BASELINE_MAX_PLAYERS]{};
 };
 
 enum msgEnum_GameState : std::uint8_t
