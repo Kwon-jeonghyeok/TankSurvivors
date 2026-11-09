@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <memory>
+
 #include "GameServer.h"
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
@@ -54,159 +57,33 @@ int GameServer::Run()
 				m_lastClientId = ev.clientId;
 				break;
 			case NET_RECEIVED: {
-				if (ev.msgType == MSG_LEAVE) {
-					net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
-					break;
-				}
-
-				if (ev.msgType == msg_Hello)
+				
+				switch (ev.msgType)
 				{
-					MsgGeneral* decoded = nullptr;
+				case MSG_LEAVE:
+					net::Log("GameServer","id %d 나가기 통지", ev.clientId);
+					break;
 
-					if (ev.len != 17)
-					{
-						net::Log("GameServer", "HELLO 길이 오류: clientId=%d, len=%d",
-							ev.clientId, ev.len);
-						break;
-					}
+				case msg_Hello:
+					HandleHelloMessage(ev);
+					break;
 
-					bool decodedOk = TcpCodecTryDecode(msg_Hello, ev.data, decoded);
+				case msg_Ready:
+					HandleReadyMessage(ev);
+					break;
 
-					std::unique_ptr<MsgGeneral> message(decoded);
+				default:
+					net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
+						ev.clientId, static_cast<unsigned int>(ev.msgType), ev.len, ev.data);
 
-					if (!decodedOk)
-					{
-						net::Log("GameServer", "HELLO 디코딩 실패: clientId=%d", ev.clientId);
-						break;
-					}
+					char frame[TCP_MAX_FRAME];
+					int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
 
-					auto* hello = dynamic_cast<MsgEnterLobby*>(message.get());
-					if (hello == nullptr)
-						break;
-
-					const char* nameBegin = hello->nickname;
-					const char* nameEnd = std::find(
-						hello->nickname,
-						hello->nickname + sizeof(hello->nickname),
-						'\0');
-
-					std::string nickname(nameBegin, nameEnd);
-
-					HelloResult result = m_sessionManager.HandleHello(ev.clientId, hello->protocolVersion, nickname);
-
-					if (result == HelloResult::Accepted)
-					{
-						net::Log("GameServer", "닉네임 등록: clientId=%d, name=%s",
-							ev.clientId, nickname.c_str());
-
-						// WELCOME: 발급한 playerId·token 을 클라에 알린다 (클라는 이 token 으로 UDP_BIND)
-						SessionIdentity id;
-						if (m_sessionManager.TryGetIdentity(ev.clientId, id))
-						{
-							char payload[WELCOME_LEN];
-							int plen = EncodeWelcome(id.playerId, id.token, payload);
-							char frame[TCP_MAX_FRAME];
-							int n = BuildTcpFrame(msg_Welcome, payload, plen, frame, sizeof(frame));
-							if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
-						}
-					}
-					else
-					{
-						net::Log("GameServer", "로비 입장 거절: clientId=%d",
-							ev.clientId);
-
-						char frame[TCP_MAX_FRAME];
-						int n = BuildTcpFrame(
-							MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
-
-						if (n > 0)
-						{
-							m_sessionManager.BeginClosing(ev.clientId);
-							SendToClient(m_tcpChannel, ev.clientId, frame, n, true);
-						}
-
-						break;
-					}
+					if (n > 0)
+						SendToClient(m_tcpChannel, ev.clientId, frame, n);
 
 					break;
 				}
-
-				if (ev.msgType == msg_Ready)
-				{
-					if (ev.len != 1)
-					{
-						net::Log("GameServer",
-							"READY 길이 오류: clientId=%d, len=%d",
-							ev.clientId, ev.len);
-						break;
-					}
-
-					MsgGeneral* decoded = nullptr;
-					bool decodedOk = TcpCodecTryDecode(msg_Ready, ev.data, decoded);
-					std::unique_ptr<MsgGeneral> message(decoded);
-
-					if (!decodedOk)
-					{
-						net::Log("GameServer",
-							"READY 디코딩 실패: clientId=%d", ev.clientId);
-						break;
-					}
-
-					auto* readyMessage = dynamic_cast<MsgReady*>(message.get());
-					if (readyMessage == nullptr)
-					{
-						net::Log("GameServer",
-							"READY 타입 오류: clientId=%d", ev.clientId);
-						break;
-					}
-
-					const bool ready = (readyMessage->ready == 1);
-
-					if (!m_sessionManager.SetReady(ev.clientId, ready))
-					{
-						net::Log("GameServer",
-							"준비 변경 거절: clientId=%d", ev.clientId);
-						break;
-					}
-
-					net::Log("GameServer",
-						"준비 상태 변경: clientId=%d ready=%d",
-						ev.clientId, static_cast<int>(ready));
-
-					// TODO: 변경된 로비 상태를 참가자들에게 전송
-
-					if (m_sessionManager.AllReady())
-					{
-						const std::uint32_t baselineId = m_nextBaselineId++;
-
-						std::vector<int> clientIds =
-							m_sessionManager.BeginBaseline(baselineId);
-
-						if (!clientIds.empty())
-						{
-							net::Log("GameServer",
-								"초기 상태 전송 준비: baselineId=%u, 참가자=%zu",
-								static_cast<unsigned int>(baselineId),
-								clientIds.size());
-
-							// TODO: 이번 판의 초기 월드 상태 준비
-
-							for (int clientId : clientIds)
-							{
-								// TODO: baselineId와 초기 상태를 담은 메시지를
-								// 해당 clientId에게 TCP로 전송
-							}
-						}
-					}
-
-					break;
-				}
-
-				net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
-					ev.clientId, ev.msgType, ev.len, ev.data);
-				char frame[TCP_MAX_FRAME];
-				int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
-				if (n > 0) SendToClient(m_tcpChannel, ev.clientId, frame, n);
 				break;
 			}
 			case NET_DISCONNECTED:
@@ -410,4 +287,157 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	}
 
 	net::Log("GameServer", "UDP 알 수 없는 종류: clientId=%d type=%u", clientId, uev.type);
+}
+
+void GameServer::HandleHelloMessage(NetEvent& ev)
+{
+	if (ev.len != 17)
+	{
+		net::Log("GameServer",
+			"HELLO 길이 오류: clientId=%d, len=%d",
+			ev.clientId, ev.len);
+		return;
+	}
+
+	MsgGeneral* decoded = nullptr;
+	bool decodedOk = TcpCodecTryDecode(msg_Hello, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+
+	if (!decodedOk)
+	{
+		net::Log("GameServer",
+			"HELLO 디코딩 실패: clientId=%d", ev.clientId);
+		return;
+	}
+
+	auto* hello = dynamic_cast<MsgEnterLobby*>(message.get());
+	if (hello == nullptr)
+		return;
+
+	const char* nameBegin = hello->nickname;
+	const char* nameEnd = std::find(
+		hello->nickname,
+		hello->nickname + sizeof(hello->nickname),
+		'\0');
+
+	std::string nickname(nameBegin, nameEnd);
+
+	HelloResult result = m_sessionManager.HandleHello(
+		ev.clientId, hello->protocolVersion, nickname);
+
+	if (result != HelloResult::Accepted)
+	{
+		net::Log("GameServer",
+			"로비 입장 거절: clientId=%d", ev.clientId);
+
+		// TODO: 거절 사유를 담은 ERROR 응답으로 교체
+		char frame[TCP_MAX_FRAME];
+		int n = BuildTcpFrame(
+			MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
+
+		if (n > 0)
+		{
+			m_sessionManager.BeginClosing(ev.clientId);
+			SendToClient(m_tcpChannel, ev.clientId, frame, n, true);
+		}
+
+		return;
+	}
+
+	net::Log("GameServer",
+		"닉네임 등록: clientId=%d, name=%s",
+		ev.clientId, nickname.c_str());
+
+	SessionIdentity identity{};
+	if (!m_sessionManager.TryGetIdentity(ev.clientId, identity))
+		return;
+
+	char payload[WELCOME_LEN];
+	int payloadLen = EncodeWelcome(
+		identity.playerId, identity.token, payload);
+
+	char welcomeFrame[TCP_MAX_FRAME];
+	int frameLen = BuildTcpFrame(
+		msg_Welcome,
+		payload,
+		payloadLen,
+		welcomeFrame,
+		sizeof(welcomeFrame));
+
+	if (frameLen > 0)
+		SendToClient(m_tcpChannel, ev.clientId, welcomeFrame, frameLen);
+}
+
+void GameServer::HandleReadyMessage(NetEvent& ev)
+{
+	if (ev.len != 1)
+	{
+		net::Log("GameServer",
+			"READY 길이 오류: clientId=%d, len=%d",
+			ev.clientId, ev.len);
+		return;
+	}
+
+	MsgGeneral* decoded = nullptr;
+	bool decodedOk = TcpCodecTryDecode(msg_Ready, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+
+	if (!decodedOk)
+	{
+		net::Log("GameServer",
+			"READY 디코딩 실패: clientId=%d", ev.clientId);
+		return;
+	}
+
+	auto* readyMessage = dynamic_cast<MsgReady*>(message.get());
+	if (readyMessage == nullptr)
+	{
+		net::Log("GameServer",
+			"READY 타입 오류: clientId=%d", ev.clientId);
+		return;
+	}
+
+	const bool ready = (readyMessage->ready == 1);
+
+	if (!m_sessionManager.SetReady(ev.clientId, ready))
+	{
+		net::Log("GameServer",
+			"준비 변경 거절: clientId=%d", ev.clientId);
+		return;
+	}
+
+	net::Log("GameServer",
+		"준비 상태 변경: clientId=%d ready=%d",
+		ev.clientId, static_cast<int>(ready));
+
+	// TODO: 변경된 로비 상태를 참가자들에게 전송
+
+	TryBeginBaseline();
+}
+
+void GameServer::TryBeginBaseline()
+{
+	if (!m_sessionManager.AllReady())
+		return;
+
+	const std::uint32_t baselineId = m_nextBaselineId++;
+
+	std::vector<int> clientIds =
+		m_sessionManager.BeginBaseline(baselineId);
+
+	if (clientIds.empty())
+		return;
+
+	net::Log("GameServer",
+		"초기 상태 전송 준비: baselineId=%u, 참가자=%zu",
+		static_cast<unsigned int>(baselineId),
+		clientIds.size());
+
+	// TODO: 이번 판의 초기 월드 상태 준비
+
+	for (int clientId : clientIds)
+	{
+		// TODO: baselineId와 초기 상태를 담은 메시지를
+		// 해당 clientId에게 TCP로 전송
+	}
 }
