@@ -14,7 +14,7 @@ public:
     void Generate(std::uint32_t seed);
 
     // Generate()에 사용한 시드를 반환. 생성 전에는 0.
-    std::uint32_t GetSeed() const;
+    std::uint32_t GetSeed() const { return m_seed; }
 
     // 월드 X·Z 좌표의 지면 높이. 맵 밖이면 기존 클라이언트와 같이 -100을 반환.
     float GetHeight(float x, float z) const;
