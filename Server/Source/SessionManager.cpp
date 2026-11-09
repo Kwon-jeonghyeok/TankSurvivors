@@ -91,12 +91,13 @@ void SessionManager::LogSessions() const
         }
         net::Log(
             "SessionManager",
-            "clientId=%d playerName=%s playerId=%d token=%llu state=%s",
+            "clientId=%d playerName=%s playerId=%d token=%llu state=%s ready=%s",
             clientId,
             session.m_playerName.c_str(),
             session.m_identity.playerId,
             static_cast<unsigned long long>(session.m_identity.token),
-            state);
+            state,
+            session.m_ready ? "true" : "false");
     }
 }
 
