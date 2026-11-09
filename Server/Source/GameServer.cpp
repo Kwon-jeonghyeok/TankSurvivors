@@ -423,12 +423,14 @@ void GameServer::TryBeginBaseline()
 
 	const std::uint32_t baselineId = m_nextBaselineId++;
 
+	// 이번 판 참가자를 확정하고, 초기 상태를 보낼 TCP 연결 목록을 받는다.
 	std::vector<int> clientIds =
 		m_sessionManager.BeginBaseline(baselineId);
 
 	if (clientIds.empty())
 		return;
 
+	// TCP 연결을 구분하는 clientId에서 월드가 사용할 playerId를 조회.
 	std::vector<PlayerId> playerIds;
 	playerIds.reserve(clientIds.size());
 
@@ -437,24 +439,74 @@ void GameServer::TryBeginBaseline()
 		SessionIdentity identity{};
 		if (!m_sessionManager.TryGetIdentity(clientId, identity))
 		{
-			net::Log("GameServer", "Missing identity for baseline: clientId=%d", clientId);
+			net::Log("GameServer",
+				"Missing identity for baseline: clientId=%d", clientId);
 			return;
 		}
 
 		playerIds.push_back(identity.playerId);
 	}
 
+	// 이번 판의 맵 시드를 정하고 지형과 플레이어 초기 상태를 생성.
 	const auto terrainSeed = static_cast<std::uint32_t>(std::random_device{}());
 	m_world.PrepareRound(terrainSeed, playerIds);
 
+	// 월드의 플레이어 수가 BASELINE 규약에서 허용하는 범위인지 확인.
+	const auto& players = m_world.GetPlayers();
+	if (players.size() < 2 || players.size() > BASELINE_MAX_PLAYERS)
+	{
+		net::Log("GameServer",
+			"BASELINE 참가 인원 오류: %zu명", players.size());
+		return;
+	}
+
+	// 서버가 실제로 생성한 맵 시드와 플레이어 상태를 메시지에 작성.
+	MsgBaseline baseline{};
+	baseline.m_baselineId = baselineId;
+	baseline.m_terrainSeed = m_world.GetTerrainSeed();
+	baseline.m_playerCount = static_cast<std::uint8_t>(players.size());
+
+	for (int i = 0; i < baseline.m_playerCount; ++i)
+	{
+		const auto& source = players[i];
+		BaselinePlayer& target = baseline.m_players[i];
+
+		target.playerId = static_cast<std::uint32_t>(source.playerId);
+		target.pos[0] = source.x;
+		target.pos[1] = source.y;
+		target.pos[2] = source.z;
+		target.yaw = source.yaw;
+		target.hp = source.hp;
+	}
+
+	// 참가자 전원에게 보낼 BASELINE 본문을 한 번만 인코딩.
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&baseline, msg_Baseline, payload);
+	if (payloadLen <= 0)
+	{
+		net::Log("GameServer", "BASELINE 인코딩 실패");
+		return;
+	}
+
+	// 본문에 전체 길이와 메시지 타입을 담은 TCP 헤더 추가.
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(
+		msg_Baseline, payload, payloadLen, frame, sizeof(frame));
+
+	if (frameLen <= 0)
+	{
+		net::Log("GameServer", "BASELINE 프레임 생성 실패");
+		return;
+	}
+
 	net::Log("GameServer",
-		"초기 상태 전송 준비: baselineId=%u, 참가자=%zu",
+		"초기 상태 전송 요청: baselineId=%u, 참가자=%zu",
 		static_cast<unsigned int>(baselineId),
 		clientIds.size());
 
+	// 확정된 참가자에게 같은 프레임을 보내도록 TCP 송신 큐에 등록.
 	for (int clientId : clientIds)
 	{
-		// TODO: baselineId와 초기 상태를 담은 메시지를
-		// 해당 clientId에게 TCP로 전송
+		SendToClient(m_tcpChannel, clientId, frame, frameLen);
 	}
 }
