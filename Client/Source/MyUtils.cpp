@@ -619,9 +619,6 @@ void Init() {
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 	skyboxTexture = textureID;
 
-	// 맵 생성
-	//InitMap(static_cast<std::uint32_t>(std::time(nullptr)));
-
 	float centerHeight = GetTerrainHeight(0.0f, 0.0f);
 
 	// 중앙 높이보다 2.0f만큼 위에서 시작 (안전하게 착지하도록)
