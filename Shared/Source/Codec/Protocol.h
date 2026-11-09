@@ -57,6 +57,9 @@ enum MessageType : std::uint16_t
 	msg_Welcome,					//TCP 서버→클라: HELLO 승인, playerId·token 전달
 	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
 	msg_UdpBindAck,					//TCP 서버→클라: UDP_BIND 확인 (UDP 경로 열림)
+
+	// ---- 연결 제어 (이재민, 11/9) ----
+	msg_Ready						//TCP 클라->서버: session.m_ready 변경 (모든 플레이어가 준비완료되면 게임 시작)
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 
@@ -103,6 +106,11 @@ public:
 	};
 	char nickname[16];				//16byte,	플레이어의 닉네임.
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
+};
+
+struct MsgReady : public MsgGameEvent
+{
+	std::uint8_t ready = 0; // 0 = 준비 취소, 1 = 준비 완료
 };
 
 enum msgEnum_GameState : std::uint8_t

@@ -59,6 +59,21 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
+		case msg_Ready:
+		{
+			MsgReady* pDataDerived = static_cast<MsgReady*>(pData);
+			std::uint16_t m_Size = 1;
+
+			if (pDataDerived->ready > 1)
+				return 0;
+
+			resultStr.resize(m_Size);
+			std::memcpy(&resultStr[0], &(pDataDerived->ready), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
 		case msg_Gamestatechange:
 		{
 			MsgGameStateChange* pDataDerived = static_cast<MsgGameStateChange*>(pData);
@@ -225,6 +240,18 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			std::memcpy(&downCastMain->protocolVersion, &InputStr[16], 1);
 			//std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
 			
+
+			return true;
+		}
+		case msg_Ready:
+		{
+			pOutput = new MsgReady();
+			MsgReady* downCastMain = dynamic_cast<MsgReady*>(pOutput);
+
+			std::memcpy(&(downCastMain->ready), &InputStr[0], 1);
+
+			if (downCastMain->ready > 1)
+				return false;
 
 			return true;
 		}
