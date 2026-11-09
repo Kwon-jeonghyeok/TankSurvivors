@@ -255,9 +255,6 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 			downCastMain->m_Rot = ntohf(m_Rot_n);
 			return true;
 		}
-		case msg_DropState:
-		{
-		}
 		default:
 		{
 			std::string errMsg = std::string(", UdpCodecTryDecode: 이 함수는 ") + std::to_string(type) + std::string("을 처리할 수 없습니다.");

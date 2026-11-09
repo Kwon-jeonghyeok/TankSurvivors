@@ -182,6 +182,33 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
+		case msg_Welcome:
+		{
+			MsgWelcome* pDataDerived = static_cast<MsgWelcome*>(pData);
+			std::uint16_t m_Size = 12;
+			resultStr.resize(m_Size);
+
+			std::uint32_t m_UserId_n = htonf(pDataDerived->m_userId);
+			std::uint64_t token_n = htonll((pDataDerived->token));
+			std::memcpy(&resultStr[0], &m_UserId_n, 4);
+			std::memcpy(&resultStr[4], &token_n, 8);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_UdpBind:
+		{
+			MsgUdpBind* pDataDerived = static_cast<MsgUdpBind*>(pData);
+			std::uint16_t m_Size = 4;
+
+			std::uint32_t m_UserId_n = htonf(pDataDerived->m_UserId);
+			std::memcpy(&resultStr[0], &m_UserId_n, 4);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
 		default:
 		{
 			returnSize = 0;
@@ -349,6 +376,32 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			pOutput = new MsgUpgradeSelect();
 			MsgUpgradeSelect* downCastMain = dynamic_cast<MsgUpgradeSelect*>(pOutput);
 			std::memcpy(&(downCastMain->Choice), &InputStr[0], 1);
+
+			return true;
+		}
+		case msg_Welcome:
+		{
+			std::uint32_t m_Id_n;
+			std::uint64_t token_n;
+
+			std::memcpy(&(m_Id_n), &InputStr[0], 4);
+			std::memcpy(&(token_n), &InputStr[4], 8);
+			std::uint32_t m_id = ntohf(m_Id_n);
+			std::uint64_t tok = ntohll(token_n);
+
+			pOutput = new MsgWelcome(m_id, tok);
+			return true;
+		}
+		case msg_UdpBind:
+		{
+
+			pOutput = new MsgUdpBind();
+			MsgUdpBind* downCastMain = dynamic_cast<MsgUdpBind*>(pOutput);
+
+			std::uint32_t m_Id_n;
+			std::memcpy((&m_Id_n), &InputStr[0], 4);
+
+			downCastMain->m_UserId = ntohf(m_Id_n);
 
 			return true;
 		}

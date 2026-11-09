@@ -408,4 +408,22 @@ public:
 	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
 };
 
+class MsgWelcome :public MsgGeneral
+{
+public:
+	MsgWelcome() {};
+	MsgWelcome(uint32_t id,uint64_t tok) { m_userId = id, token = tok; };
+	MsgWelcome(uint32_t id, uint32_t tok_hi, uint32_t tok_lo) { m_userId = id, token = tok_hi<<32+tok_lo; };
+	uint32_t m_userId;
+	uint64_t token;
+};
+
+class MsgUdpBind :public MsgGeneral
+{
+public:
+	MsgUdpBind() {};
+	MsgUdpBind(uint32_t UserId) { m_UserId = UserId; };
+	uint32_t m_UserId;
+};
+
 #endif

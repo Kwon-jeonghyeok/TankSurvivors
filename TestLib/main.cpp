@@ -181,9 +181,29 @@ void TestClass_Projectile()
 	UdpCodecTryDecode(msg_ProjectileState, buf, output);
 }
 
+void TestClass_Welcome()
+{
+	void* input = new MsgWelcome(41563, 355123);//data
+	char* buf = new char[TCP_BUFSIZE];
+	TcpCodecEncode(input, msg_Welcome, buf);
+	MsgGeneral* output = nullptr;
+	TcpCodecTryDecode(msg_Welcome, buf, output);
+}
+
+void TestClass_UdpBind()
+{
+	void* input = new MsgUdpBind(41563);//data
+	char* buf = new char[TCP_BUFSIZE];
+	TcpCodecEncode(input, msg_UdpBind, buf);
+	MsgGeneral* output = nullptr;
+	TcpCodecTryDecode(msg_UdpBind, buf, output);
+}
+
 int main(int argc, char* argv[])
 {
-	TestClass_UInput();
+	TestClass_Boss();
+	TestClass_Welcome();
+	TestClass_UdpBind();
 }
 
 
