@@ -31,4 +31,24 @@ enum InputBit : uint8_t
 };
 
 int  EncodeInput(uint8_t keyBits, char* out);                    // 반환: 1
+
 bool DecodeInput(const char* in, int len, uint8_t& keyBits);
+
+//   POSE (UDP 서버→클라, msg_PlayerState)
+//     [u32 serverTick][u8 count] + count × [u32 playerId][f32 x][f32 y][f32 z][f32 yaw][u32 lastInputSeq]
+constexpr int POSE_HEADER_LEN = 5;
+constexpr int POSE_ENTRY_LEN = 24;
+constexpr int POSE_MAX_PLAYERS = 3;
+
+struct PoseEntry
+{
+	int      playerId;
+	float    pos[3];          // BASELINE 과 같은 좌표계
+	float    yaw;             // 도 단위, 0도 = +Z
+	uint32_t lastInputSeq;    // 서버가 마지막으로 반영한 이 플레이어의 INPUT seq
+};
+
+// 성공: 본문 길이, 실패(인원 수 범위 밖·버퍼 부족): -1
+int  EncodePose(uint32_t serverTick, const PoseEntry* entries, int count, char* out, int outCap);
+// 길이·인원 수가 맞지 않으면 false. entries 는 POSE_MAX_PLAYERS 개 이상이어야 한다
+bool DecodePose(const char* in, int len, uint32_t& serverTick, PoseEntry* entries, int& count);
