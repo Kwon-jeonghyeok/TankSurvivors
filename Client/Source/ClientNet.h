@@ -15,3 +15,7 @@ bool SendUdpToServer(unsigned short type, const void* payload, int len);
 
 // 게임 코드(키 콜백)가 입력 상태를 알려 준다. 실제 송신은 ProcessNetwork 가 30Hz 로 한다.
 void SetNetInput(unsigned char bit, bool down);
+
+class ClientWorld;
+// 받은 BASELINE·POSE 를 넘겨줄 대상 (main 에서 StartNetwork 전에 한 번 호출)
+void BindClientWorld(ClientWorld* world);

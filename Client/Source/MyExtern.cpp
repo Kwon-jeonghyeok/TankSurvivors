@@ -1,6 +1,9 @@
 #include "MyExtern.h"
 #include "MyStruct.h"
 #include <vector>
+#include "ClientWorld.h"
+
+ClientWorld gClientWorld;
 
 bool gIsRunning = true;
 

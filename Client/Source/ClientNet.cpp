@@ -11,6 +11,10 @@
 #include "Codec/Protocol.h"
 #include <gl/glm/glm.hpp>
 #include "MyUtils.h"
+#include "ClientWorld.h"
+
+static ClientWorld* g_world = nullptr;   // BindClientWorld 로 받음 (게임 쪽 소유)
+static uint32_t     g_lastPoseSeq = 0;   // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
 static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
 static HANDLE     g_hTcpThread = NULL;
@@ -93,6 +97,11 @@ void ProcessNetwork()
 			if (ev.msgType == msg_Welcome) {
 				if (DecodeWelcome(ev.data, ev.len, g_playerId, g_token)) {
 					g_hasWelcome = true;
+					g_lastPoseSeq = 0;                       // 새 접속: 서버 seq 다시 처음부터
+					if (g_world) {
+						g_world->Clear();
+						g_world->SetLocalPlayerId(g_playerId);
+					}
 					g_udpBound = false;
 					g_bindTries = 0;
 					g_lastBindTick = 0;            // 0 이면 다음 확인 때 바로 BIND 전송
@@ -141,7 +150,8 @@ void ProcessNetwork()
 				net::Log("ClientNet", "BASELINE map generated: baselineId=%u terrainSeed=%u",
 					static_cast<unsigned int>(baseline->m_baselineId),
 					static_cast<unsigned int>(baseline->m_terrainSeed));
-
+				if (g_world)
+					g_world->OnBaseline(*baseline);          // 이번 판 플레이어 목록 확정
 				// TODO: baseline->m_players의 초기 위치, 회전, HP를 playerId에 해당하는 탱크에 적용한다.
 
 				break;
@@ -149,6 +159,7 @@ void ProcessNetwork()
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
+			if (g_world) g_world->Clear();
 			g_connected = false;
 			g_hasWelcome = false;
 			g_udpBound = false;
@@ -158,14 +169,51 @@ void ProcessNetwork()
 	}
 
 	// UDP 스레드가 받은 패킷 처리
+	//  - 이번 프레임에 받은 POSE 중 가장 새 것 1개만 ClientWorld 로 (보관함 자리: 11/7 신승민)
 	UdpEvent uev;
 	int ucount = 0;
+	PoseSnapshot newest;
+	bool hasNewest = false;
 	while (ucount < 64 && g_udp.recvQueue.TryPop(uev)) {
 		ucount++;
-		uev.payload[uev.len < NET_MAX_DATA ? uev.len : NET_MAX_DATA - 1] = '\0';   // 로그 출력용
-		net::Log("ClientNet", "UDP 수신 type=%u seq=%u len=%d: %s",
-			uev.type, uev.seq, uev.len, uev.payload);
+
+		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
+		if (uev.token != g_token || g_token == 0)
+			continue;
+
+		if (uev.type == msg_PlayerState) {
+			// ② 늦게 온 POSE 버림
+			if (uev.seq <= g_lastPoseSeq)
+				continue;
+
+			// ③ 디코딩
+			PoseEntry entries[POSE_MAX_PLAYERS];
+			uint32_t  serverTick = 0;
+			int       count = 0;
+			if (!DecodePose(uev.payload, uev.len, serverTick, entries, count)) {
+				net::Log("ClientNet", "POSE 형식 오류 (%d바이트)", uev.len);
+				continue;
+			}
+			g_lastPoseSeq = uev.seq;
+
+			// ④ 가장 새 것으로 덮어쓰기 (NetControl 형식 → ClientWorld 형식 변환)
+			newest.serverTick = serverTick;
+			newest.count = count;
+			for (int i = 0; i < count; i++) {
+				newest.entries[i].playerId = entries[i].playerId;
+				for (int k = 0; k < 3; k++) newest.entries[i].pos[k] = entries[i].pos[k];
+				newest.entries[i].yaw = entries[i].yaw;
+				newest.entries[i].lastInputSeq = entries[i].lastInputSeq;
+			}
+			hasNewest = true;
+			continue;
+		}
+
+		net::Log("ClientNet", "UDP 알 수 없는 종류: type=%u", uev.type);
 	}
+	if (hasNewest && g_world)
+		g_world->OnPoseSnapshot(newest);
+
 
 	// UDP_BIND 재전송: WELCOME 을 받았고 아직 ACK 가 없으면 200ms 마다 다시 보낸다
 	if (g_hasWelcome && !g_udpBound) {
@@ -285,4 +333,9 @@ void SetNetInput(unsigned char bit, bool down)
 {
 	if (down) g_inputBits |= bit;          // 해당 비트 켜기
 	else      g_inputBits &= ~bit;         // 해당 비트 끄기
+}
+
+void BindClientWorld(ClientWorld* world)
+{
+	g_world = world;
 }
