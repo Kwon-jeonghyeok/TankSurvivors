@@ -16,7 +16,7 @@ struct SendBuffer
 };
 
 // 메인의 송신 요청을 꺼내 sendbuf 뒤에 붙인다. 상한을 넘으면 false
-static bool DrainSendRequests(TcpChannel* ch, SendBuffer* sb)
+bool ClientTcpNetwork::DrainSendRequests(SendBuffer* sb)
 {
 	NetSendRequest req;
 	int count = 0;
@@ -38,27 +38,41 @@ static bool DrainSendRequests(TcpChannel* ch, SendBuffer* sb)
 	return true;
 }
 
-static char g_serverIp[INET_ADDRSTRLEN];   // 스레드가 읽을 서버 주소 (시작 전에 한 번만 씀)
-static int  g_serverPort;
+// 스레드 시작 전에 한 번만 쓰고, 스레드가 시작할 때 통신 객체로 복사한다
+static char s_startIp[INET_ADDRSTRLEN];
+static int  s_startPort;
 
 static DWORD WINAPI ClientTcpThreadProc(LPVOID arg);
 
 HANDLE StartClientTcp(TcpChannel* ch, const char* serverIp, int port)
 {
-	strncpy(g_serverIp, serverIp, sizeof(g_serverIp) - 1);
-	g_serverPort = port;
+	strncpy(s_startIp, serverIp, sizeof(s_startIp) - 1);
+	s_startPort = port;
 	return CreateThread(NULL, 0, ClientTcpThreadProc, ch, 0, NULL);
 }
 
+// 스레드 진입 함수: 통신 객체를 지역 변수로 만들고 Run() (계획서 5장)
+static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
+{
+	ClientTcpNetwork net((TcpChannel*)arg, s_startIp, s_startPort);
+	return (DWORD)net.Run();
+}
+
+ClientTcpNetwork::ClientTcpNetwork(TcpChannel* channel, const char* ip, int port)
+	: ch(channel), serverPort(port)
+{
+	strncpy(serverIp, ip, sizeof(serverIp) - 1);
+}
+
 // 메인에 사건을 알린다 (서버의 NetEvent 와 같은 형식, 클라는 clientId = 0)
-static void PushEvent(TcpChannel* ch, NetEventType type, const char* data = nullptr, int len = 0, unsigned short msgType = 0)
+void ClientTcpNetwork::PushEvent(NetEventType type, const char* data, int len, unsigned short msgType)
 {
 	NetEvent ev;
 	memset(&ev, 0, sizeof(ev));
 	ev.msgType = msgType;
 	ev.type = type;
-	strcpy(ev.addr, g_serverIp);
-	ev.port = g_serverPort;
+	strcpy(ev.addr, serverIp);
+	ev.port = serverPort;
 	if (data && len > 0) {
 		memcpy(ev.data, data, len);
 		ev.len = len;
@@ -68,10 +82,10 @@ static void PushEvent(TcpChannel* ch, NetEventType type, const char* data = null
 }
 
 // 종료 요청으로 끝날 때만 호출: 남은 송신(LEAVE 포함)을 보내고 FIN → 서버가 닫을 때까지 잠깐 대기
-static void GracefulClose(TcpChannel* ch, SOCKET sock, SendBuffer* sb)
+void ClientTcpNetwork::GracefulClose(SendBuffer* sb)
 {
 	const ULONGLONG deadline = GetTickCount64() + 500;    // 최대 0.5초만 기다림 (창 닫기가 늦어지지 않게)
-	DrainSendRequests(ch, sb);                            // 메인이 마지막에 넣은 LEAVE 까지 가져오기
+	DrainSendRequests(sb);                            // 메인이 마지막에 넣은 LEAVE 까지 가져오기
 
 	// (1) 남은 데이터 보내기
 	while (sb->len > sb->bytes && GetTickCount64() < deadline) {
@@ -111,16 +125,15 @@ static void GracefulClose(TcpChannel* ch, SOCKET sock, SendBuffer* sb)
 	net::Log("TCP 클라", "정상 종료 대기 시간 초과 → 그대로 닫음");
 }
 
-static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
+int ClientTcpNetwork::Run()
 {
-	TcpChannel* ch = (TcpChannel*)arg;
 	int retval;
 
 	// 소켓 생성
-	SOCKET sock = socket(AF_INET, SOCK_STREAM, 0);
+	sock = socket(AF_INET, SOCK_STREAM, 0);
 	if (sock == INVALID_SOCKET) {
 		err_display("socket()");
-		PushEvent(ch, NET_DISCONNECTED);
+		PushEvent(NET_DISCONNECTED);
 		return 1;
 	}
 
@@ -128,13 +141,13 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 	struct sockaddr_in serveraddr;
 	memset(&serveraddr, 0, sizeof(serveraddr));
 	serveraddr.sin_family = AF_INET;
-	inet_pton(AF_INET, g_serverIp, &serveraddr.sin_addr);
-	serveraddr.sin_port = htons(g_serverPort);
+	inet_pton(AF_INET, serverIp, &serveraddr.sin_addr);
+	serveraddr.sin_port = htons(serverPort);
 	retval = connect(sock, (struct sockaddr*)&serveraddr, sizeof(serveraddr));
 	if (retval == SOCKET_ERROR) {
 		err_display("connect()");
 		closesocket(sock);
-		PushEvent(ch, NET_DISCONNECTED);       // 메인이 "접속 실패"를 알 수 있게
+		PushEvent(NET_DISCONNECTED);       // 메인이 "접속 실패"를 알 수 있게
 		return 1;
 	}
 
@@ -146,8 +159,8 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 	u_long on = 1;
 	ioctlsocket(sock, FIONBIO, &on);
 
-	net::Log("TCP 클라", "서버 접속 성공 (%s:%d)", g_serverIp, g_serverPort);
-	PushEvent(ch, NET_CONNECTED);
+	net::Log("TCP 클라", "서버 접속 성공 (%s:%d)", serverIp, serverPort);
+	PushEvent(NET_CONNECTED);
 
 	char buf[BUFSIZE + 1];
 	SendBuffer sb;
@@ -156,7 +169,7 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 	
 	while (!ch->stop.IsRequested()) {
 		// (1) 메인이 넣은 송신 요청을 sendbuf 에 쌓는다
-		if (!DrainSendRequests(ch, &sb)) break;
+		if (!DrainSendRequests(&sb)) break;
 
 		// (2) 받기는 항상, 보내기는 쌓인 게 있을 때만 감시
 		FD_ZERO(&rset);
@@ -195,7 +208,7 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 				FrameResult fr;
 				while ((fr = rb.TryPopFrame(type, payload, plen)) == FrameResult::Ok) {
 					payload[plen] = '\0';
-					PushEvent(ch, NET_RECEIVED, payload, plen, type);
+					PushEvent(NET_RECEIVED, payload, plen, type);
 				}
 				if (fr == FrameResult::Error) {
 					net::Log("TCP 클라", "잘못된 프레임 → 연결 종료");
@@ -221,10 +234,10 @@ static DWORD WINAPI ClientTcpThreadProc(LPVOID arg)
 	}
 	// 종료 신호 때문에 루프를 빠져나온 경우만 정상 종료 절차 (오류·서버 종료로 끝난 경우는 바로 닫음)
 	if (ch->stop.IsRequested())
-		GracefulClose(ch, sock, &sb);
+		GracefulClose(&sb);
 
 	closesocket(sock);
-	PushEvent(ch, NET_DISCONNECTED);
+	PushEvent(NET_DISCONNECTED);
 	net::Log("TCP 클라", "소켓 정리 완료, 스레드 종료");
 	return 0;
 }
