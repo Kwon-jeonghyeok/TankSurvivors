@@ -121,6 +121,20 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
+		case msg_BaselineAck:
+		{
+			MsgBaselineAck* pDataDerived = static_cast<MsgBaselineAck*>(pData);
+			std::uint16_t m_Size = 4;
+
+			resultStr.resize(m_Size);
+
+			std::uint32_t baselineId_n = htonl(pDataDerived->m_baselineId);
+			std::memcpy(&resultStr[0], &baselineId_n, 4);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
 		case msg_Gamestatechange:
 		{
 			MsgGameStateChange* pDataDerived = static_cast<MsgGameStateChange*>(pData);
@@ -341,6 +355,18 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 				player.yaw = ntohf(yaw_n);
 				player.hp = ntohf(hp_n);
 			}
+
+			return true;
+		}
+		case msg_BaselineAck:
+		{
+			pOutput = new MsgBaselineAck();
+			MsgBaselineAck* downCastMain = dynamic_cast<MsgBaselineAck*>(pOutput);
+
+			std::uint32_t baselineId_n;
+			std::memcpy(&baselineId_n, &InputStr[0], 4);
+
+			downCastMain->m_baselineId = ntohl(baselineId_n);
 
 			return true;
 		}

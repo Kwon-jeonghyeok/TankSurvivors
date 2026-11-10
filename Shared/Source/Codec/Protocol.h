@@ -58,9 +58,10 @@ enum MessageType : std::uint16_t
 	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
 	msg_UdpBindAck,					//TCP 서버→클라: UDP_BIND 확인 (UDP 경로 열림)
 
-	// ---- 연결 제어 (이재민, 11/9) ----
+	// ---- 연결 제어 (이재민, 11/9, 11/10) ----
 	msg_Ready,						//TCP 클라->서버: session.m_ready 변경 (모든 플레이어가 준비완료되면 게임 시작)
-	msg_Baseline					//TCP 서버->클라: 월드의 초기 상태 전달 (맵 생성을 위한 시드, 플레이어 초기 위치.회전 정보 등)
+	msg_Baseline,					//TCP 서버->클라: 월드의 초기 상태 전달 (맵 생성을 위한 시드, 플레이어 초기 위치.회전 정보 등)
+	msg_BaselineAck					//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 
@@ -128,6 +129,10 @@ struct MsgBaseline : public MsgGameEvent
 	std::uint32_t m_terrainSeed = 0;
 	std::uint8_t m_playerCount = 0;
 	BaselinePlayer m_players[BASELINE_MAX_PLAYERS]{};
+};
+struct MsgBaselineAck : public MsgGameEvent
+{
+	std::uint32_t m_baselineId = 0;
 };
 
 enum msgEnum_GameState : std::uint8_t
