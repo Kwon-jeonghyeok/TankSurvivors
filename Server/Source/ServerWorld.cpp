@@ -43,3 +43,17 @@ void ServerWorld::Reset()
 {
 
 }
+
+bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq)
+{
+    for (PlayerState& player : m_players)
+    {
+        if (player.playerId == playerId)
+        {
+            player.inputBits = keyBits;
+            player.lastInputSeq = inputSeq;
+            return true;
+        }
+    }
+    return false;
+}

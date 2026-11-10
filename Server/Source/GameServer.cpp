@@ -113,6 +113,7 @@ int GameServer::Run()
 		}
 
 		// ---- (3) 게임 갱신 자리 ----
+		UpdateGame(TICK_MS / 1000.0f);
 		Sleep(TICK_MS);
 	}
 
@@ -125,9 +126,71 @@ int GameServer::Run()
 	return 0;
 }
 
-void GameServer::UpdateGame()
+void GameServer::UpdateGame(float dt)
 {
+	// ① 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
+	const std::vector<RoundUdpTarget> targets = m_sessionManager.GetRoundUdpTargets();
+	if (targets.empty())
+		return;
 
+	++m_serverTick;
+
+	// ② 입력 전달: 세션에 저장된 최신 입력 → 월드
+	for (const RoundUdpTarget& t : targets)
+		m_world.SetInput(t.playerId, t.inputBits, t.lastInputSeq);
+
+	// ③ 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
+	m_world.Tick(dt);
+
+	// ④ 결과 위치를 참가자 전원에게
+	BroadcastPose(targets);
+}
+
+void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
+{
+	// 월드의 플레이어 상태 → PoseEntry (본문은 모두에게 같으므로 한 번만 인코딩)
+	const auto& players = m_world.GetPlayers();
+	PoseEntry entries[POSE_MAX_PLAYERS];
+	int count = 0;
+	for (const auto& p : players)
+	{
+		if (count >= POSE_MAX_PLAYERS) break;
+		PoseEntry& e = entries[count++];
+		e.playerId = p.playerId;
+		e.pos[0] = p.x;
+		e.pos[1] = p.y;
+		e.pos[2] = p.z;
+		e.yaw = p.yaw;
+		e.lastInputSeq = p.lastInputSeq;
+	}
+
+	char payload[UDP_MAX_PAYLOAD];
+	const int plen = EncodePose(m_serverTick, entries, count, payload, sizeof(payload));
+	if (plen < 0)
+	{
+		net::Log("GameServer", "POSE 인코딩 실패 (인원 %d)", count);
+		return;
+	}
+
+	// 받는 사람마다 헤더(token)만 다르게 붙여 UDP 송신 요청
+	++m_poseSeq;
+	for (const RoundUdpTarget& t : targets)
+	{
+		UdpSendRequest req;
+		memset(&req, 0, sizeof(req));
+		req.to.sin_family = AF_INET;
+		req.to.sin_addr.s_addr = t.ip;          // 네트워크 순서 그대로 저장해 둔 값
+		req.to.sin_port = t.port;
+		req.len = BuildUdpPacket(msg_PlayerState, m_poseSeq, t.token,
+			payload, plen, req.data, sizeof(req.data));
+		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			net::Log("GameServer", "POSE 송신 요청 실패: clientId=%d", t.clientId);
+	}
+
+	// 30Hz 로그 폭주 방지: 1초(30틱)에 한 번만
+	if (m_serverTick % 30 == 0)
+		net::Log("GameServer", "POSE tick=%u 인원=%d 대상=%zu명",
+			m_serverTick, count, targets.size());
 }
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)

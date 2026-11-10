@@ -14,7 +14,7 @@
 #include "MyCallback.h"
 #include "Monster.h"
 #include "Bullet.h"
-
+#include "ClientWorld.h"
 
 void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 {
@@ -71,6 +71,7 @@ void main(int argc, char** argv) //--- 윈도우 출력하고 콜백함수 설정
 	glutPassiveMotionFunc(PassiveMotion);
 	glutTimerFunc(0, Timer, 0);
 
+	BindClientWorld(&gClientWorld);
 	StartNetwork(serverIp, 9000);
 	glutMainLoop();
 	StopNetwork();

@@ -15,6 +15,8 @@ class Stage;
 class Ice;
 class CameraMain;
 
+class ClientWorld;
+
 extern bool gIsRunning;
 
 extern GLuint vertexShader;
@@ -33,6 +35,7 @@ extern float gTankSize_depth;
 //extern float gravity;
 
 extern Tank* myTank;
+extern ClientWorld gClientWorld;      // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
 extern std::vector<Monster*> myMonsters;
 extern std::vector<Bullet*> myBullets;
 extern Boss* myBoss;

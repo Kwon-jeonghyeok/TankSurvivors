@@ -312,6 +312,33 @@ std::vector<int> SessionManager::BeginBaseline(
     return clientIds;
 }
 
+std::vector<RoundUdpTarget> SessionManager::GetRoundUdpTargets() const
+{
+    std::vector<RoundUdpTarget> targets;
+
+    for (int clientId : m_roundClientIds)
+    {
+        auto it = m_sessions.find(clientId);
+        if (it == m_sessions.end())
+            continue;                                   // 이미 삭제된 세션
+
+        const Session& session = it->second;
+        if (session.m_state == SessionState::Closing || !session.m_udpBound)
+            continue;                                   // 나가는 중이거나 UDP 주소를 모름
+
+        targets.push_back({
+            clientId,
+            session.m_identity.playerId,
+            session.m_identity.token,
+            session.m_udpIp,
+            session.m_udpPort,
+            session.m_lastInputSeq,
+            session.m_inputBits });
+    }
+    return targets;
+}
+}
+
 bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
 {
     // 현재 진행 중인 초기 상태 전송에 대한 ACK인지 확인한다.
