@@ -337,7 +337,6 @@ std::vector<RoundUdpTarget> SessionManager::GetRoundUdpTargets() const
     }
     return targets;
 }
-}
 
 bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
 {

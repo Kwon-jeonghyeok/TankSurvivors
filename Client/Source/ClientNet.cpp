@@ -152,9 +152,6 @@ void ProcessNetwork()
 					static_cast<unsigned int>(baseline->m_terrainSeed));
 				if (g_world)
 					g_world->OnBaseline(*baseline);          // 이번 판 플레이어 목록 확정
-				// TODO: baseline->m_players의 초기 위치, 회전, HP를 playerId에 해당하는 탱크에 적용한다.
-				//
-				//**************************************************************************
 
 				// 적용 완료 후 msg_BaselineAck 를 서버에 전송
 				MsgBaselineAck ack{};
