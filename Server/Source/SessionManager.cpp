@@ -311,3 +311,45 @@ std::vector<int> SessionManager::BeginBaseline(
     // GameServer가 이 목록을 대상으로 초기 상태를 전송한다.
     return clientIds;
 }
+
+bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
+{
+    // 현재 진행 중인 초기 상태 전송에 대한 ACK인지 확인한다.
+    if (m_roundClientIds.empty() || baselineId != m_baselineId)
+        return false;
+
+    // 이번 판에 참가하기로 확정된 클라이언트만 집계한다.
+    const auto participant = std::find(
+        m_roundClientIds.begin(), m_roundClientIds.end(), clientId);
+
+    if (participant == m_roundClientIds.end())
+        return false;
+
+    auto sender = m_sessions.find(clientId);
+    if (sender == m_sessions.end())
+        return false;
+
+    Session& session = sender->second;
+    if (session.m_state != SessionState::Lobby || session.m_baselineAcked)
+        return false;
+
+    session.m_baselineAcked = true;
+
+    // 확정된 참가자 전원이 로비에 남아 있고 ACK를 보냈는지 확인한다.
+    for (int roundClientId : m_roundClientIds)
+    {
+        auto it = m_sessions.find(roundClientId);
+        if (it == m_sessions.end() ||
+            it->second.m_state != SessionState::Lobby ||
+            !it->second.m_baselineAcked)
+        {
+            return false;
+        }
+    }
+
+    // 전원 확인이 끝난 뒤에 상태를 함께 변경한다.
+    for (int roundClientId : m_roundClientIds)
+        m_sessions.at(roundClientId).m_state = SessionState::InGame;
+
+    return true;
+}
