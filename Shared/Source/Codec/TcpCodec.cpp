@@ -209,6 +209,30 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
+		case msg_DropState:
+		{
+			MsgDropDisp* pDataDerived = static_cast<MsgDropDisp*>(pData);
+			std::uint16_t m_Size = 29;
+
+			resultStr.resize(m_Size);
+			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
+			std::uint32_t m_ExpireTime_n = htonf(pDataDerived->m_ExpireTime);
+			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
+			std::uint32_t m_Pos_n[3];
+			for (int i = 0; i < 3; i++) m_Pos_n[i] = htonf(pDataDerived->m_Pos[i]);
+			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Yaw);
+
+			std::memcpy(&resultStr[0], &m_Time_n, 4);
+			std::memcpy(&resultStr[4], &m_ExpireTime_n, 4);
+			std::memcpy(&resultStr[8], &m_Id_n, 4);
+			for (int i = 0; i < 3; i++) std::memcpy(&resultStr[12 + i * 4], &m_Pos_n[i], 4);
+			std::memcpy(&resultStr[24], &m_Rot_n, 4);
+			std::memcpy(&resultStr[28], &(pDataDerived->m_Type), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
 		default:
 		{
 			returnSize = 0;
@@ -403,6 +427,30 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 
 			downCastMain->m_UserId = ntohf(m_Id_n);
 
+			return true;
+		}
+		case msg_DropState:
+
+		{
+			pOutput = new MsgDropDisp();
+			MsgDropDisp* downCastMain = dynamic_cast<MsgDropDisp*>(pOutput);
+			uint32_t m_Time_n, m_Id_n, m_Rot_n, m_ExpireTime_n;
+			uint32_t m_Pos_n[3];
+
+			std::memcpy((&m_Time_n), &InputStr[0], 4);
+			std::memcpy((&m_ExpireTime_n), &InputStr[4], 4);
+			std::memcpy((&m_Id_n), &InputStr[8], 4);
+			for (int i = 0; i < 3; i++)
+			{
+				std::memcpy((&m_Pos_n[i]), &InputStr[12 + i * 4], 4);
+				downCastMain->m_Pos[i] = ntohf(m_Pos_n[i]);
+			}
+			std::memcpy((&m_Rot_n), &InputStr[24], 4);
+			std::memcpy(&(downCastMain->m_Type), &InputStr[28], 1);
+
+			downCastMain->m_Time = ntohf(m_Time_n);
+			downCastMain->m_Id = ntohf(m_Id_n);
+			downCastMain->m_Yaw = ntohf(m_Rot_n);
 			return true;
 		}
 		default:

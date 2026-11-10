@@ -39,22 +39,20 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		case msg_PlayerState:
 		{
 			MsgPlayerDisp* pDataDerived = static_cast<MsgPlayerDisp*>(pData);
-			std::uint16_t m_Size = 29;
+			std::uint16_t m_Size = 25;
 
 			resultStr.resize(m_Size);
 			std::uint32_t m_Time_n = htonf(pDataDerived->m_Time);
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
 			for (int i = 0; i < 3;i++) m_Pos_n[i] = htonf(pDataDerived->m_Pos[i]);
-			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Rot);
-			std::uint32_t m_TurretRot_n = htonf(pDataDerived->m_TurretRot);
+			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Yaw);
 
 			std::memcpy(&resultStr[0], &m_Time_n, 4);
 			std::memcpy(&resultStr[4], &m_Id_n, 4);
 			for (int i = 0; i < 3; i++) std::memcpy(&resultStr[8+i*4], &m_Pos_n[i], 4);
 			std::memcpy(&resultStr[20], &m_Rot_n, 4);
-			std::memcpy(&resultStr[24], &m_TurretRot_n, 4);
-			std::memcpy(&resultStr[28], &(pDataDerived->m_Type), 1);
+			std::memcpy(&resultStr[24], &(pDataDerived->m_Type), 1);
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -70,7 +68,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
 			for (int i = 0; i < 3; i++) m_Pos_n[i] = htonf(pDataDerived->m_Pos[i]);
-			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Rot);
+			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Yaw);
 
 			std::memcpy(&resultStr[0], &m_Time_n, 4);
 			std::memcpy(&resultStr[4], &m_Id_n, 4);
@@ -92,7 +90,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
 			for (int i = 0; i < 3; i++) m_Pos_n[i] = htonf(pDataDerived->m_Pos[i]);
-			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Rot);
+			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Yaw);
 
 			std::memcpy(&resultStr[0], &m_Time_n, 4);
 			std::memcpy(&resultStr[4], &m_Id_n, 4);
@@ -114,7 +112,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			std::uint32_t m_Id_n = htonf(pDataDerived->m_Id);
 			std::uint32_t m_Pos_n[3];
 			for (int i = 0; i < 3; i++) m_Pos_n[i] = htonf(pDataDerived->m_Pos[i]);
-			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Rot);
+			std::uint32_t m_Rot_n = htonf(pDataDerived->m_Yaw);
 
 			std::memcpy(&resultStr[0], &m_Time_n, 4);
 			std::memcpy(&resultStr[4], &m_Id_n, 4);
@@ -179,13 +177,11 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 				downCastMain->m_Pos[i] = ntohf(m_Pos_n[i]);
 			}
 			std::memcpy((&m_Rot_n), &InputStr[20], 4);
-			std::memcpy((&m_TurretRot_n), &InputStr[24], 4);
-			std::memcpy(&(downCastMain->m_Type), &InputStr[28], 1);
+			std::memcpy(&(downCastMain->m_Type), &InputStr[24], 1);
 
 			downCastMain->m_Time = ntohf(m_Time_n);
 			downCastMain->m_Id = ntohf(m_Id_n);
-			downCastMain->m_Rot = ntohf(m_Rot_n);
-			downCastMain->m_TurretRot = ntohf(m_TurretRot_n);
+			downCastMain->m_Yaw = ntohf(m_Rot_n);
 			return true;
 		}
 		case msg_MonsterState:
@@ -207,7 +203,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 
 			downCastMain->m_Time = ntohf(m_Time_n);
 			downCastMain->m_Id = ntohf(m_Id_n);
-			downCastMain->m_Rot = ntohf(m_Rot_n);
+			downCastMain->m_Yaw = ntohf(m_Rot_n);
 			return true;
 		}
 		case msg_BossState:
@@ -229,7 +225,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 
 			downCastMain->m_Time = ntohf(m_Time_n);
 			downCastMain->m_Id = ntohf(m_Id_n);
-			downCastMain->m_Rot = ntohf(m_Rot_n);
+			downCastMain->m_Yaw = ntohf(m_Rot_n);
 			return true;
 		}
 		case msg_ProjectileState:
@@ -252,7 +248,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput
 
 			downCastMain->m_Time = ntohf(m_Time_n);
 			downCastMain->m_Id = ntohf(m_Id_n);
-			downCastMain->m_Rot = ntohf(m_Rot_n);
+			downCastMain->m_Yaw = ntohf(m_Rot_n);
 			return true;
 		}
 		default:

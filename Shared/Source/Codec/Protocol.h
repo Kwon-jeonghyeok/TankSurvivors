@@ -47,13 +47,13 @@ enum MessageType : std::uint16_t
 
 	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
 	msg_PlayerState,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
+	msg_Pose,						//터렛 방향/발사 등 보정.
 	msg_MonsterState,
 	msg_BossState,
 	msg_ProjectileState,
-	msg_DropState,	
-	msg_Delobj,						//UDP: 특정 개체 삭제
+	msg_DropState,					//TCP?:아이템 생성 시에만 호출
+	msg_Delobj,						//TCP?: 특정 개체 삭제
 	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
-
 		// ---- 연결 제어 (권정혁, 11/6) ----
 	msg_Welcome,					//TCP 서버→클라: HELLO 승인, playerId·token 전달
 	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
@@ -68,6 +68,7 @@ enum MsgPermitStatus : std::uint8_t
 	permit_deny,
 	permit_pending
 };
+
 
 class MsgGeneral
 {
@@ -226,7 +227,6 @@ public:
 	float m_Health;		//4byte, 변동 이후 대상의 체력. 체력 변화량이 아님을 유의.
 	bool m_Alive;	//1byte, 사망/부활 여부.
 };
-
 class MsgExpChange : public MsgGameEvent
 	//9byte, 개체의 경험치/레벨이 변동될 경우(피해 입음/치유됨) 모든 플레이어에게 전송하여 자신이나 아군의 상태를 업데이트.
 {
@@ -293,19 +293,19 @@ public:
 		m_Time = time;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = rot;
 		m_Type = type;
 	};
 	virtual ~MsgEntityDisp() {};
 	std::uint32_t m_Time;				//4바이트		시간
 	std::uint32_t m_Id;					//4바이트		개체 ID
 	float m_Pos[3];						//12바이트		좌표
-	float m_Rot;						//4바이트		회전방향
+	float m_Yaw;						//4바이트		회전방향
 	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
 };
 
 //개체 일반화 가능할까?
-class MsgUnified:public MsgGeneral
+class MsgUnified :public MsgGeneral
 {
 	std::unordered_map<std::string, std::string> data;
 	~MsgUnified()
@@ -314,11 +314,11 @@ class MsgUnified:public MsgGeneral
 	}
 	bool add(std::string varname, std::string vardata)
 	{
-		data.emplace(varname,vardata);
+		data.emplace(varname, vardata);
 	}
 	bool erase(std::string varname)
 	{
-		if (data.count(varname)>0) data.erase(varname);
+		if (data.count(varname) > 0) data.erase(varname);
 	}
 	bool clear()
 	{
@@ -330,34 +330,45 @@ class MsgUnified:public MsgGeneral
 	}
 };
 
-class MsgPlayerDisp:public MsgEntityDisp		//현재 총 29byte 서버->클라
+class MsgPlayerDisp :public MsgEntityDisp		//현재 총 25byte 서버->클라
 {
 public:
 	MsgPlayerDisp() {};
-	MsgPlayerDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, float turretrot)
+	MsgPlayerDisp(std::uint32_t time, std::uint32_t id, float* pos, float yaw)
 	{
 
 		m_Time = time;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = yaw;
 		m_Type = 0;
-		m_TurretRot = turretrot;
 	};
-	float m_TurretRot;				//4바이트		플레이어 터렛의 회전방향
-	//이외에 회전방패 강화 관련해서 방패의 회전 정도를 전송해야 할지도
+};
+
+class MsgPose : public MsgGeneral
+{
+public:
+	MsgPose() {};
+	MsgPose(float TurretYaw, float TimeNewShoot)
+	{
+		m_TurretYaw = TurretYaw;
+		m_TimeNewShoot = TimeNewShoot;
+	};
+	float m_TurretYaw;
+	float m_TimeNewShoot;				//마지막으로 발사한 시점: 클라이언트에 저장되며, 이를 기반으로 발사 시 모델 변형 계산
+	//m_ShieldRot; 회전방패 강화 관련해서 방패의 회전 정도를 전송해야 할지도
 };
 
 class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
 {
 public:
 	MsgMonsterDisp() {};
-	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type=0)
+	MsgMonsterDisp(std::uint32_t time, std::uint32_t id, float* pos, float yaw, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = yaw;
 		m_Type = type;
 	};
 };
@@ -366,12 +377,12 @@ class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 �
 {
 public:
 	MsgBossDisp() {};
-	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type=0)
+	MsgBossDisp(std::uint32_t time, std::uint32_t id, float* pos, float yaw, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = yaw;
 		m_Type = type;
 	};
 };
@@ -380,29 +391,29 @@ class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가
 {
 public:
 	MsgProjectileDisp() {};
-	MsgProjectileDisp(std::uint32_t time, std::uint32_t id, float* pos, float rot, std::uint32_t type)
+	MsgProjectileDisp(std::uint32_t time, std::uint32_t id, float* pos, float yaw, std::uint32_t type)
 	{
 		m_Time = time;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = yaw;
 		m_Type = type;
 	};
-	//m_ExpireTime
+	//m_ExpireTime			예정된 디스폰 시점
 };
 
-class MsgDropDisp :public MsgEntityDisp						//현재 총 25byte 서버->클라
+class MsgDropDisp :public MsgEntityDisp						//현재 총 29byte 서버->클라
 {
 
 public:
 	MsgDropDisp() {};
-	MsgDropDisp(std::uint32_t time, std::uint32_t Expiretime, std::uint32_t id, float* pos, float rot=0, std::uint32_t type=0)
+	MsgDropDisp(std::uint32_t time, std::uint32_t Expiretime, std::uint32_t id, float* pos, float yaw=0, std::uint32_t type=0)
 	{
 		m_Time = time;
 		m_ExpireTime = Expiretime;
 		m_Id = id;
 		for (int i = 0; i < 3; i++) m_Pos[i] = pos[i];
-		m_Rot = rot;
+		m_Yaw = yaw;
 		m_Type = type;
 	};
 	std::uint32_t m_ExpireTime;		//4바이트		예정된 디스폰 시점
