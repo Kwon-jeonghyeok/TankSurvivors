@@ -4,10 +4,13 @@
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
 #include <cstring>
+#include <memory>
 #include "ClientUdpThread.h"
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
 #include "Codec/Protocol.h"
+#include <gl/glm/glm.hpp>
+#include "MyUtils.h"
 
 static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
 static HANDLE     g_hTcpThread = NULL;
@@ -105,6 +108,42 @@ void ProcessNetwork()
 				if (!g_udpBound)
 					net::Log("ClientNet", "UDP_BIND_ACK: UDP 연결 확인 (BIND %d회)", g_bindTries);
 				g_udpBound = true;                 // 재전송 중 중복 ACK 는 무시
+				break;
+			}
+			if (ev.msgType == msg_Baseline) {
+				constexpr int playerCountOffset = 8;
+				constexpr int headerSize = playerCountOffset + 1;
+				constexpr int playerRecordSize = 24;
+
+				if (ev.len < headerSize) {
+					net::Log("ClientNet", "Invalid BASELINE payload length: %d", ev.len);
+					break;
+				}
+
+				const auto playerCount = static_cast<std::uint8_t>(ev.data[playerCountOffset]);
+				if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS ||
+					ev.len != headerSize + playerRecordSize * playerCount) {
+					net::Log("ClientNet", "Invalid BASELINE payload: length=%d playerCount=%u",
+						ev.len, static_cast<unsigned int>(playerCount));
+					break;
+				}
+
+				MsgGeneral* decoded = nullptr;
+				const bool decodedOk = TcpCodecTryDecode(msg_Baseline, ev.data, decoded);
+				const std::unique_ptr<MsgGeneral> message(decoded);
+				const auto* baseline = dynamic_cast<const MsgBaseline*>(message.get());
+				if (!decodedOk || baseline == nullptr) {
+					net::Log("ClientNet", "BASELINE decode failed");
+					break;
+				}
+
+				InitMap(baseline->m_terrainSeed);
+				net::Log("ClientNet", "BASELINE map generated: baselineId=%u terrainSeed=%u",
+					static_cast<unsigned int>(baseline->m_baselineId),
+					static_cast<unsigned int>(baseline->m_terrainSeed));
+
+				// TODO: baseline->m_players의 초기 위치, 회전, HP를 playerId에 해당하는 탱크에 적용한다.
+
 				break;
 			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);

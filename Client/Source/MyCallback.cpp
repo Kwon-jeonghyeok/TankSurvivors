@@ -232,6 +232,13 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 		SendFrameToServer(msg_Hello, &hello);
 		return;
 	}
+	if (key == 'r')			// msg_Ready 보내는 테스트 코드
+	{
+		MsgReady message{};
+		message.ready = 1; // 준비 취소는 0
+		SendFrameToServer(msg_Ready, &message);
+	}
+
 
 	// 타이틀 화면에서 스페이스바 처리
 	if (currentScene == STATE_TITLE) {
