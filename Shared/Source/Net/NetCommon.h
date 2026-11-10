@@ -19,3 +19,5 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>         // inet_pton, getaddrinfo 등 (뒤 단계에서 사용)
 #include <windows.h>
+
+#pragma comment(lib, "ws2_32.lib")

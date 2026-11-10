@@ -25,6 +25,7 @@
 #include "ClientNet.h"
 #include "Codec/Protocol.h"
 #include "Net/NetControl.h"
+#include "ClientWorld.h"
 
 int currentScene = STATE_TITLE;
 float gameStartTime = 0.0f;
@@ -237,6 +238,11 @@ GLvoid Keyboard(unsigned char key, int x, int y) {
 		MsgReady message{};
 		message.ready = 1; // 준비 취소는 0
 		SendFrameToServer(msg_Ready, &message);
+	}
+	if (key == 'p') 
+	{                       // [임시] ClientWorld 상태 출력 (POSE 수신 확인용)
+		gClientWorld.LogPlayers();
+		return;
 	}
 
 
