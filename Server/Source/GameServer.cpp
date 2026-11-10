@@ -73,6 +73,10 @@ int GameServer::Run()
 					HandleReadyMessage(ev);
 					break;
 
+				case msg_BaselineAck:
+					HandleBaselineAckMessage(ev);
+					break;
+
 				default:
 					net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 						ev.clientId, static_cast<unsigned int>(ev.msgType), ev.len, ev.data);
