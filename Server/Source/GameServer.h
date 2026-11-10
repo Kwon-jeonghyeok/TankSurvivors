@@ -39,9 +39,11 @@ private:
 	void HandleReadyMessage(NetEvent& ev);
 	void TryBeginBaseline();
 
-	TcpChannel	m_tcpChannel;
+	// 통신 공유 공간 (계획서: ServerChannels). 기존 코드는 아래 두 별칭으로 그대로 접근한다
+	NetChannels	m_channels;
+	TcpChannel&	m_tcpChannel = m_channels.tcp;
+	UdpChannel&	m_udpChannel = m_channels.udp;
 	HANDLE		m_hTcpThread = NULL;
-	UdpChannel	m_udpChannel;
 	HANDLE		m_hUdpThread = NULL;
 	int			m_lastClientId;
 

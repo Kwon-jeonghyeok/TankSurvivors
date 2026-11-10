@@ -5,7 +5,7 @@
 
 // =============================================================================
 // UDP 패킷: [u16 type][u16 payloadLen][u32 seq][u64 token][payload]
-//   헤더 16바이트는 모두 네트워크 바이트 순서
+//   헤더 16바이트는 모두 네트워크 바이트 순서 (ByteWriter/ByteReader 사용)
 //   UDP 는 데이터그램이라 recvfrom 1번 = 패킷 1개 (TCP 처럼 자를 필요 없음)
 // =============================================================================
 constexpr int UDP_HEADER = 16;
@@ -27,7 +27,3 @@ int BuildUdpPacket(uint16_t type, uint32_t seq, uint64_t token,
 // 받은 n 바이트에서 헤더를 읽는다. 형식이 틀리면 false
 // 성공하면 payload 는 data + UDP_HEADER 부터 h.payloadLen 바이트
 bool ParseUdpPacket(const char* data, int n, UdpHeader& h);
-
-// 64비트 값을 네트워크 바이트 순서로 쓰기/읽기 (htonl 2번, 상위 32비트 먼저)
-void     PutU64(char* p, uint64_t v);
-uint64_t GetU64(const char* p);

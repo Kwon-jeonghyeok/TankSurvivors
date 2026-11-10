@@ -144,14 +144,15 @@ void GameServer::UpdateGame(float dt)
 
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
-	// 월드의 플레이어 상태 → PoseEntry (본문은 모두에게 같으므로 한 번만 인코딩)
+	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
 	const auto& players = m_world.GetPlayers();
-	PoseEntry entries[POSE_MAX_PLAYERS];
+	PoseSnapshot snap;
+	snap.serverTick = m_serverTick;
 	int count = 0;
 	for (const auto& p : players)
 	{
 		if (count >= POSE_MAX_PLAYERS) break;
-		PoseEntry& e = entries[count++];
+		PlayerPose& e = snap.players[count++];
 		e.playerId = p.playerId;
 		e.pos[0] = p.x;
 		e.pos[1] = p.y;
@@ -161,7 +162,8 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 	}
 
 	char payload[UDP_MAX_PAYLOAD];
-	const int plen = EncodePose(m_serverTick, entries, count, payload, sizeof(payload));
+	snap.count = count;
+	const int plen = EncodePose(snap, payload, sizeof(payload));
 	if (plen < 0)
 	{
 		net::Log("GameServer", "POSE 인코딩 실패 (인원 %d)", count);

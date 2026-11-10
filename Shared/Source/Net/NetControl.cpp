@@ -1,124 +1,105 @@
 #include "NetControl.h"
-#include "UdpPacket.h"      // PutU64 / GetU64 (+ NetCommon.h 를 통해 htonl)
-#include <cstring>
+#include "ByteStream.h"
 
 int EncodeWelcome(int playerId, uint64_t token, char* out)
 {
-	uint32_t nid = htonl((uint32_t)playerId);
-	memcpy(out, &nid, 4);
-	PutU64(out + 4, token);
-	return WELCOME_LEN;
+	ByteWriter w(out, WELCOME_LEN);
+	w.WriteU32((uint32_t)playerId);
+	w.WriteU64(token);
+	return w.Ok() ? w.Size() : -1;
 }
 
 bool DecodeWelcome(const char* in, int len, int& playerId, uint64_t& token)
 {
 	if (len != WELCOME_LEN) return false;
-	uint32_t nid;
-	memcpy(&nid, in, 4);
-	playerId = (int)ntohl(nid);
-	token = GetU64(in + 4);
+	ByteReader r(in, len);
+	uint32_t id = 0;
+	uint64_t tk = 0;
+	if (!r.ReadU32(id) || !r.ReadU64(tk)) return false;
+	playerId = (int)id;
+	token = tk;
 	return true;
 }
 
 int EncodeUdpBind(int playerId, char* out)
 {
-	uint32_t nid = htonl((uint32_t)playerId);
-	memcpy(out, &nid, 4);
-	return UDPBIND_LEN;
+	ByteWriter w(out, UDPBIND_LEN);
+	w.WriteU32((uint32_t)playerId);
+	return w.Ok() ? w.Size() : -1;
 }
 
 bool DecodeUdpBind(const char* in, int len, int& playerId)
 {
 	if (len != UDPBIND_LEN) return false;
-	uint32_t nid;
-	memcpy(&nid, in, 4);
-	playerId = (int)ntohl(nid);
+	ByteReader r(in, len);
+	uint32_t id = 0;
+	if (!r.ReadU32(id)) return false;
+	playerId = (int)id;
 	return true;
 }
 
 int EncodeInput(uint8_t keyBits, char* out)
 {
-	out[0] = (char)keyBits;      // 1바이트는 바이트 순서 변환이 필요 없다
-	return INPUT_LEN;
+	ByteWriter w(out, INPUT_LEN);
+	w.WriteU8(keyBits);
+	return w.Ok() ? w.Size() : -1;
 }
 
 bool DecodeInput(const char* in, int len, uint8_t& keyBits)
 {
 	if (len != INPUT_LEN) return false;
-	keyBits = (uint8_t)in[0];
-	return (keyBits & ~0x1F) == 0;   // 쓰지 않는 상위 3비트가 켜져 있으면 잘못된 패킷
+	ByteReader r(in, len);
+	uint8_t bits = 0;
+	if (!r.ReadU8(bits)) return false;
+	if ((bits & ~INPUT_VALID_MASK) != 0) return false;   // 쓰지 않는 상위 비트가 켜져 있으면 잘못된 패킷
+	keyBits = bits;
+	return true;
 }
 
-// ---- 4바이트 정수 / float 를 네트워크 바이트 순서로 쓰기·읽기 ------------------------
-static void PutU32(char* p, uint32_t v)
+int EncodePose(const PoseSnapshot& snap, char* out, int outCap)
 {
-	uint32_t n = htonl(v);
-	memcpy(p, &n, 4);
-}
+	if (snap.count < 0 || snap.count > POSE_MAX_PLAYERS) return -1;
 
-static uint32_t GetU32(const char* p)
-{
-	uint32_t n;
-	memcpy(&n, p, 4);
-	return ntohl(n);
-}
-
-// float 는 비트를 그대로 u32 로 옮긴 뒤 htonl (IEEE 754 비트 배치는 같고 바이트 순서만 다르다)
-static void PutF32(char* p, float v)
-{
-	uint32_t bits;
-	memcpy(&bits, &v, 4);
-	PutU32(p, bits);
-}
-
-static float GetF32(const char* p)
-{
-	uint32_t bits = GetU32(p);
-	float v;
-	memcpy(&v, &bits, 4);
-	return v;
-}
-
-int EncodePose(uint32_t serverTick, const PoseEntry* entries, int count, char* out, int outCap)
-{
-	if (count < 0 || count > POSE_MAX_PLAYERS) return -1;
-	const int len = POSE_HEADER_LEN + POSE_ENTRY_LEN * count;
-	if (len > outCap) return -1;
-
-	PutU32(out, serverTick);
-	out[4] = (char)count;                       // 1바이트는 순서 변환 불필요
-
-	char* p = out + POSE_HEADER_LEN;
-	for (int i = 0; i < count; i++, p += POSE_ENTRY_LEN)
+	ByteWriter w(out, outCap);
+	w.WriteU32(snap.serverTick);
+	w.WriteU8((uint8_t)snap.count);
+	for (int i = 0; i < snap.count; i++)
 	{
-		PutU32(p + 0, (uint32_t)entries[i].playerId);
-		PutF32(p + 4, entries[i].pos[0]);
-		PutF32(p + 8, entries[i].pos[1]);
-		PutF32(p + 12, entries[i].pos[2]);
-		PutF32(p + 16, entries[i].yaw);
-		PutU32(p + 20, entries[i].lastInputSeq);
+		const PlayerPose& p = snap.players[i];
+		w.WriteU32((uint32_t)p.playerId);
+		w.WriteF32(p.pos[0]);
+		w.WriteF32(p.pos[1]);
+		w.WriteF32(p.pos[2]);
+		w.WriteF32(p.yaw);
+		w.WriteU32(p.lastInputSeq);
 	}
-	return len;
+	return w.Ok() ? w.Size() : -1;
 }
 
-bool DecodePose(const char* in, int len, uint32_t& serverTick, PoseEntry* entries, int& count)
+bool DecodePose(const char* in, int len, PoseSnapshot& out)
 {
-	if (len < POSE_HEADER_LEN) return false;
-	const int n = (uint8_t)in[4];
+	ByteReader r(in, len);
+	PoseSnapshot snap;
+	uint8_t n = 0;
+	if (!r.ReadU32(snap.serverTick) || !r.ReadU8(n)) return false;
 	if (n > POSE_MAX_PLAYERS || len != POSE_HEADER_LEN + POSE_ENTRY_LEN * n)
 		return false;                           // 적힌 인원 수와 실제 길이가 다르면 버림
 
-	serverTick = GetU32(in);
-	const char* p = in + POSE_HEADER_LEN;
-	for (int i = 0; i < n; i++, p += POSE_ENTRY_LEN)
+	for (int i = 0; i < n; i++)
 	{
-		entries[i].playerId = (int)GetU32(p + 0);
-		entries[i].pos[0] = GetF32(p + 4);
-		entries[i].pos[1] = GetF32(p + 8);
-		entries[i].pos[2] = GetF32(p + 12);
-		entries[i].yaw = GetF32(p + 16);
-		entries[i].lastInputSeq = GetU32(p + 20);
+		PlayerPose& p = snap.players[i];
+		uint32_t id = 0;
+		r.ReadU32(id);
+		r.ReadF32(p.pos[0]);
+		r.ReadF32(p.pos[1]);
+		r.ReadF32(p.pos[2]);
+		r.ReadF32(p.yaw);
+		r.ReadU32(p.lastInputSeq);
+		p.playerId = (int)id;
 	}
-	count = n;
+	if (!r.Ok()) return false;
+
+	snap.count = n;
+	out = snap;
 	return true;
 }

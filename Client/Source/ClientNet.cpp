@@ -16,11 +16,12 @@
 static ClientWorld* g_world = nullptr;   // BindClientWorld 로 받음 (게임 쪽 소유)
 static uint32_t     g_lastPoseSeq = 0;   // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
-static TcpChannel g_tcp;                 // 메인 ↔ TCP 스레드 (main.cpp 에서 이쪽으로 옮김)
+static NetChannels g_channels;           // 메인 ↔ TCP·UDP 스레드 공유 공간 (계획서: ClientChannels)
+static TcpChannel& g_tcp = g_channels.tcp;
 static HANDLE     g_hTcpThread = NULL;
 static bool       g_connected = false;   // 메인 스레드만 읽고 씀
 
-static UdpChannel g_udp;                 // 메인 ↔ UDP 스레드
+static UdpChannel& g_udp = g_channels.udp;
 static HANDLE     g_hUdpThread = NULL;
 static uint32_t   g_udpSeq = 0;          // 보낼 때마다 1씩 증가 (메인 스레드만 사용)
 static uint64_t   g_token = 0;           // WELCOME 으로 받은 토큰
@@ -186,25 +187,12 @@ void ProcessNetwork()
 			if (uev.seq <= g_lastPoseSeq)
 				continue;
 
-			// ③ 디코딩
-			PoseEntry entries[POSE_MAX_PLAYERS];
-			uint32_t  serverTick = 0;
-			int       count = 0;
-			if (!DecodePose(uev.payload, uev.len, serverTick, entries, count)) {
+			// ③ 디코딩 → ④ 가장 새 것으로 덮어쓰기 (서버와 같은 PoseSnapshot 형식이라 변환 불필요)
+			if (!DecodePose(uev.payload, uev.len, newest)) {
 				net::Log("ClientNet", "POSE 형식 오류 (%d바이트)", uev.len);
 				continue;
 			}
 			g_lastPoseSeq = uev.seq;
-
-			// ④ 가장 새 것으로 덮어쓰기 (NetControl 형식 → ClientWorld 형식 변환)
-			newest.serverTick = serverTick;
-			newest.count = count;
-			for (int i = 0; i < count; i++) {
-				newest.entries[i].playerId = entries[i].playerId;
-				for (int k = 0; k < 3; k++) newest.entries[i].pos[k] = entries[i].pos[k];
-				newest.entries[i].yaw = entries[i].yaw;
-				newest.entries[i].lastInputSeq = entries[i].lastInputSeq;
-			}
 			hasNewest = true;
 			continue;
 		}

@@ -45,7 +45,7 @@ bool ClientWorld::OnPoseSnapshot(const PoseSnapshot& snap)
 
 	for (int i = 0; i < snap.count; i++)
 	{
-		const PoseSnapshot::Entry& e = snap.entries[i];
+		const PlayerPose& e = snap.players[i];
 		WorldPlayer* p = FindPlayerMutable(e.playerId);
 		if (p == nullptr)
 			continue;                        // 이번 판 목록에 없는 ID (무시)
