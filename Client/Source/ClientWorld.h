@@ -38,9 +38,9 @@ class ClientWorld
 {
 public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
-	void OnBaseline(const MsgBaseline& baseline);     // 이번 판 플레이어 목록 확정
-	bool OnPoseSnapshot(const PoseSnapshot& snap);    // POSE 반영. 무시했으면 false
-	void Update(float dt);                            // 11/12: prev~latest 보간 → tank 적용
+	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
+	bool ApplyPose(const PoseSnapshot& snap);              // POSE 반영. 무시했으면 false
+	void Interpolate(float dt);                            // 11/12: prev~latest 보간 → tank 적용
 	void Clear();                                     // 연결 끊김·판 종료
 
 	bool HasRound() const { return m_baselineId != 0; }

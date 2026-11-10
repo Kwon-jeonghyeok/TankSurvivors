@@ -26,9 +26,9 @@ private:
 	void BroadcastPose(const std::vector<RoundUdpTarget>& targets);	// 월드 위치를 참가자 전원에게 UDP 로
 
 	// ---- 통신 스레드 시작·종료 (계획서 5장: UDP 먼저 켜고, 끌 때는 신호를 먼저 모두 준 뒤 기다린다) ----
-	bool StartNetThreads();						// UDP → TCP 순서로 시작. 하나라도 실패하면 이미 켠 것을 정리하고 false
+	bool StartThreads();								// UDP → TCP 순서로 시작. 하나라도 실패하면 이미 켠 것을 정리하고 false
 	void BeginShutdown(const char* reason);		// 클라에 SHUTDOWN 안내를 넣고 두 채널에 종료 신호
-	void StopNetThreads();						// 종료 신호를 보장한 뒤 두 스레드의 실제 종료를 기다리고 핸들을 닫는다
+	void StopThreads();								// 종료 신호를 보장한 뒤 두 스레드의 실제 종료를 기다리고 핸들을 닫는다
 	// 메인 → TCP 스레드 송신 요청 만들기
 	void SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend = false);
 	void SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend = false);

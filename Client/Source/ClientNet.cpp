@@ -138,7 +138,7 @@ void ClientNet::ProcessTcpEvents()
 					static_cast<unsigned int>(baseline->m_baselineId),
 					static_cast<unsigned int>(baseline->m_terrainSeed));
 				if (m_world)
-					m_world->OnBaseline(*baseline);          // 이번 판 플레이어 목록 확정
+					m_world->ApplyInitialState(*baseline);          // 이번 판 플레이어 목록 확정
 				// TODO: baseline->m_players의 초기 위치, 회전, HP를 playerId에 해당하는 탱크에 적용한다.
 
 				break;
@@ -190,7 +190,7 @@ void ClientNet::ProcessUdpPackets()
 		net::Log("ClientNet", "UDP 알 수 없는 종류: type=%u", uev.type);
 	}
 	if (hasNewest && m_world)
-		m_world->OnPoseSnapshot(newest);
+		m_world->ApplyPose(newest);
 
 
 }
