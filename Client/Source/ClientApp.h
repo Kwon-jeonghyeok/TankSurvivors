@@ -1,0 +1,63 @@
+#pragma once
+#include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
+#include "ClientWorld.h"
+#include "InputController.h"
+
+// =============================================================================
+// ClientApp - 클라 프로그램 전체 흐름 (계획서: ClientApp)
+//   - 창·GL 초기화(Init), 메인 루프(Run), GLUT 콜백, 씬별 그리기·입력·갱신을 맡는다.
+//   - ClientWorld(서버가 알려 준 상태), InputController(키 → INPUT 비트), ClientNet(통신)을 소유한다.
+//   - GLUT 콜백은 C 함수만 받으므로 static 함수(On*)가 s_instance 로 멤버 함수를 부른다.
+//   - 게임 전역(myTank 등)은 아직 MyExtern 에 그대로 두고 여기서 사용만 한다.
+// =============================================================================
+class ClientApp
+{
+public:
+	ClientApp();
+	~ClientApp();
+	ClientApp(const ClientApp&) = delete;
+	ClientApp& operator=(const ClientApp&) = delete;
+
+	bool Init(int argc, char** argv);   // 창·GLEW·셰이더·게임 초기화, 콜백 등록
+	int  Run();                         // 통신 시작 → glutMainLoop → 통신 종료
+
+private:
+	// ---- GLUT 콜백 진입점 (static → 인스턴스로 전달) ----
+	static void OnDisplay();
+	static void OnReshape(int w, int h);
+	static void OnKeyboard(unsigned char key, int x, int y);
+	static void OnKeyboardUp(unsigned char key, int x, int y);
+	static void OnSpecialKey(int key, int x, int y);
+	static void OnSpecialKeyUp(int key, int x, int y);
+	static void OnMouse(int button, int state, int x, int y);
+	static void OnPassiveMotion(int x, int y);
+	static void OnTimer(int value);
+
+	// ---- 콜백 본문 ----
+	void Display();
+	void Keyboard(unsigned char key);
+	void KeyboardUp(unsigned char key);
+	void Mouse(int button, int state);
+	void PassiveMotion(int x, int y);
+	void Timer();
+
+	// ---- 씬별 처리 ----
+	void DrawTitle();
+	void DrawFailure();
+	void DrawClear();
+	void DrawPlay();
+	bool HandleTestKeys(unsigned char key);     // [임시] t: HELLO, r: READY, p: ClientWorld 출력
+	void KeyTitle(unsigned char key);
+	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
+	void KeyPlayDown(unsigned char key);
+	void KeyPlayUp(unsigned char key);
+	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
+
+	static ClientApp* s_instance;
+
+	ClientWorld     m_world;                    // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
+	InputController m_input;
+	ClientNet       m_net;
+	const char*     m_serverIp = "127.0.0.1";
+	int             m_serverPort = 9000;
+};

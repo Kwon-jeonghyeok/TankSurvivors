@@ -36,7 +36,10 @@
     <ClCompile Include="Source\Monster.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\MyCallback.cpp">
+    <ClCompile Include="Source\ClientApp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\InputController.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\MyExtern.cpp">
@@ -89,7 +92,10 @@
     <ClInclude Include="Source\Monster.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\MyCallback.h">
+    <ClInclude Include="Source\ClientApp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\InputController.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\MyExtern.h">
