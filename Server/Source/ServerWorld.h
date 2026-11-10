@@ -20,6 +20,8 @@ public:
         float z;
         float yaw;
         float hp;
+        std::uint8_t  inputBits = 0;      // 이번 틱에 적용할 키 상태 (NetControl 의 INPUT_* 비트)
+        std::uint32_t lastInputSeq = 0;   // 이 입력의 seq (POSE 로 클라에 돌려줌)
     };
 
     void PrepareRound(std::uint32_t terrainSeed, const std::vector<PlayerId>& playerIds);
@@ -30,7 +32,8 @@ public:
     void RemovePlayer(PlayerId playerId);                   // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.
     void Tick(float deltaSeconds);                          // 한 틱만큼 이동·충돌·전투를 갱신한다.
     void Reset();                                           // 게임이 끝나면 플레이어·탄환 등 이번 판의 상태를 비운다.
-    
+    // 세션에 저장된 최신 입력을 이번 틱 계산에 쓰도록 넘겨받는다. 없는 플레이어면 false
+    bool SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq);
 
 private:
 
