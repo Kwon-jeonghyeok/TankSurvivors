@@ -166,3 +166,37 @@
   - SHUTDOWN 삭제와 대체 메시지 구현 필요
   - Terrain 을 Shared 에서 공유하지 않고 클라, 서버 둘 다 갖는 구조로 계획서 변경 필요
   - switch-case 분기 시작 시 new 로 메모리 누수 가능성있는지 확인 필요
+
+  ## 2026-11-10 (화)
+### 권정혁
+- 작업: 3인 연결·입력 전달·POSE 송수신 경로
+  - 공용(Shared)
+    - POSE 본문 형식 추가 (`NetControl`): `[u32 serverTick][u8 count]` + 플레이어별 `[u32 playerId][f32 x·y·z][f32 yaw][u32 lastInputSeq]` 24바이트
+    - float 는 비트를 u32 로 옮긴 뒤 htonl 로 변환 (PutF32/GetF32), 디코딩 시 `5 + 24 × count` 길이 검증
+    - `NetCommon.h` 에 `#pragma comment(lib, "ws2_32.lib")` 추가 (TestLib 의 htonl/ntohl 링크 오류 수정)
+  - 서버(Server)
+    - `SessionManager::GetRoundUdpTargets()`: 이번 판 참가자 중 UDP_BIND 완료·Closing 아닌 세션의 주소·token·최신 입력 목록
+    - `ServerWorld::PlayerState` 에 `inputBits`·`lastInputSeq` 추가, `SetInput()` 추가
+    - `UpdateGame(dt)`: 매 틱 ① 참가자 목록 ② 세션 입력 → 월드 전달 ③ `m_world.Tick(dt)` 자리 ④ `BroadcastPose()`
+    - `BroadcastPose()`: POSE 본문을 한 번 인코딩하고 받는 사람마다 UDP 헤더(token)만 바꿔 송신 (msg_PlayerState), 1초에 한 번 로그
+  - 클라이언트(Client)
+    - `ClientWorld` 뼈대 추가: `SetLocalPlayerId`·`OnBaseline`·`OnPoseSnapshot`·`Update`(빈 함수)·`Clear`·`LogPlayers`
+      - 플레이어별 `prev`/`latest` POSE 보관 (11/12 보간용), BASELINE 전에 온 POSE·과거 serverTick 무시
+      - 인스턴스는 게임 쪽(`MyExtern` 의 `gClientWorld`)이 소유, ClientNet 은 `BindClientWorld` 로 포인터만 받음
+    - `ClientNet`: POSE 수신 시 token·seq 검사 → `DecodePose` → 프레임당 가장 새 것 1개만 `OnPoseSnapshot` 으로 전달 (보관함 자리)
+    - WELCOME·BASELINE·연결 끊김을 ClientWorld 에 전달, 11/6 UDP 임시 수신 로그 제거
+    - `p` 키: ClientWorld 상태 출력 (시험용)
+- 브랜치 / PR: `feature/jh-pose-path`, PR #번호 (커밋 c554317 ~ 6ffcd72)
+- 검증:
+  - Debug 빌드 O (Server·Client·Shared·TestLib)
+  - 클라 3개 동시 접속: playerId 1·2·3 WELCOME, UDP_BIND_ACK 확인
+  - (직접 확인한 항목 추가: READY 후 BASELINE·POSE 로그, p 키로 3명 위치·inputSeq 증가 등)
+- 문제·메모:
+  - POSE 위치는 서버 `Tick` 이 비어 있어 시작 위치 그대로 (11/10 이재민 이동 판정 후 변화)
+  - 판 종료 처리(`ReturnToLobby`) 없음 → 서버당 한 판만 시작 가능 (모두 나가도 `m_roundClientIds` 유지)
+  - 도중 퇴장한 플레이어가 월드에 남음 (`ServerWorld::RemovePlayer` 미구현) → 다른 화면에서 멈춘 채 보임
+  - InGame 전환(BASELINE_ACK) 후에는 POSE 대상 조건을 `GetRoundUdpTargets()` 한 곳에서 InGame 으로 변경
+  - 최신값 보관함(11/7 신승민)은 ClientNet 디코딩과 `ClientWorld::OnPoseSnapshot` 사이에 들어가면 됨 (넘길 형태 `PoseSnapshot`)
+  - `Protocol.h` 의 `MsgPlayerDisp`(1명 단위)와 지금 POSE 형식(`PoseEntry` 묶음)이 다름 → 코덱 정리 때 통합, 포탑 회전(`m_TurretRot`)은 11/13 에 추가
+  - 송신 주기가 계획서(입력 20Hz·위치 10Hz)와 다름 (현재 30Hz·30Hz) → LAN 시험 후 결정
+  - ClientApp·InputController 분리는 11/12 시작 시 "옮기기만 하는 PR" 로 진행 예정
