@@ -91,12 +91,13 @@ void SessionManager::LogSessions() const
         }
         net::Log(
             "SessionManager",
-            "clientId=%d playerName=%s playerId=%d token=%llu state=%s",
+            "clientId=%d playerName=%s playerId=%d token=%llu state=%s ready=%s",
             clientId,
             session.m_playerName.c_str(),
             session.m_identity.playerId,
             static_cast<unsigned long long>(session.m_identity.token),
-            state);
+            state,
+            session.m_ready ? "true" : "false");
     }
 }
 
@@ -222,4 +223,91 @@ bool SessionManager::TryGetInput(int clientId, std::uint8_t& outKeyBits) const
         return false;
     outKeyBits = it->second.m_inputBits;
     return true;
+}
+
+bool SessionManager::SetReady(int clientId, bool ready)
+{
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end())
+        return false;
+
+    Session& session = it->second;
+
+    if (session.m_state != SessionState::Lobby)
+        return false;
+
+    // 초기 상태 전송 단계에 들어간 뒤에는 준비 변경을 거절한다.
+    if (!m_roundClientIds.empty())
+        return false;
+
+    // 준비하려면 UDP 바인딩이 완료되어 있어야 한다.
+    if (ready && !session.m_udpBound)
+        return false;
+
+    session.m_ready = ready;
+    return true;
+}
+
+bool SessionManager::AllReady() const
+{
+    constexpr int MIN_PLAYERS = 2;
+    constexpr int MAX_PLAYERS = 3;
+
+    int participantCount = 0;
+
+    for (const auto& [clientId, session] : m_sessions)
+    {
+        // 이미 게임 중인 참가자가 있으면 새 게임을 시작하지 않는다.
+        if (session.m_state == SessionState::InGame)
+            return false;
+
+        // 승인 전 접속과 종료 중인 세션은 참가 인원에서 제외한다.
+        if (session.m_state != SessionState::Lobby)
+            continue;
+
+        ++participantCount;
+
+        if (!session.m_hasIdentity ||
+            !session.m_ready ||
+            !session.m_udpBound)
+        {
+            return false;
+        }
+    }
+
+    return participantCount >= MIN_PLAYERS &&
+        participantCount <= MAX_PLAYERS;
+}
+
+std::vector<int> SessionManager::BeginBaseline(
+    std::uint32_t baselineId)
+{
+    // 이미 참가자를 확정한 상태라면 중복 시작을 거절한다.
+    if (!m_roundClientIds.empty())
+        return {};
+
+    // 호출자가 검사했더라도 여기서 다시 시작 조건을 확인한다.
+    if (!AllReady())
+        return {};
+
+    std::vector<int> clientIds;
+
+    for (const auto& [clientId, session] : m_sessions)
+    {
+        if (session.m_state == SessionState::Lobby)
+            clientIds.push_back(clientId);
+    }
+
+    // 이번 초기 상태의 식별 번호와 참가자 목록을 저장한다.
+    m_baselineId = baselineId;
+    m_roundClientIds = clientIds;
+
+    for (int clientId : m_roundClientIds)
+    {
+        Session& session = m_sessions.at(clientId);
+        session.m_baselineAcked = false;
+    }
+
+    // GameServer가 이 목록을 대상으로 초기 상태를 전송한다.
+    return clientIds;
 }

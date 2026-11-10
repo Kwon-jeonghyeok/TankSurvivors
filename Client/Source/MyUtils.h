@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <gl/glew.h>
 #include <gl/freeglut.h>
 
@@ -37,7 +38,7 @@ std::string LoadShaderSource(const char* filename);
 GLuint CreateShaderProgram(const char* vsFile, const char* fsFile);
 void SetupObjects();
 void BuildRenderList();
-void InitMap();
+void InitMap(std::uint32_t seed);
 bool IsValidIndex(int x, int z);
 float GetTerrainHeight(float x, float z);
 void Init();

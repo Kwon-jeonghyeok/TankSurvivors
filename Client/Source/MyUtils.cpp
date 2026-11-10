@@ -7,6 +7,8 @@
 #include <sstream>
 #include <cstdlib>
 #include <ctime>
+#include <cmath>
+#include <random>
 #include <algorithm> 
 #include <gl/glew.h>
 #include <gl/freeglut.h>
@@ -538,65 +540,49 @@ void BuildRenderList() {
 	}
 	std::cout << "Map optimized! Render chunks: " << renderList.size() << std::endl;
 }
-void InitMap() {
-	std::srand(std::time(0));
-	renderList.clear(); // 렌더링 리스트 초기화
-
-	// 1. 전체 맵을 0(평지)으로 초기화
-	for (int i = 0; i < MAP_SIZE; ++i) {
-		for (int j = 0; j < MAP_SIZE; ++j) {
-			mapHeight[i][j] = 0;
-		}
+void InitMap(std::uint32_t seed) {
+	for (auto& row : mapHeight) {
+		std::fill_n(row, MAP_SIZE, 0);
 	}
 
-	// 2. 산맥/고원 생성
-	int numMountains = 60; // 산의 개수
+	// Keep the RNG calls and terrain calculations in sync with Terrain::Generate().
+	std::mt19937 random(seed);
+	constexpr int MOUNTAIN_COUNT = 60;
 
-	for (int m = 0; m < numMountains; ++m) {
-		// 위치 랜덤 (이제 중앙을 피할 필요 없음)
-		int cx = rand() % MAP_SIZE;
-		int cz = rand() % MAP_SIZE;
+	for (int mountain = 0; mountain < MOUNTAIN_COUNT; ++mountain) {
+		const int centerX = static_cast<int>(random() % MAP_SIZE);
+		const int centerZ = static_cast<int>(random() % MAP_SIZE);
+		const int maxHeight = 3 + static_cast<int>(random() % 6);
+		const float baseRadius = 40.0f + static_cast<float>(random() % 60);
 
-		// 높이와 넓이 설정
-		int maxHeight = 3 + rand() % 6; // 3~8층 높이
-		float baseRadius = 40.0f + (rand() % 60); // 넓은 밑변 (40~99)
+		for (int height = 1; height <= maxHeight; ++height) {
+			const float radius = baseRadius *
+				(1.0f - static_cast<float>(height - 1) /
+					static_cast<float>(maxHeight + 1));
 
-		// 1층부터 꼭대기까지 쌓아올림 
-		for (int h = 1; h <= maxHeight; ++h) {
-			// 높이가 올라갈수록 반경이 줄어듦 (계단식)
-			float currentRadius = baseRadius * (1.0f - (float)(h - 1) / (float)(maxHeight + 1));
+			const int layerX = centerX + static_cast<int>(random() % 10) - 5;
+			const int layerZ = centerZ + static_cast<int>(random() % 10) - 5;
+			const int range = static_cast<int>(radius) + 2;
 
-			// 층마다 중심을 살짝 비틀어서 자연스러운 비대칭 모양 형성
-			int layerCx = cx + (rand() % 10 - 5);
-			int layerCz = cz + (rand() % 10 - 5);
+			for (int x = layerX - range; x <= layerX + range; ++x) {
+				for (int z = layerZ - range; z <= layerZ + range; ++z) {
+					if (x < 0 || x >= MAP_SIZE || z < 0 || z >= MAP_SIZE)
+						continue;
 
+					const float dx = static_cast<float>(x - layerX);
+					const float dz = static_cast<float>(z - layerZ);
+					const float distance = std::sqrt(dx * dx + dz * dz);
 
-
-
-
-			// 해당 층 채우기
-			int range = (int)currentRadius + 2;
-			for (int x = layerCx - range; x <= layerCx + range; ++x) {
-				for (int z = layerCz - range; z <= layerCz + range; ++z) {
-					if (x >= 0 && x < MAP_SIZE && z >= 0 && z < MAP_SIZE) {
-
-						// 중심과의 거리 계산
-						float dist = std::sqrt(std::pow(x - layerCx, 2) + std::pow(z - layerCz, 2));
-
-						// [매끄러운 원형] 노이즈 없이 깔끔한 판정
-						if (dist < currentRadius) {
-							// 기존 높이보다 높을 때만 쌓음 (합집합)
-							if (mapHeight[x][z] < h) {
-								mapHeight[x][z] = h;
-							}
-						}
+					if (distance < radius) {
+						int& cellHeight = mapHeight[x][z];
+						if (cellHeight < height)
+							cellHeight = height;
 					}
 				}
 			}
 		}
 	}
 
-	// 3. 최적화 (Greedy Meshing) 실행
 	BuildRenderList();
 }
 bool IsValidIndex(int x, int z) {
@@ -632,9 +618,6 @@ void Init() {
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 	skyboxTexture = textureID;
-
-	// 맵 생성
-	InitMap();
 
 	float centerHeight = GetTerrainHeight(0.0f, 0.0f);
 

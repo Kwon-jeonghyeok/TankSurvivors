@@ -136,3 +136,33 @@
   - 11/10 서버 이동은 TryGetInput 으로 입력을 읽고, 점프는 비트가 0→1 로 바뀔 때만 처리
   - MSG_TEST_TEXT·MSG_LEAVE·MSG_SHUTDOWN(1~3) 임시 상수와 Protocol.h 번호 통일은 남아 있음
   - 서버 → 클라 UDP(POSE) 송신은 11/9 작업
+
+## 2026-11-09 (월)
+### 이재민
+- 작업: READY 처리 및 BASELINE을 통한 게임 초기 상태 전달
+  - 클라이언트(Client)
+    - `r` 키를 누르면 `ready = 1`인 `msg_Ready`를 TCP로 보내는 테스트 코드 추가
+    - `InitMap(seed)`의 난수 호출 순서와 높이 계산을 서버의 `Terrain::Generate(seed)`와 맞춤
+    - `ProcessNetwork()`에서 `msg_Baseline`의 본문 길이와 인원수를 검사하고, 디코딩한 맵 시드로 지형을 생성하도록 연결
+    - 클라이언트 시작 시 로컬 시드로 맵을 생성하던 호출 제거
+  - 서버(Server)
+    - `msg_Ready`를 받아 세션의 준비·취소 상태를 갱신. 준비 요청은 UDP 바인딩을 완료한 로비 참가자에게만 허용
+    - `AllReady()`에서 로비 참가자가 2~3명이고 전원이 준비·UDP 바인딩을 완료했는지 확인. `BeginBaseline()`에서 이번 판 참가자와 `baselineId`를 확정하고 참가자별 ACK 상태를 초기화
+    - HELLO·READY 처리와 초기 상태 전송 준비를 별도 함수로 분리하고, 서버 콘솔 `s` 로그에 준비 상태 추가
+    - `ServerWorld::PrepareRound()`에서 시드로 지형을 생성하고, 참가자별 시작 위치·방향·체력을 설정
+    - `TryBeginBaseline()`에서 초기 상태를 한 번 인코딩하고, 같은 TCP 프레임을 참가자 전원의 송신 요청으로 등록
+    - `Session.cpp`를 Server의 Source 폴더로 옮기고 프로젝트 참조 경로 수정
+  - 공용(Shared)
+    - `msg_Ready`와 `MsgReady` 추가. 본문은 1바이트이며, `0`은 준비 취소, `1`은 준비 완료로 정의하고 인코딩·디코딩에서 값 검증
+    - `msg_Baseline`과 `MsgBaseline` 추가. `baselineId`·맵 시드·인원수와 참가자별 ID·좌표·방향·체력을 담는 인코더·디코더 구현
+    - BASELINE 본문은 공통 정보 9바이트와 플레이어별 24바이트로 구성. 좌표는 `pos[3]`에 보관하고, 다중 바이트 필드는 네트워크 바이트 순서로 변환
+- 브랜치 / PR: `feature/jm-session-ready-sync`, PR #13
+  - 클라이언트 관련 커밋: `65a5ed1`, `aca0c55`, `9615093`, `afb9949`
+- 검증: 서버와 클라이언트의 지형 생성 로직이 일치하는지 소스에서 확인. READY 테스트는 클라이언트 `r`과 서버 `s` 로그로 확인 가능.
+- 문제·메모:
+  - 클라이언트에서 BASELINE의 플레이어 초기 위치·회전·HP를 적용하는 작업이 남아 있음
+  - 클라이언트가 초기 상태 적용 후 `BASELINE_ACK`를 보내고, 서버가 참가자 전원의 ACK를 확인한 뒤 `InGame`으로 전환하도록 연결할 예정
+  - 공용 디코더는 실제 본문 길이를 받지 않으므로, 호출부에서 READY는 1바이트, BASELINE은 `9 + 24 × 참가자 수`인지 확인
+  - SHUTDOWN 삭제와 대체 메시지 구현 필요
+  - Terrain 을 Shared 에서 공유하지 않고 클라, 서버 둘 다 갖는 구조로 계획서 변경 필요
+  - switch-case 분기 시작 시 new 로 메모리 누수 가능성있는지 확인 필요

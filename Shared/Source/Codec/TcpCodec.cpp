@@ -59,6 +59,68 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 			returnSize = m_Size;
 			break;
 		}
+		case msg_Ready:
+		{
+			MsgReady* pDataDerived = static_cast<MsgReady*>(pData);
+			std::uint16_t m_Size = 1;
+
+			if (pDataDerived->ready > 1)
+				return 0;
+
+			resultStr.resize(m_Size);
+			std::memcpy(&resultStr[0], &(pDataDerived->ready), 1);
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
+		case msg_Baseline:
+		{
+			MsgBaseline* pDataDerived = static_cast<MsgBaseline*>(pData);
+
+			if (pDataDerived == nullptr || pResult == nullptr)
+				return 0;
+
+			int nPlayer = pDataDerived->m_playerCount;
+			if (nPlayer < 2 || nPlayer > BASELINE_MAX_PLAYERS)
+				return 0;
+
+			//baselineId + terrainSeed + playerCount : 9byte
+			//각 플레이어마다 BaselinePlayer : 24byte
+			std::uint16_t m_Size = 9 + 24 * nPlayer;
+			resultStr.resize(m_Size);
+
+			const std::uint32_t baselineId_n = htonl(pDataDerived->m_baselineId);
+			const std::uint32_t terrainSeed_n = htonl(pDataDerived->m_terrainSeed);
+
+			std::memcpy(&resultStr[0], &baselineId_n, 4);
+			std::memcpy(&resultStr[4], &terrainSeed_n, 4);
+			std::memcpy(&resultStr[8], &pDataDerived->m_playerCount, 1);
+
+			for (int i = 0; i < nPlayer; ++i)
+			{
+				const BaselinePlayer& player = pDataDerived->m_players[i];
+				const int offset = 9 + 24 * i;
+
+				const std::uint32_t playerId_n = htonl(player.playerId);
+				const std::uint32_t pos_n[3] = {
+					htonf(player.pos[0]),
+					htonf(player.pos[1]),
+					htonf(player.pos[2])
+				};
+				const std::uint32_t yaw_n = htonf(player.yaw);
+				const std::uint32_t hp_n = htonf(player.hp);
+
+				std::memcpy(&resultStr[offset], &playerId_n, 4);
+				std::memcpy(&resultStr[offset + 4], pos_n, sizeof(pos_n));
+				std::memcpy(&resultStr[offset + 16], &yaw_n, 4);
+				std::memcpy(&resultStr[offset + 20], &hp_n, 4);
+			}
+
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			returnSize = m_Size;
+			break;
+		}
 		case msg_Gamestatechange:
 		{
 			MsgGameStateChange* pDataDerived = static_cast<MsgGameStateChange*>(pData);
@@ -225,6 +287,60 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			std::memcpy(&downCastMain->protocolVersion, &InputStr[16], 1);
 			//std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
 			
+
+			return true;
+		}
+		case msg_Ready:
+		{
+			pOutput = new MsgReady();
+			MsgReady* downCastMain = dynamic_cast<MsgReady*>(pOutput);
+
+			std::memcpy(&(downCastMain->ready), &InputStr[0], 1);
+
+			if (downCastMain->ready > 1)
+				return false;
+
+			return true;
+		}
+		case msg_Baseline:
+		{
+			//플레이어 인원 수 먼저 체크
+			std::uint8_t playerCount;
+			std::memcpy(&playerCount, &InputStr[8], 1);
+
+			if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS)
+				return false;
+
+			pOutput = new MsgBaseline();
+			MsgBaseline* downCastMain = dynamic_cast<MsgBaseline*>(pOutput);
+
+			std::uint32_t baselineId_n, terrainSeed_n;
+			std::memcpy(&baselineId_n, &InputStr[0], 4);
+			std::memcpy(&terrainSeed_n, &InputStr[4], 4);
+
+			downCastMain->m_baselineId = ntohl(baselineId_n);
+			downCastMain->m_terrainSeed = ntohl(terrainSeed_n);
+			downCastMain->m_playerCount = playerCount;
+
+			for (int i = 0; i < playerCount; ++i)
+			{
+				BaselinePlayer& player = downCastMain->m_players[i];
+				const int offset = 9 + 24 * i;
+
+				std::uint32_t playerId_n, yaw_n, hp_n;
+				std::uint32_t pos_n[3];
+				std::memcpy(&playerId_n, &InputStr[offset], 4);
+				std::memcpy(pos_n, &InputStr[offset + 4], sizeof(pos_n));
+				std::memcpy(&yaw_n, &InputStr[offset + 16], 4);
+				std::memcpy(&hp_n, &InputStr[offset + 20], 4);
+
+				player.playerId = ntohl(playerId_n);
+				player.pos[0] = ntohf(pos_n[0]);
+				player.pos[1] = ntohf(pos_n[1]);
+				player.pos[2] = ntohf(pos_n[2]);
+				player.yaw = ntohf(yaw_n);
+				player.hp = ntohf(hp_n);
+			}
 
 			return true;
 		}
