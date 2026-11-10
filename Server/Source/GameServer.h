@@ -37,6 +37,7 @@ private:
 	void HandleHelloMessage(NetEvent& ev);
 	void HandleReadyMessage(NetEvent& ev);
 	void TryBeginBaseline();
+	void HandleBaselineAckMessage(NetEvent& ev);
 
 	TcpChannel	m_tcpChannel;
 	HANDLE		m_hTcpThread = NULL;

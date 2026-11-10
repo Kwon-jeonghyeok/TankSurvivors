@@ -510,3 +510,34 @@ void GameServer::TryBeginBaseline()
 		SendToClient(m_tcpChannel, clientId, frame, frameLen);
 	}
 }
+
+void GameServer::HandleBaselineAckMessage(NetEvent& ev)
+{
+	if (ev.len != 4)
+	{
+		net::Log("GameServer",
+			"BASELINE_ACK 길이 오류: clientId=%d, len=%d",
+			ev.clientId, ev.len);
+		return;
+	}
+
+	MsgGeneral* decoded = nullptr;
+	const bool decodedOk = TcpCodecTryDecode(msg_BaselineAck, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+
+	const auto* ack = dynamic_cast<const MsgBaselineAck*>(message.get());
+	if (!decodedOk || ack == nullptr)
+	{
+		net::Log("GameServer",
+			"BASELINE_ACK 디코딩 실패: clientId=%d", ev.clientId);
+		return;
+	}
+
+	if (!m_sessionManager.OnBaselineAck(ev.clientId, ack->m_baselineId))
+		return;
+
+	net::Log("GameServer", "전원 초기 상태 적용 완료: baselineId=%u",
+		static_cast<unsigned int>(ack->m_baselineId));
+
+	// TODO: 이번 판 참가자에게 게임 시작 통지를 보낸다.
+}
