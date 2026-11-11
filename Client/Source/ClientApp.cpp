@@ -26,7 +26,7 @@
 #include "Codec/Protocol.h"
 
 // MyUtils 등 기존 코드가 extern 으로 쓰는 씬 상태 (MyExtern.h 에 선언)
-int currentScene = STATE_TITLE;
+// TODO: 삭제 int currentScene = STATE_TITLE; -> 멤버 변수로 변경
 float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
@@ -126,11 +126,12 @@ void ClientApp::OnTimer(int)                                  { if (s_instance) 
 // =============================================================================
 void ClientApp::Display()
 {
-	switch (currentScene) {
-	case STATE_TITLE:   DrawTitle();   return;
-	case STATE_FAILURE: DrawFailure(); return;
-	case STATE_CLEAR:   DrawClear();   return;
-	default:            DrawPlay();    return;
+	switch (m_currentScene) {
+	case SceneState::Title:		DrawTitle();	return;
+	case SceneState::Failure:	DrawFailure();	return;
+	case SceneState::Clear:		DrawClear();	return;
+	case SceneState::Play:		DrawPlay();		return;
+	default:	return;
 	}
 }
 
@@ -290,7 +291,7 @@ void ClientApp::DrawPlay()
 	glDepthFunc(GL_LESS);
 
 	if (myTank && myTank->GetHP() <= 0.0f) {
-		currentScene = STATE_FAILURE;
+		m_currentScene = SceneState::Failure;
 		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 
@@ -315,11 +316,12 @@ void ClientApp::Keyboard(unsigned char key)
 {
 	if (HandleTestKeys(key)) return;
 
-	switch (currentScene) {
-	case STATE_TITLE:   KeyTitle(key);    return;
-	case STATE_FAILURE:
-	case STATE_CLEAR:   KeyResult(key);   return;
-	default:            KeyPlayDown(key); return;
+	switch (m_currentScene) {
+	case SceneState::Title:	KeyTitle(key);    return;
+	case SceneState::Failure:
+	case SceneState::Clear:	KeyResult(key);   return;
+	case SceneState::Play:	KeyPlayDown(key); return;
+	default:		return;
 	}
 }
 
@@ -365,7 +367,7 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 void ClientApp::KeyTitle(unsigned char key)
 {
 	if (key == ' ') {
-		currentScene = STATE_PLAY;
+		m_currentScene = SceneState::Play;
 		gameStartTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
 
 		ResetGame();
@@ -381,7 +383,7 @@ void ClientApp::KeyTitle(unsigned char key)
 void ClientApp::KeyResult(unsigned char key)
 {
 	if (key == ' ') {
-		currentScene = STATE_TITLE;
+		m_currentScene = SceneState::Title;
 	}
 	if (key == 'q') {
 		glutLeaveMainLoop();
@@ -484,7 +486,7 @@ void ClientApp::Timer()
 {
 	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
 
-	if (currentScene != STATE_PLAY) {
+	if (m_currentScene != SceneState::Play) {
 		glutPostRedisplay();
 		glutTimerFunc(16, OnTimer, 0);
 		return;
@@ -556,7 +558,7 @@ void ClientApp::UpdatePlay()
 		if (myBoss->GetDestroyed()) {
 			delete myBoss;
 			myBoss = nullptr;
-			currentScene = STATE_CLEAR;
+			m_currentScene = SceneState::Clear;
 			glutSetCursor(GLUT_CURSOR_INHERIT);
 		}
 	}

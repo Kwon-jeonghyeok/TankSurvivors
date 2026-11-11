@@ -345,7 +345,7 @@ glm::vec3 GetRandomSpawnPos() {
 // [추가] 몬스터 스폰 관리자
 void ManageMonsterSpawning() {
 	// 게임 중이 아니거나 탱크가 없으면 패스
-	if (currentScene != STATE_PLAY || myTank == nullptr || gAssembleTime) return;
+	if (myTank == nullptr || gAssembleTime) return;
 
 	// 현재 몬스터 수가 최대치보다 적을 때만 생성 시도
 	if (myMonsters.size() < MAX_MONSTERS) {
