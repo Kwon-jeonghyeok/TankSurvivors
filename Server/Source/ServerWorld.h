@@ -5,6 +5,7 @@
 
 #include "Tank.h"
 #include "Terrain.h"
+#include "Systems.h"
 
 using PlayerId = int;
 
@@ -26,10 +27,13 @@ public:
 
 private:
 
-    Terrain m_terrain;
-    std::vector<Tank> m_tanks;
 
-    // 플레이어, 탱크와 같은 객체
+    // 객체 ================================
+    Terrain             m_terrain;
+    std::vector<Tank>   m_tanks;
 
+
+    // 시스템 ==============================
+    MovementSystem m_movementSystem;
 };
 
