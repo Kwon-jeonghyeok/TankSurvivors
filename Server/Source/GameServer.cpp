@@ -99,17 +99,29 @@ int GameServer::Run()
 
 void GameServer::UpdateGame(float dt)
 {
-	// ① 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
+	// 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
 	const std::vector<RoundUdpTarget> targets = m_sessionManager.GetRoundUdpTargets();
 	if (targets.empty())
 		return;
 
 	++m_serverTick;
 
-	// ③ 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
+	// 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
 	m_world.Tick(dt);
 
-	// ④ 결과 위치를 참가자 전원에게
+	// 테스트용: 이번 틱이 끝난 뒤 탱크별 위치를 출력한다.
+	for (const Tank& tank : m_world.GetTanks())
+	{
+		const PlayerState& state = tank.GetState();
+
+		net::Log("GameServer",
+			"tick=%u playerId=%d pos=(%.3f, %.3f, %.3f)",
+			m_serverTick, state.playerId,
+			state.pos[0], state.pos[1], state.pos[2]);
+	}
+
+
+	// 결과 위치를 참가자 전원에게
 	BroadcastPose(targets);
 }
 

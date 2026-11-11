@@ -82,3 +82,40 @@ float Terrain::GetHeight(float x, float z) const
     const int gridZ = static_cast<int>(std::floor(z / BLOCK_SIZE)) + MAP_SIZE / 2;
     return static_cast<float>(GetCellHeight(gridX, gridZ));
 }
+
+bool Terrain::CheckCollision(
+    float targetX, float targetZ, float footY,
+    float width, float depth) const
+{
+    constexpr float COLLISION_SCALE = 0.8f;
+    constexpr float HEIGHT_TOLERANCE = 0.1f;
+    constexpr float HALF_MAP_WIDTH = MAP_SIZE * BLOCK_SIZE * 0.5f;
+
+    const float halfWidth = width * COLLISION_SCALE * 0.5f;
+    const float halfDepth = depth * COLLISION_SCALE * 0.5f;
+
+    const float corners[4][2] =
+    {
+        { targetX - halfWidth, targetZ - halfDepth },
+        { targetX + halfWidth, targetZ - halfDepth },
+        { targetX - halfWidth, targetZ + halfDepth },
+        { targetX + halfWidth, targetZ + halfDepth }
+    };
+
+    for (const auto& corner : corners)
+    {
+        const float x = corner[0];
+        const float z = corner[1];
+
+        if (x < -HALF_MAP_WIDTH || x >= HALF_MAP_WIDTH ||
+            z < -HALF_MAP_WIDTH || z >= HALF_MAP_WIDTH)
+        {
+            return true;
+        }
+
+        if (GetHeight(x, z) > footY + HEIGHT_TOLERANCE)
+            return true;
+    }
+
+    return false;
+}

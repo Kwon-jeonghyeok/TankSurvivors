@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/GameTypes.h"
 #include "MovementSystem.h"
 #include "Tank.h"
 #include "Terrain.h"
@@ -16,7 +17,91 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
     }
 }
 
+bool MovementSystem::TryStartJump(Tank& tank)
+{
+    if (!tank.IsGrounded())
+        return false;
+
+    constexpr float JUMP_SPEED = 20.0f;
+    tank.SetVerticalSpeed(JUMP_SPEED);
+    tank.SetGrounded(false);
+    return true;
+}
+
 void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)
 {
+    constexpr float CLIENT_REFERENCE_HZ = 60.0f;
+    constexpr float MAX_SPEED = 0.5f * CLIENT_REFERENCE_HZ;
+    constexpr float ACCELERATION = 1.0f * CLIENT_REFERENCE_HZ;
+    constexpr float DECELERATION = 1.0f * CLIENT_REFERENCE_HZ;
+    constexpr float GRAVITY = -1.0f * CLIENT_REFERENCE_HZ;
 
+    constexpr float TURN_RADIUS = 0.15f;
+    constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
+    constexpr float TANK_WIDTH = 1.0f;
+    constexpr float TANK_DEPTH = 2.0f;
+    constexpr float HALF_MAP_WIDTH = Terrain::MAP_SIZE * Terrain::BLOCK_SIZE * 0.5f;
+
+    PlayerState& state = tank.GetState();
+    const std::uint8_t input = tank.GetInputBits();
+
+    // 1. W/S 입력으로 목표 속도를 정하고 가속·감속한다.
+    const bool forward = (input & INPUT_FORWARD) != 0;
+    const bool backward = (input & INPUT_BACKWARD) != 0;
+    const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
+    const float targetSpeed = moveDirection * MAX_SPEED;
+
+    const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
+    const float maxSpeedChange = rate * deltaSeconds;
+    float speed = tank.GetForwardSpeed();
+    speed += std::clamp(targetSpeed - speed, -maxSpeedChange, maxSpeedChange);
+    tank.SetForwardSpeed(speed);
+
+    // 2. 틱 시작 시점의 방향으로 이동 후보를 계산한다. yaw 0도는 +Z다.
+    const float yawRadians = state.yaw * DEG_TO_RAD;
+    const float distance = speed * deltaSeconds;
+    const float nextX = state.pos[0] + std::sin(yawRadians) * distance;
+    const float nextZ = state.pos[2] + std::cos(yawRadians) * distance;
+
+    // 3. X와 Z를 각각 검사해 한쪽이 막혀도 다른 쪽으로 이동할 수 있게 한다.
+    if (nextX >= -HALF_MAP_WIDTH && nextX < HALF_MAP_WIDTH &&
+        !terrain.CheckCollision(nextX, state.pos[2], state.pos[1],
+            TANK_WIDTH, TANK_DEPTH))
+    {
+        state.pos[0] = nextX;
+    }
+
+    if (nextZ >= -HALF_MAP_WIDTH && nextZ < HALF_MAP_WIDTH &&
+        !terrain.CheckCollision(state.pos[0], nextZ, state.pos[1],
+            TANK_WIDTH, TANK_DEPTH))
+    {
+        state.pos[2] = nextZ;
+    }
+
+    // 4. 기존 클라이언트처럼 A는 양의 회전, D는 음의 회전을 적용한다.
+    const bool left = (input & INPUT_LEFT) != 0;
+    const bool right = (input & INPUT_RIGHT) != 0;
+    const int turnDirection = static_cast<int>(left) - static_cast<int>(right);
+
+    state.yaw += turnDirection * (speed / TURN_RADIUS) * deltaSeconds;
+    state.yaw = std::fmod(state.yaw, 360.0f);
+    if (state.yaw < 0.0f)
+        state.yaw += 360.0f;
+
+    // Start a jump on the press, once per held key.
+    const bool jumpDown = (input & INPUT_JUMP) != 0;
+    const bool jumpPressed = jumpDown && !tank.WasJumpDown();
+    tank.SetJumpDown(jumpDown);
+    if (jumpPressed)
+        TryStartJump(tank);
+
+    // 5. 이동 후 지형 높이를 기준으로 중력과 착지를 처리한다.
+    float verticalSpeed = tank.GetVerticalSpeed() + GRAVITY * deltaSeconds;
+    const float nextY = state.pos[1] + verticalSpeed * deltaSeconds;
+    const float groundY = terrain.GetHeight(state.pos[0], state.pos[2]);
+    const bool landed = nextY <= groundY;
+
+    state.pos[1] = landed ? groundY : nextY;
+    tank.SetVerticalSpeed(landed ? 0.0f : verticalSpeed);
+    tank.SetGrounded(landed);
 }

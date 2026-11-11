@@ -21,14 +21,26 @@ public:
     // Accept the first input, then only newer sequence numbers.
     bool TrySetInput(std::uint8_t bits, std::uint32_t seq);
 
-    int GetPlayerId() const { return m_state.playerId; }
-    float GetHp() const { return m_state.hp; }
+    int     GetPlayerId() const { return m_state.playerId; }
+    float   GetHp() const { return m_state.hp; }
 
-    std::uint8_t GetInputBits() const { return m_state.inputBits; }
-    std::uint32_t GetInputSeq() const { return m_state.lastInputSeq; }
+    std::uint8_t        GetInputBits() const { return m_state.inputBits; }
+    std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }
 
-    PlayerState& GetState() { return m_state; }
-    const PlayerState& GetState() const { return m_state; }
+    PlayerState&        GetState() { return m_state; }
+    const PlayerState&  GetState() const { return m_state; }
+
+    float   GetForwardSpeed() const { return m_forwardSpeed; }
+    void    SetForwardSpeed(float speed) { m_forwardSpeed = speed; }
+
+    float   GetVerticalSpeed() const { return m_verticalSpeed; }
+    void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
+
+    bool    IsGrounded() const { return m_grounded; }
+    void    SetGrounded(bool grounded) { m_grounded = grounded; }
+
+    bool    WasJumpDown() const { return m_jumpWasDown; }
+    void    SetJumpDown(bool down) { m_jumpWasDown = down; }
 
 private:
     PlayerState m_state;
@@ -37,4 +49,5 @@ private:
     float m_forwardSpeed = 0.0f;
     float m_verticalSpeed = 0.0f;
     bool m_grounded = true;
+    bool m_jumpWasDown = false;
 };
