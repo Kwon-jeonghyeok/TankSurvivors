@@ -57,40 +57,11 @@ int GameServer::Run()
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
-			case NET_RECEIVED: {
-				
-				switch (ev.msgType)
-				{
-				case MSG_LEAVE:
-					net::Log("GameServer","id %d 나가기 통지", ev.clientId);
-					break;
 
-				case msg_Hello:
-					HandleHelloMessage(ev);
-					break;
-
-				case msg_Ready:
-					HandleReadyMessage(ev);
-					break;
-
-				case msg_BaselineAck:
-					HandleBaselineAckMessage(ev);
-					break;
-
-				default:
-					net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
-						ev.clientId, static_cast<unsigned int>(ev.msgType), ev.len, ev.data);
-
-					char frame[TCP_MAX_FRAME];
-					int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
-
-					if (n > 0)
-						SendToClient(m_tcpChannel, ev.clientId, frame, n);
-
-					break;
-				}
+			case NET_RECEIVED:
+				HandleTcpPacket(ev);
 				break;
-			}
+			
 			case NET_DISCONNECTED:
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
@@ -283,6 +254,42 @@ void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool c
 	int n = BuildTcpFrame(MSG_TEST_TEXT, text, (int)strlen(text), frame, sizeof(frame));
 	if (n < 0) { net::Log("GameServer", "프레임 생성 실패 (너무 김)"); return; }
 	SendToClient(ch, clientId, frame, n, closeAfterSend);
+}
+
+void GameServer::HandleTcpPacket(NetEvent& ev)
+{
+	switch (ev.msgType)
+	{
+	case MSG_LEAVE:
+		net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+		break;
+
+	case msg_Hello:
+		HandleHelloMessage(ev);
+		break;
+
+	case msg_Ready:
+		HandleReadyMessage(ev);
+		break;
+
+	case msg_BaselineAck:
+		HandleBaselineAckMessage(ev);
+		break;
+
+	default:
+		net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
+			ev.clientId, static_cast<unsigned int>(ev.msgType),
+			ev.len, ev.data);
+
+		char frame[TCP_MAX_FRAME];
+		const int frameLen = BuildTcpFrame(
+			ev.msgType, ev.data, ev.len, frame, sizeof(frame));
+
+		if (frameLen > 0)
+			SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+
+		break;
+	}
 }
 
 void GameServer::HandleUdpPacket(const UdpEvent& uev)
