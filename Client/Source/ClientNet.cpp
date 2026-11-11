@@ -139,7 +139,11 @@ void ClientNet::ProcessTcpEvents()
 					static_cast<unsigned int>(baseline->m_terrainSeed));
 				if (m_world)
 					m_world->ApplyInitialState(*baseline);          // 이번 판 플레이어 목록 확정
-				// TODO: baseline->m_players의 초기 위치, 회전, HP를 playerId에 해당하는 탱크에 적용한다.
+
+				// 적용 완료 메시지 전송 (클라 -> 서버)
+				MsgBaselineAck ack{};
+				ack.m_baselineId = baseline->m_baselineId;
+				SendFrame(msg_BaselineAck, &ack);
 
 				break;
 			}
