@@ -50,6 +50,8 @@ private:
 	void PassiveMotion(int x, int y);
 	void Timer();
 
+	void StartPlay();
+
 	// ---- ¾Àº° Ã³¸® ----
 	void DrawTitle();
 	void DrawFailure();

@@ -165,7 +165,12 @@ void ClientNet::ProcessTcpEvents()
 
 				if (stateChange->m_Desc == state_gamestart) {
 					net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
-					//TODO: 내용이 game_start 이면 Client::m_currentScene 을 Play 로 변경
+					
+					if (stateChange->m_Desc == state_gamestart &&
+						m_world && m_world->HasRound() &&
+						m_gameStartHandler) {
+						m_gameStartHandler();
+					}
 				}
 				
 				break;
@@ -331,4 +336,9 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 		return false;
 	}
 	return true;
+}
+
+void ClientNet::SetGameStartHandler(std::function<void()> handler)
+{
+	m_gameStartHandler = std::move(handler);
 }

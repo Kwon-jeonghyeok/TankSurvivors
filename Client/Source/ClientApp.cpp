@@ -100,6 +100,12 @@ bool ClientApp::Init(int argc, char** argv)
 int ClientApp::Run()
 {
 	m_net.BindWorld(&m_world);
+
+	// 콜백 등록
+	m_net.SetGameStartHandler([this] {
+		StartPlay();
+		});
+
 	m_net.Start(m_serverIp, m_serverPort);
 	glutMainLoop();
 	m_net.Stop();
@@ -120,6 +126,22 @@ void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedispla
 void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
 void ClientApp::OnTimer(int)                                  { if (s_instance) s_instance->Timer(); }
+
+// 사용자 등록 콜백
+void ClientApp::StartPlay()
+{
+	if (m_currentScene != SceneState::Title)
+		return;
+
+	ResetGame();
+
+	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
+	lastFrame = gameStartTime;
+	gDeltaTime = 0.0f;
+
+	m_currentScene = SceneState::Play;
+	glutSetCursor(GLUT_CURSOR_NONE);
+}
 
 // =============================================================================
 // 그리기
@@ -367,12 +389,13 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 void ClientApp::KeyTitle(unsigned char key)
 {
 	if (key == ' ') {
-		m_currentScene = SceneState::Play;
+		/*m_currentScene = SceneState::Play;
 		gameStartTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
 
 		ResetGame();
 
-		glutSetCursor(GLUT_CURSOR_NONE);
+		glutSetCursor(GLUT_CURSOR_NONE);*/
+		StartPlay();
 	}
 	if (key == 'q') {
 		glutLeaveMainLoop();
