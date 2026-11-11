@@ -1,21 +1,55 @@
 #pragma once
-
-// 게임 코드(MyCallback, main)가 쓰는 통신 창구
-bool StartNetwork(const char* serverIp, int port);   // TCP 스레드 시작
-void StopNetwork();                                  // 종료 신호 → 스레드 대기 → 핸들 정리
-void ProcessNetwork();                               // Timer 에서 매 프레임 호출: 받은 사건 처리
-//bool SendTextToServer(const char* text);
-bool IsConnected();
-
-//bool SendFrameToServer(unsigned short type, const void* payload, int len);
-bool SendFrameToServer(unsigned short type, void* message);
-
-// UDP 로 서버에 보낸다 (헤더의 seq·token 은 ClientNet 이 채움)
-bool SendUdpToServer(unsigned short type, const void* payload, int len);
-
-// 게임 코드(키 콜백)가 입력 상태를 알려 준다. 실제 송신은 ProcessNetwork 가 30Hz 로 한다.
-void SetNetInput(unsigned char bit, bool down);
+#include "Net/NetInterface.h"   // NetChannels (winsock2.h 를 windows.h 보다 먼저)
+#include <cstdint>
 
 class ClientWorld;
-// 받은 BASELINE·POSE 를 넘겨줄 대상 (main 에서 StartNetwork 전에 한 번 호출)
-void BindClientWorld(ClientWorld* world);
+
+// =============================================================================
+// ClientNet - 클라 메인 스레드의 통신 창구 (계획서: ClientChannels + 스레드 핸들 + 수신 처리)
+//   - ClientApp 이 하나 소유한다. TCP·UDP 스레드를 시작·종료하고, 받은 사건을 매 프레임 처리한다.
+//   - 받은 BASELINE·POSE 는 BindWorld 로 받은 ClientWorld 에 값으로 넘긴다 (게임 객체를 직접 고치지 않음).
+// =============================================================================
+class ClientNet
+{
+public:
+	ClientNet() = default;
+	ClientNet(const ClientNet&) = delete;
+	ClientNet& operator=(const ClientNet&) = delete;
+
+	void BindWorld(ClientWorld* world) { m_world = world; }   // Start 전에 한 번
+	bool Start(const char* serverIp, int port);              // UDP → TCP 스레드 시작
+	void Stop();                                             // 두 스레드에 신호 → 종료 대기 → 핸들 정리
+
+	// Timer 에서 매 프레임 호출: 받은 TCP·UDP 사건 처리, BIND 재전송, INPUT 30Hz 송신
+	void Process(std::uint8_t inputBits);
+
+	bool IsConnected() const { return m_connected; }
+	bool SendFrame(unsigned short type, void* message);                 // 메시지 객체 → 코덱 → TCP 프레임
+	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
+
+private:
+	void ProcessTcpEvents();
+	void ProcessUdpPackets();
+	void UpdateUdpBind();
+	void SendInput(std::uint8_t inputBits);
+	bool SendRaw(const char* data, int len);                            // 완성된 TCP 프레임을 송신 큐로
+
+	NetChannels  m_channels;                     // 메인 ↔ TCP·UDP 스레드 공유 공간 (계획서: ClientChannels)
+	TcpChannel&  m_tcp = m_channels.tcp;
+	UdpChannel&  m_udp = m_channels.udp;
+	void*        m_hTcpThread = nullptr;         // HANDLE
+	void*        m_hUdpThread = nullptr;
+
+	ClientWorld* m_world = nullptr;              // BindWorld 로 받음 (ClientApp 소유)
+
+	bool          m_connected = false;
+	std::uint32_t m_udpSeq = 0;                  // 보낼 때마다 1씩 증가
+	std::uint64_t m_token = 0;                   // WELCOME 으로 받은 토큰
+	int           m_playerId = 0;                // WELCOME 으로 받은 플레이어 ID
+	bool          m_hasWelcome = false;          // WELCOME 받음 → BIND 시작
+	bool          m_udpBound = false;            // UDP_BIND_ACK 받음 → UDP 사용 가능
+	unsigned long long m_lastBindTick = 0;       // 마지막으로 BIND 를 보낸 시각
+	int           m_bindTries = 0;               // BIND 보낸 횟수
+	unsigned long long m_lastInputTick = 0;      // 마지막 INPUT 송신 시각
+	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
+};

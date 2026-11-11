@@ -25,22 +25,26 @@ struct SOCKETINFO
 	RecvBuffer recvbuf;                // 받은 조각을 모아 프레임으로 자르는 곳
 };
 
-static int nTotalSockets = 0;
-static SOCKETINFO* SocketInfoArray[FD_SETSIZE];
-static int nNextClientId = 1;         // 클라이언트 번호 발급용
-
-// 소켓 정보 관리 함수
-static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr);
-static void RemoveSocketInfo(TcpChannel* ch, int nIndex);
-// 추가 함수
-static void DrainSendRequests(TcpChannel* ch);
-static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req);
-static void RemoveClosingSockets(TcpChannel* ch);
-static void FlushBeforeClose(TcpChannel* ch);
-
+// 스레드 진입 함수: 통신 객체를 지역 변수로 만들고 Run() (계획서 5장)
 DWORD WINAPI TcpThreadProc(LPVOID arg)
 {
-	TcpChannel* ch = (TcpChannel*)arg;     // 큐까지 포함한 TcpChannel
+	TcpNetwork net((TcpChannel*)arg);
+	return (DWORD)net.Run();
+}
+
+// 남은 소켓 정보가 있으면 해제 (정상 종료라면 Run() 끝에서 이미 0개)
+TcpNetwork::~TcpNetwork()
+{
+	for (int i = 0; i < nTotalSockets; i++)
+	{
+		closesocket(SocketInfoArray[i]->sock);
+		delete SocketInfoArray[i];
+	}
+	nTotalSockets = 0;
+}
+
+int TcpNetwork::Run()
+{
 	int retval;
 
 	// 소켓 생성
@@ -94,8 +98,8 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 	while (!ch->stop.IsRequested())
 	{
 		// 메인이 넣은 송신 요청을 꺼내 각 소켓의 sendbuf 에 붙인다
-		DrainSendRequests(ch);
-		RemoveClosingSockets(ch);
+		DrainSendRequests();
+		RemoveClosingSockets();
 
 		// 소켓 셋 초기화
 		FD_ZERO(&rset);
@@ -237,14 +241,14 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 			}
 		} /* end of for */
 
-		RemoveClosingSockets(ch);                              // 끊을 소켓 정리
+		RemoveClosingSockets();                              // 끊을 소켓 정리
 	} /* end of while */
 
 	// 종료 요청: 메인이 마지막으로 넣은 안내(SHUTDOWN)를 제한 시간 안에 보내고 정리
-	FlushBeforeClose(ch);
+	FlushBeforeClose();
 	while (nTotalSockets > 0) {
 		shutdown(SocketInfoArray[nTotalSockets - 1]->sock, SD_SEND);   // FIN: 정상 종료 알림
-		RemoveSocketInfo(ch, nTotalSockets - 1);
+		RemoveSocketInfo(nTotalSockets - 1);
 	}
 
 	closesocket(listen_sock);
@@ -253,7 +257,7 @@ DWORD WINAPI TcpThreadProc(LPVOID arg)
 }
 
 // 소켓 정보 추가
-static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
+bool TcpNetwork::AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
 {
 	if (nTotalSockets >= FD_SETSIZE - 1)
 	{                    // listen 소켓 자리 1개를 남김
@@ -279,7 +283,7 @@ static bool AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
 }
 
 // 소켓 정보 삭제
-static void RemoveSocketInfo(TcpChannel* ch, int nIndex)
+void TcpNetwork::RemoveSocketInfo(int nIndex)
 {
 	SOCKETINFO* ptr = SocketInfoArray[nIndex];
 
@@ -307,17 +311,17 @@ static void RemoveSocketInfo(TcpChannel* ch, int nIndex)
 }
 
 // closing 표시된 소켓을 뒤에서부터 지운다 (앞으로 지우면 옮겨 온 원소를 건너뜀)
-static void RemoveClosingSockets(TcpChannel* ch)
+void TcpNetwork::RemoveClosingSockets()
 {
 	for (int i = nTotalSockets - 1; i >= 0; i--)
 	{
 		if (SocketInfoArray[i]->closing)
-			RemoveSocketInfo(ch, i);
+			RemoveSocketInfo(i);
 	}
 }
 
 // 메인의 송신 요청을 꺼내 해당 소켓의 sendbuf 에 붙인다 (실제 send 는 select 루프에서)
-static void DrainSendRequests(TcpChannel* ch)
+void TcpNetwork::DrainSendRequests()
 {
 	NetSendRequest req;
 	int count = 0;
@@ -336,7 +340,7 @@ static void DrainSendRequests(TcpChannel* ch)
 	}
 }
 
-static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
+void TcpNetwork::QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 {
 	// 이미 보낸 앞부분은 버리고 남은 데이터를 앞으로 당긴다
 	if (ptr->sendbytes > 0)
@@ -366,9 +370,9 @@ static void QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 }
 
 // 종료 직전: 쌓인 송신 데이터를 최대 1초 동안 보낸다
-static void FlushBeforeClose(TcpChannel* ch)
+void TcpNetwork::FlushBeforeClose()
 {
-	DrainSendRequests(ch);                                // 메인이 넣은 마지막 요청까지
+	DrainSendRequests();                                // 메인이 넣은 마지막 요청까지
 	const ULONGLONG deadline = GetTickCount64() + 1000;
 
 	while (GetTickCount64() < deadline) {

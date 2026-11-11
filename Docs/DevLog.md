@@ -167,7 +167,7 @@
   - Terrain 을 Shared 에서 공유하지 않고 클라, 서버 둘 다 갖는 구조로 계획서 변경 필요
   - switch-case 분기 시작 시 new 로 메모리 누수 가능성있는지 확인 필요
 
-  ## 2026-11-10 (화)
+## 2026-11-10 (화)
 ### 권정혁
 - 작업: 3인 연결·입력 전달·POSE 송수신 경로
   - 공용(Shared)
@@ -200,3 +200,64 @@
   - `Protocol.h` 의 `MsgPlayerDisp`(1명 단위)와 지금 POSE 형식(`PoseEntry` 묶음)이 다름 → 코덱 정리 때 통합, 포탑 회전(`m_TurretRot`)은 11/13 에 추가
   - 송신 주기가 계획서(입력 20Hz·위치 10Hz)와 다름 (현재 30Hz·30Hz) → LAN 시험 후 결정
   - ClientApp·InputController 분리는 11/12 시작 시 "옮기기만 하는 PR" 로 진행 예정
+
+## 2026-11-10 (화)
+### 권정혁
+- 작업: 구조 리팩토링 (계획서 구조로 맞추기, **동작 변화 없음**)
+  - 한 줄 요약: 흩어져 있던 클라 코드를 `ClientApp` 중심으로 묶고, 통신 스레드·직렬화 코드를 클래스로 정리. 게임 규칙·프로토콜 번호·코덱 내부는 건드리지 않음
+  - 바뀐 구조 한눈에 보기
+
+    | 구분 | 전 | 후 |
+    |---|---|---|
+    | 클라 전체 흐름 | `main.cpp` + `MyCallback.cpp` 전역 함수 | `ClientApp` 클래스 (`Init` → `Run`, 씬별 함수) |
+    | 키 → 서버 입력 | `ClientNet` 의 `SetNetInput()` | `InputController` (`OnKeyDown`/`OnKeyUp` → `BuildInput()`) |
+    | 클라 통신 | `ClientNet.cpp` 전역 함수·`g_*` 전역 변수 | `ClientNet` 클래스 (`Start`/`Stop`/`Process`/`SendFrame`/`SendUdp`) |
+    | ClientWorld 소유 | `MyExtern` 의 전역 `gClientWorld` | `ClientApp` 멤버 |
+    | 통신 스레드 본문 | 스레드 함수 안에 전역 변수 + 긴 루프 | `TcpNetwork`·`UdpNetwork`·`ClientTcpNetwork`·`ClientUdpNetwork` 클래스의 `Run()` |
+    | 바이트 읽고 쓰기 | 파일마다 `PutU32`·`GetU64` 같은 함수를 따로 둠 | 공용 `ByteWriter`/`ByteReader` 하나로 통일 |
+    | POSE 구조체 | `PoseEntry`(Shared)·`PoseSnapshot`(ClientWorld) 따로 | `Game/GameTypes.h` 의 `PlayerPose`·`PoseSnapshot` 하나 |
+
+  - 공용(Shared)
+    - `Net/ByteStream.h/.cpp` 추가: `ByteWriter`(`WriteU8/U16/U32/U64/F32/Bytes`), `ByteReader`(`ReadXxx`, `Remaining`)
+      - 네트워크 바이트 순서 변환을 안에서 처리. 버퍼를 넘치거나 모자라면 `Ok()` 가 false 가 되고 이후 읽기·쓰기는 무시됨 → 호출부는 마지막에 `Ok()` 한 번만 확인
+      - `NetControl`(POSE·INPUT·BIND), `UdpPacket`(UDP 헤더), `TcpFrame`(TCP 헤더)이 이걸 사용. **바이트 형식은 그대로**
+    - `Game/GameTypes.h` 추가: `InputBit`(NetControl 에서 옮김), `PlayerPose`, `PoseSnapshot`, `GAME_MAX_PLAYERS = 3`
+    - `EncodePose(const PoseSnapshot&, ...)` / `DecodePose(..., PoseSnapshot&)` 로 시그니처 변경. 디코딩 실패 시 출력값을 건드리지 않음
+    - `NetInterface.h` 에 `NetChannels`(tcp + udp 채널 묶음, 계획서의 ServerChannels/ClientChannels 역할) 추가
+  - 서버(Server)
+    - `TcpThread`·`UdpThread` 를 `TcpNetwork`·`UdpNetwork` 클래스로 정리 (계획서 5장: 스레드 함수 안에서 지역 객체를 만들고 `Run()`)
+      - 교재 루프 본문(select·accept·recv·send)은 그대로, 전역 변수만 멤버로 옮김. 외부 이름(`TcpThreadProc`, `UdpThreadProc`)은 그대로
+    - `GameServer`: 채널을 `NetChannels m_channels` 로 묶음, `StartNetThreads`/`StopNetThreads` → `StartThreads`/`StopThreads`
+    - `BroadcastPose()` 는 `PoseSnapshot` 을 채워 `EncodePose` 에 넘기도록 바뀜 (보내는 내용 동일)
+  - 클라이언트(Client)
+    - `ClientApp.h/.cpp` 추가, `MyCallback.h/.cpp` 삭제
+      - 기존 `main` 의 창·GLEW·셰이더·게임 초기화 → `ClientApp::Init()`
+      - 그리기: `DrawTitle`/`DrawFailure`/`DrawClear`/`DrawPlay`
+      - 키: `KeyTitle`/`KeyResult`(실패·클리어 공통)/`KeyPlayDown`/`KeyPlayUp`, 시험 키 t·r·p 는 `HandleTestKeys` 로 분리
+      - 매 프레임: `Timer()` → `m_net.Process(m_input.BuildInput())` → 플레이 중이면 `UpdatePlay()`(기존 Timer 본문)
+      - GLUT 콜백은 일반 함수만 받으므로 static 함수(`OnDisplay` 등)가 객체의 멤버 함수를 대신 호출
+    - `InputController.h/.cpp` 추가: w·s·a·d·space → `INPUT_*` 비트. 게임 객체(`myTank`)는 건드리지 않음
+    - `ClientNet` 클래스화: `Process()` 안을 `ProcessTcpEvents` → `ProcessUdpPackets` → `UpdateUdpBind` → `SendInput` 4단계로 나눔
+    - `ClientWorld` 함수 이름을 계획서와 맞춤: `OnBaseline` → `ApplyInitialState`, `OnPoseSnapshot` → `ApplyPose`, `Update` → `Interpolate`
+    - `main.cpp` 는 `int main` 으로 바꾸고 Winsock 초기화 → `ClientApp` `Init` → `Run` 만 남김
+  - 저장소 정리
+    - `.gitignore` 에 `/x64/`, `/TestLib/x64/`, `/_local/` 추가. Claude 산출물·분석 메모는 `_local/` 에 두고 올리지 않음
+    - TestLib Release|x64 에 IntDir·OutDir 지정 → 빌드 산출물(`TestLib/x64/Release/main.obj`)이 더 이상 변경 파일로 잡히지 않음
+- 브랜치 / PR: `refactor/jh-structure`, PR #번호 (커밋 단계 0~4)
+- 검증:
+  - Debug 빌드 O (Server·Client·Shared·TestLib)
+  - 리팩토링 전후 동작 비교: 클라 3개 접속 → t(HELLO) → r(READY) → BASELINE·POSE 로그, p 키 출력 동일
+  - 타이틀 → 플레이 → 실패/클리어 화면 전환, q 종료 동일
+  - (직접 확인한 항목 추가)
+- 팀원이 알아 둘 것 (내 작업에 영향 있는 부분):
+  - **클라 키·화면 코드를 고칠 때**: `MyCallback.cpp` 대신 `ClientApp.cpp` 의 씬별 함수에 추가. 서버로 보낼 새 입력 키는 `InputController::KeyToBit` 에 한 줄 추가
+  - **클라에서 서버로 메시지를 보낼 때**: `SendFrameToServer(...)` 대신 `ClientApp` 안에서 `m_net.SendFrame(type, &msg)`
+  - **ClientWorld 를 쓸 때**: 전역 `gClientWorld` 가 없어짐 → `ClientApp` 의 `m_world` 사용
+  - **바이트를 직접 읽고 쓸 때**: 새 메시지의 인코딩·디코딩은 `ByteWriter`/`ByteReader` 사용 권장 (htonl·memcpy 를 직접 쓰지 않아도 됨)
+  - 바뀌지 않은 것: `Protocol.h` 번호, `TcpCodec` 내부, `ServerWorld`·`SessionManager`·게임 로직, `MyExtern` 의 게임 전역(`myTank` 등)
+- 문제·메모:
+  - 11/10 위 기록의 "ClientApp·InputController 분리는 11/12 예정" 항목은 이번 리팩토링으로 완료
+  - `ServerWorld::SetInput` 은 이재민 담당 코드라 이름을 그대로 둠 → 계획서 이름으로 맞출지 상의 필요
+  - `MyExtern` 의 게임 전역(`myTank`·`myMonsters` 등)은 아직 전역. 서버 판정이 들어온 뒤 ClientWorld 로 옮길지 결정
+  - `currentScene`·`gameStartTime` 전역은 `MyUtils` 가 사용해서 그대로 두고 정의 위치만 `ClientApp.cpp` 로 옮김
+  - `ClientWorld::Interpolate` 는 아직 호출하지 않음 → 11/12 보간 작업 때 `ClientApp::UpdatePlay` 에서 호출
