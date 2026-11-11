@@ -120,20 +120,23 @@ void GameServer::UpdateGame(float dt)
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
 	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
-	const auto& players = m_world.GetPlayers();
+	const auto& tanks = m_world.GetTanks();
 	PoseSnapshot snap;
 	snap.serverTick = m_serverTick;
 	int count = 0;
-	for (const auto& p : players)
+	for (const Tank& tank : tanks)
 	{
-		if (count >= POSE_MAX_PLAYERS) break;
+		if (count >= POSE_MAX_PLAYERS)
+			break;
+
+		const PlayerState& state = tank.GetState();
 		PlayerPose& e = snap.players[count++];
-		e.playerId = p.playerId;
-		e.pos[0] = p.x;
-		e.pos[1] = p.y;
-		e.pos[2] = p.z;
-		e.yaw = p.yaw;
-		e.lastInputSeq = p.lastInputSeq;
+		e.playerId = state.playerId;
+		e.pos[0] = state.pos[0];
+		e.pos[1] = state.pos[1];
+		e.pos[2] = state.pos[2];
+		e.yaw = state.yaw;
+		e.lastInputSeq = state.lastInputSeq;
 	}
 
 	char payload[UDP_MAX_PAYLOAD];
@@ -528,11 +531,11 @@ void GameServer::TryBeginBaseline()
 	m_world.PrepareRound(terrainSeed, playerIds);
 
 	// 월드의 플레이어 수가 BASELINE 규약에서 허용하는 범위인지 확인.
-	const auto& players = m_world.GetPlayers();
-	if (players.size() < 2 || players.size() > BASELINE_MAX_PLAYERS)
+	const auto& tanks = m_world.GetTanks();
+	if (tanks.size() < 2 || tanks.size() > BASELINE_MAX_PLAYERS)
 	{
 		net::Log("GameServer",
-			"BASELINE 참가 인원 오류: %zu명", players.size());
+			"BASELINE 참가 인원 오류: %zu명", tanks.size());
 		return;
 	}
 
@@ -540,19 +543,20 @@ void GameServer::TryBeginBaseline()
 	MsgBaseline baseline{};
 	baseline.m_baselineId = baselineId;
 	baseline.m_terrainSeed = m_world.GetTerrainSeed();
-	baseline.m_playerCount = static_cast<std::uint8_t>(players.size());
+	baseline.m_playerCount = static_cast<std::uint8_t>(tanks.size());
 
 	for (int i = 0; i < baseline.m_playerCount; ++i)
 	{
-		const auto& source = players[i];
+		const Tank& tank = tanks[i];
+		const PlayerState& state = tank.GetState();
 		BaselinePlayer& target = baseline.m_players[i];
 
-		target.playerId = static_cast<std::uint32_t>(source.playerId);
-		target.pos[0] = source.x;
-		target.pos[1] = source.y;
-		target.pos[2] = source.z;
-		target.yaw = source.yaw;
-		target.hp = source.hp;
+		target.playerId = static_cast<std::uint32_t>(state.playerId);
+		target.pos[0] = state.pos[0];
+		target.pos[1] = state.pos[1];
+		target.pos[2] = state.pos[2];
+		target.yaw = state.yaw;
+		target.hp = state.hp;
 	}
 
 	// 참가자 전원에게 보낼 BASELINE 본문을 한 번만 인코딩.

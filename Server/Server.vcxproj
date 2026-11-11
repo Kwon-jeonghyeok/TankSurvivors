@@ -142,6 +142,7 @@
     <ClCompile Include="Source\ServerWorld.cpp" />
     <ClCompile Include="Source\Session.cpp" />
     <ClCompile Include="Source\SessionManager.cpp" />
+    <ClCompile Include="Source\Tank.cpp" />
     <ClCompile Include="Source\TcpThread.cpp" />
     <ClCompile Include="Source\Terrain.cpp" />
     <ClCompile Include="Source\UdpThread.cpp" />
@@ -156,6 +157,7 @@
     <ClInclude Include="Source\ServerWorld.h" />
     <ClInclude Include="Source\Session.h" />
     <ClInclude Include="Source\SessionManager.h" />
+    <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TcpThread.h" />
     <ClInclude Include="Source\Terrain.h" />
     <ClInclude Include="Source\UdpThread.h" />
