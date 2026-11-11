@@ -147,6 +147,29 @@ void ClientNet::ProcessTcpEvents()
 
 				break;
 			}
+			if (ev.msgType == msg_Gamestatechange) {
+				if (ev.len != 1) {
+					net::Log("ClientNet", "Invalid GAME_STATE_CHANGE length: %d", ev.len);
+					break;
+				}
+
+				MsgGeneral* decoded = nullptr;
+				const bool decodedOk = TcpCodecTryDecode(msg_Gamestatechange, ev.data, decoded);
+				const std::unique_ptr<MsgGeneral> message(decoded);
+
+				const auto* stateChange = dynamic_cast<const MsgGameStateChange*>(message.get());
+				if (!decodedOk || stateChange == nullptr) {
+					net::Log("ClientNet", "GAME_STATE_CHANGE decode failed");
+					break;
+				}
+
+				if (stateChange->m_Desc == state_gamestart) {
+					net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
+					//TODO: 내용이 game_start 이면 Client::m_currentScene 을 Play 로 변경
+				}
+				
+				break;
+			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:

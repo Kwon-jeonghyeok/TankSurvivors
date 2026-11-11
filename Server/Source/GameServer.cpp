@@ -608,5 +608,29 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	net::Log("GameServer", "전원 초기 상태 적용 완료: baselineId=%u",
 		static_cast<unsigned int>(ack->m_baselineId));
 
-	// TODO: 이번 판 참가자에게 게임 시작 통지를 보낸다.
+	// 이번 판 참가자에게 게임 시작 통지를 보낸다.
+	MsgGameStateChange startMessage{ state_gamestart };
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&startMessage, msg_Gamestatechange, payload);
+
+	if (payloadLen != 1)
+	{
+		net::Log("GameServer", "게임 시작 메시지 인코딩 실패");
+		return;
+	}
+
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_Gamestatechange, payload, payloadLen, frame, sizeof(frame));
+
+	if (frameLen <= 0)
+	{
+		net::Log("GameServer", "게임 시작 프레임 생성 실패");
+		return;
+	}
+
+	// 같은 시작 통지를 이번 판 참가자 전원에게 보낸다.
+	for (const auto& target : m_sessionManager.GetRoundUdpTargets())
+	{
+		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	}
 }
