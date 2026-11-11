@@ -2,6 +2,7 @@
 #include "NetCommon.h"
 #include "StopSignal.h"
 #include <queue>
+#include <cstdint>
 
 // =============================================================================
 // NetInterface.h — 통신 스레드 ↔ 메인 스레드 사이의 약속 (통신 인터페이스)
@@ -11,7 +12,7 @@
 //  - 큐에는 포인터가 아니라 "값"을 넣는다 (복사해서 전달).
 //  - 큐 잠금은 넣고 꺼낼 때만 짧게. 잠금 안에서 소켓 함수·다른 큐를 호출하지 않는다.
 //
-// 11/1 이후: NetQueue → BoundedQueue, TcpChannel → ServerChannels 로 교체 예정
+// 계획서의 ServerChannels / ClientChannels = 맨 아래 NetChannels (TCP 채널 + UDP 채널)
 // =============================================================================
 
 #define NET_MAX_DATA     512     // 한 번에 주고받는 데이터 최대 크기 (교재 BUFSIZE 와 같게)
@@ -124,4 +125,19 @@ struct UdpChannel
 	StopSignal               stop;        // 종료 신호
 	NetQueue<UdpEvent>       recvQueue;   // UDP 스레드 → 메인
 	NetQueue<UdpSendRequest> sendQueue;   // 메인 → UDP 스레드
+};
+
+// =============================================================================
+// NetChannels — 메인이 소유하는 통신 공유 공간 전체 (계획서: ServerChannels / ClientChannels)
+//   - 서버: GameServer 가, 클라: ClientNet(→ ClientApp) 이 하나씩 가진다.
+//   - 각 스레드에는 자기 채널의 주소만 넘긴다 (TCP 스레드 ← &tcp, UDP 스레드 ← &udp).
+//   - 채널마다 종료 신호가 따로 있어, 한 스레드가 스스로 멈춘 것을 메인이 구분할 수 있다.
+// =============================================================================
+struct NetChannels
+{
+	TcpChannel tcp;
+	UdpChannel udp;
+
+	void RequestStopAll() { udp.stop.Request(); tcp.stop.Request(); }
+	bool AnyStopRequested() { return tcp.stop.IsRequested() || udp.stop.IsRequested(); }
 };

@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <cstdint>
 #include <vector>
+#include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 
 // =============================================================================
 // ClientWorld — 클라가 알고 있는 "이번 판" 상태 (메인 스레드 전용)
@@ -19,22 +20,7 @@ struct PoseSample
 	float yaw = 0.0f;
 };
 
-// ClientNet 이 넘겨주는 POSE 1개 분량 (보관함이 생겨도 이 모양은 그대로)
-struct PoseSnapshot
-{
-	static constexpr int MAX = 3;
-	struct Entry
-	{
-		int           playerId;
-		float         pos[3];
-		float         yaw;
-		std::uint32_t lastInputSeq;
-	};
-
-	std::uint32_t serverTick = 0;
-	int           count = 0;
-	Entry         entries[MAX]{};
-};
+// PoseSnapshot (POSE 1개 분량) 은 Shared/Game/GameTypes.h 에 정의 — 서버와 같은 형식을 쓴다
 
 // 이번 판 플레이어 1명 (나 포함)
 struct WorldPlayer
@@ -52,9 +38,9 @@ class ClientWorld
 {
 public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
-	void OnBaseline(const MsgBaseline& baseline);     // 이번 판 플레이어 목록 확정
-	bool OnPoseSnapshot(const PoseSnapshot& snap);    // POSE 반영. 무시했으면 false
-	void Update(float dt);                            // 11/12: prev~latest 보간 → tank 적용
+	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
+	bool ApplyPose(const PoseSnapshot& snap);              // POSE 반영. 무시했으면 false
+	void Interpolate(float dt);                            // 11/12: prev~latest 보간 → tank 적용
 	void Clear();                                     // 연결 끊김·판 종료
 
 	bool HasRound() const { return m_baselineId != 0; }

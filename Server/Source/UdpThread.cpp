@@ -11,16 +11,19 @@
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
 
-static void DrainSendRequests(SOCKET sock, UdpChannel* ch);
-static void ReceivePackets(SOCKET sock, UdpChannel* ch);
-
+// 스레드 진입 함수: 통신 객체를 지역 변수로 만들고 Run() (계획서 5장)
 DWORD WINAPI UdpThreadProc(LPVOID arg)
 {
-	UdpChannel* ch = (UdpChannel*)arg;
+	UdpNetwork net((UdpChannel*)arg);
+	return (DWORD)net.Run();
+}
+
+int UdpNetwork::Run()
+{
 	int retval;
 
 	// 소켓 생성 (SOCK_DGRAM = UDP)
-	SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
+	sock = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sock == INVALID_SOCKET)
 	{
 		err_display("socket()");
@@ -60,7 +63,7 @@ DWORD WINAPI UdpThreadProc(LPVOID arg)
 	while (!ch->stop.IsRequested())
 	{
 		// 메인이 넣은 송신 요청을 바로 sendto 한다
-		DrainSendRequests(sock, ch);
+		DrainSendRequests();
 
 		// 소켓 셋 초기화 (UDP 소켓은 하나뿐)
 		FD_ZERO(&rset);
@@ -81,17 +84,18 @@ DWORD WINAPI UdpThreadProc(LPVOID arg)
 			continue;                      // 10ms 동안 도착한 패킷 없음
 
 		if (FD_ISSET(sock, &rset))
-			ReceivePackets(sock, ch);
+			ReceivePackets();
 	}
 
 	// 남은 송신 요청은 버린다 (UDP 는 원래 손실을 허용, 종료 안내는 TCP 가 담당)
 	closesocket(sock);
+	sock = INVALID_SOCKET;
 	printf("[UDP 서버] 소켓 정리 완료, 스레드 종료\n");
 	return 0;
 }
 
 // 메인의 송신 요청을 꺼내 sendto (UDP 는 부분 송신이 없으므로 바로 보낸다)
-static void DrainSendRequests(SOCKET sock, UdpChannel* ch)
+void UdpNetwork::DrainSendRequests()
 {
 	UdpSendRequest req;
 	int count = 0;
@@ -109,7 +113,7 @@ static void DrainSendRequests(SOCKET sock, UdpChannel* ch)
 }
 
 // 도착한 데이터그램을 한 번에 여러 개 꺼낸다 (select 1번에 1개만 받으면 밀린다)
-static void ReceivePackets(SOCKET sock, UdpChannel* ch)
+void UdpNetwork::ReceivePackets()
 {
 	char buf[BUFSIZE];
 	struct sockaddr_in clientaddr;

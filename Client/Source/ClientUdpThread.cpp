@@ -11,35 +11,44 @@
 #endif
 
 
-static char        g_serverIp[INET_ADDRSTRLEN];   // 시작 전에 한 번만 씀
-static int         g_serverPort;
-static sockaddr_in g_serveraddr;                  // sendto 대상 + 받은 패킷 검사용
+// 스레드 시작 전에 한 번만 쓰고, 스레드가 시작할 때 통신 객체로 복사한다
+static char s_startIp[INET_ADDRSTRLEN];
+static int  s_startPort;
 
 static DWORD WINAPI ClientUdpThreadProc(LPVOID arg);
-static void DrainSendRequests(SOCKET sock, UdpChannel* ch);
-static void ReceivePackets(SOCKET sock, UdpChannel* ch);
 
 HANDLE StartClientUdp(UdpChannel* ch, const char* serverIp, int port)
 {
-	strncpy(g_serverIp, serverIp, sizeof(g_serverIp) - 1);
-	g_serverPort = port;
-
-	// 소켓 주소 구조체 초기화 (교재 UDPClient 와 같음)
-	memset(&g_serveraddr, 0, sizeof(g_serveraddr));
-	g_serveraddr.sin_family = AF_INET;
-	inet_pton(AF_INET, g_serverIp, &g_serveraddr.sin_addr);
-	g_serveraddr.sin_port = htons(g_serverPort);
-
+	strncpy(s_startIp, serverIp, sizeof(s_startIp) - 1);
+	s_startPort = port;
 	return CreateThread(NULL, 0, ClientUdpThreadProc, ch, 0, NULL);
 }
 
+// 스레드 진입 함수: 통신 객체를 지역 변수로 만들고 Run() (계획서 5장)
 static DWORD WINAPI ClientUdpThreadProc(LPVOID arg)
 {
-	UdpChannel* ch = (UdpChannel*)arg;
+	ClientUdpNetwork net((UdpChannel*)arg, s_startIp, s_startPort);
+	return (DWORD)net.Run();
+}
+
+ClientUdpNetwork::ClientUdpNetwork(UdpChannel* channel, const char* ip, int port)
+	: ch(channel), serverPort(port)
+{
+	strncpy(serverIp, ip, sizeof(serverIp) - 1);
+
+	// 소켓 주소 구조체 초기화 (교재 UDPClient 와 같음)
+	memset(&serveraddr, 0, sizeof(serveraddr));
+	serveraddr.sin_family = AF_INET;
+	inet_pton(AF_INET, serverIp, &serveraddr.sin_addr);
+	serveraddr.sin_port = htons(serverPort);
+}
+
+int ClientUdpNetwork::Run()
+{
 	int retval;
 
 	// 소켓 생성
-	SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
+	sock = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sock == INVALID_SOCKET) {
 		err_display("socket()");
 		ch->stop.Request();
@@ -74,12 +83,12 @@ static DWORD WINAPI ClientUdpThreadProc(LPVOID arg)
 	int myaddrlen = sizeof(myaddr);
 	getsockname(sock, (struct sockaddr*)&myaddr, &myaddrlen);
 	net::Log("UDP 클라", "UDP 준비 완료 (내 포트 %d → 서버 %s:%d)",
-		ntohs(myaddr.sin_port), g_serverIp, g_serverPort);
+		ntohs(myaddr.sin_port), serverIp, serverPort);
 
 	fd_set rset;
 	while (!ch->stop.IsRequested()) {
 		// (1) 메인이 넣은 송신 요청을 바로 sendto
-		DrainSendRequests(sock, ch);
+		DrainSendRequests();
 
 		// (2) 받기만 감시 (UDP 는 부분 송신이 없어 wset 불필요)
 		FD_ZERO(&rset);
@@ -93,29 +102,30 @@ static DWORD WINAPI ClientUdpThreadProc(LPVOID arg)
 
 		// (3) 받기
 		if (FD_ISSET(sock, &rset))
-			ReceivePackets(sock, ch);
+			ReceivePackets();
 	}
 
 	closesocket(sock);
+	sock = INVALID_SOCKET;
 	net::Log("UDP 클라", "소켓 정리 완료, 스레드 종료");
 	return 0;
 }
 
 // 클라의 UDP 상대는 서버 하나뿐이므로 요청의 to 와 관계없이 서버 주소로 보낸다
-static void DrainSendRequests(SOCKET sock, UdpChannel* ch)
+void ClientUdpNetwork::DrainSendRequests()
 {
 	UdpSendRequest req;
 	int count = 0;
 	while (count < 64 && ch->sendQueue.TryPop(req)) {
 		count++;
 		int retval = sendto(sock, req.data, req.len, 0,
-			(struct sockaddr*)&g_serveraddr, sizeof(g_serveraddr));
+			(struct sockaddr*)&serveraddr, sizeof(serveraddr));
 		if (retval == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)
 			err_display("sendto()");
 	}
 }
 
-static void ReceivePackets(SOCKET sock, UdpChannel* ch)
+void ClientUdpNetwork::ReceivePackets()
 {
 	char buf[BUFSIZE];
 	sockaddr_in peeraddr;
@@ -134,8 +144,8 @@ static void ReceivePackets(SOCKET sock, UdpChannel* ch)
 		}
 
 		// 송신자의 주소 체크 (교재 UDPClient: 서버가 아닌 곳에서 온 데이터는 버림)
-		if (peeraddr.sin_addr.s_addr != g_serveraddr.sin_addr.s_addr ||
-			peeraddr.sin_port != g_serveraddr.sin_port) {
+		if (peeraddr.sin_addr.s_addr != serveraddr.sin_addr.s_addr ||
+			peeraddr.sin_port != serveraddr.sin_port) {
 			net::Log("UDP 클라", "[오류] 잘못된 데이터입니다! (서버가 아닌 곳에서 옴)");
 			continue;
 		}

@@ -7,7 +7,7 @@ void ClientWorld::SetLocalPlayerId(int playerId)
 	m_localPlayerId = playerId;
 }
 
-void ClientWorld::OnBaseline(const MsgBaseline& baseline)
+void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 {
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
@@ -34,7 +34,7 @@ void ClientWorld::OnBaseline(const MsgBaseline& baseline)
 		m_baselineId, m_players.size(), m_localPlayerId);
 }
 
-bool ClientWorld::OnPoseSnapshot(const PoseSnapshot& snap)
+bool ClientWorld::ApplyPose(const PoseSnapshot& snap)
 {
 	if (m_baselineId == 0)
 		return false;                        // BASELINE(TCP)보다 POSE(UDP)가 먼저 온 경우
@@ -45,7 +45,7 @@ bool ClientWorld::OnPoseSnapshot(const PoseSnapshot& snap)
 
 	for (int i = 0; i < snap.count; i++)
 	{
-		const PoseSnapshot::Entry& e = snap.entries[i];
+		const PlayerPose& e = snap.players[i];
 		WorldPlayer* p = FindPlayerMutable(e.playerId);
 		if (p == nullptr)
 			continue;                        // 이번 판 목록에 없는 ID (무시)
@@ -59,7 +59,7 @@ bool ClientWorld::OnPoseSnapshot(const PoseSnapshot& snap)
 	return true;
 }
 
-void ClientWorld::Update(float dt)
+void ClientWorld::Interpolate(float dt)
 {
 	// TODO(11/12 권정혁): prev~latest 보간 → p.tank 위치·회전 적용
 }

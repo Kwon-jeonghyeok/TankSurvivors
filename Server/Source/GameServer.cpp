@@ -10,7 +10,7 @@
 int GameServer::Run()
 {
 
-	if (!StartNetThreads())
+	if (!StartThreads())
 		return 1;
 
 	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
@@ -117,7 +117,7 @@ int GameServer::Run()
 	if (!m_tcpChannel.stop.IsRequested() || !m_udpChannel.stop.IsRequested())
 		BeginShutdown("통신 스레드 중단");
 
-	StopNetThreads();
+	StopThreads();
 	net::Log("GameServer", "서버 종료");
 	return 0;
 }
@@ -144,14 +144,15 @@ void GameServer::UpdateGame(float dt)
 
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
-	// 월드의 플레이어 상태 → PoseEntry (본문은 모두에게 같으므로 한 번만 인코딩)
+	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
 	const auto& players = m_world.GetPlayers();
-	PoseEntry entries[POSE_MAX_PLAYERS];
+	PoseSnapshot snap;
+	snap.serverTick = m_serverTick;
 	int count = 0;
 	for (const auto& p : players)
 	{
 		if (count >= POSE_MAX_PLAYERS) break;
-		PoseEntry& e = entries[count++];
+		PlayerPose& e = snap.players[count++];
 		e.playerId = p.playerId;
 		e.pos[0] = p.x;
 		e.pos[1] = p.y;
@@ -161,7 +162,8 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 	}
 
 	char payload[UDP_MAX_PAYLOAD];
-	const int plen = EncodePose(m_serverTick, entries, count, payload, sizeof(payload));
+	snap.count = count;
+	const int plen = EncodePose(snap, payload, sizeof(payload));
 	if (plen < 0)
 	{
 		net::Log("GameServer", "POSE 인코딩 실패 (인원 %d)", count);
@@ -208,7 +210,7 @@ static void WaitAndCloseThread(HANDLE& h, const char* name)
 	h = NULL;
 }
 
-bool GameServer::StartNetThreads()
+bool GameServer::StartThreads()
 {
 	// (1) UDP 먼저: 클라가 TCP 로 토큰을 받자마자 UDP 로 BIND 를 보내므로 미리 받을 준비가 되어 있어야 한다
 	m_hUdpThread = CreateThread(NULL, 0, UdpThreadProc, &m_udpChannel, 0, NULL);
@@ -223,7 +225,7 @@ bool GameServer::StartNetThreads()
 	if (m_hTcpThread == NULL)
 	{
 		net::Log("GameServer", "TCP 스레드 생성 실패: %lu", GetLastError());
-		StopNetThreads();                                   // 먼저 켠 UDP 스레드 정리
+		StopThreads();                                   // 먼저 켠 UDP 스레드 정리
 		return false;
 	}
 	return true;
@@ -244,7 +246,7 @@ void GameServer::BeginShutdown(const char* reason)
 	m_tcpChannel.stop.Request();
 }
 
-void GameServer::StopNetThreads()
+void GameServer::StopThreads()
 {
 	// 어떤 경로로 왔든 신호는 반드시 켜져 있게 (Request 는 여러 번 불러도 안전)
 	m_udpChannel.stop.Request();

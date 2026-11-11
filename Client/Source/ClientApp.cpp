@@ -1,0 +1,563 @@
+#include "ClientApp.h"          // winsock 계열을 먼저 (ClientNet.h → NetInterface.h)
+#include <iostream>
+#include <vector>
+#include <string>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <algorithm>
+#include <gl/glew.h>
+#include <gl/freeglut.h>
+#include <gl/freeglut_ext.h>
+#include <gl/glm/glm.hpp>
+#include <gl/glm/ext.hpp>
+#include <gl/glm/gtc/matrix_transform.hpp>
+#include "MyExtern.h"
+#include "MyStruct.h"
+#include "MyUtils.h"
+#include "Tank.h"
+#include "CameraMain.h"
+#include "Bullet.h"
+#include "Monster.h"
+#include "Boss.h"
+#include "Stage.h"
+#include "Ice.h"
+#include "UserInterface.h"
+#include "Codec/Protocol.h"
+
+// MyUtils 등 기존 코드가 extern 으로 쓰는 씬 상태 (MyExtern.h 에 선언)
+int currentScene = STATE_TITLE;
+float gameStartTime = 0.0f;
+
+ClientApp* ClientApp::s_instance = nullptr;
+
+ClientApp::ClientApp()
+{
+	s_instance = this;
+}
+
+ClientApp::~ClientApp()
+{
+	if (s_instance == this) s_instance = nullptr;
+}
+
+// =============================================================================
+// 초기화 · 실행 (기존 main 본문)
+// =============================================================================
+bool ClientApp::Init(int argc, char** argv)
+{
+	// 서버 주소: 실행 인자로 받고, 없으면 내 컴퓨터 (교재 TCPClient 와 같은 방식)
+	if (argc > 1) m_serverIp = argv[1];
+
+	srand(static_cast<unsigned int>(time(NULL))); // 시드 초기화
+	//--- 윈도우 생성하기
+	glutInit(&argc, argv);
+	// q 키(glutLeaveMainLoop)나 창 닫기 때 exit() 하지 말고 glutMainLoop 에서 돌아오게 함
+	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
+	glutInitWindowPosition(0, 0);
+	glutInitWindowSize(SCR_WIDTH, SCR_HEIGHT);
+	glutCreateWindow("Example1");
+	//--- GLEW 초기화하기
+	glewExperimental = GL_TRUE;
+	glewInit();
+	//--- 세이더 읽어와서 세이더 프로그램 만들기: 사용자 정의함수 호출
+	make_vertexShaders(); //--- 버텍스 세이더 만들기
+	make_fragmentShaders(); //--- 프래그먼트 세이더 만들기
+	shaderProgramID = make_shaderProgram(); //--- 세이더 프로그램 만들기
+
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
+	CreateTank();
+	//test
+	for (int i = 0; i < 10; i++) {
+		CreateMonster(glm::vec3(30, 0, 70), false);
+		CreateMonster(glm::vec3(50, 0, 0), false);
+		CreateMonster(glm::vec3(100, 0, 40), false);
+		CreateMonster(glm::vec3(200, 0, 40), false);
+		CreateMonster(glm::vec3(300, 0, 40), false);
+		CreateMonster(glm::vec3(0, 0, 400), false);
+		CreateMonster(glm::vec3(150, 0, 200), false);
+		CreateMonster(glm::vec3(0, 0, 40), false);
+	}
+
+	glutSetCursor(GLUT_CURSOR_NONE); // 커서를 보이지 않게 함
+	glutDisplayFunc(OnDisplay); //--- 출력 콜백 함수
+	glutReshapeFunc(OnReshape);
+	glutKeyboardFunc(OnKeyboard);
+	glutKeyboardUpFunc(OnKeyboardUp);
+	glutSpecialFunc(OnSpecialKey);
+	glutSpecialUpFunc(OnSpecialKeyUp);
+	glutMouseFunc(OnMouse);
+	glutPassiveMotionFunc(OnPassiveMotion);
+	glutTimerFunc(0, OnTimer, 0);
+	return true;
+}
+
+int ClientApp::Run()
+{
+	m_net.BindWorld(&m_world);
+	m_net.Start(m_serverIp, m_serverPort);
+	glutMainLoop();
+	m_net.Stop();
+
+	glDisable(GL_DEPTH_TEST);
+	return 0;
+}
+
+// =============================================================================
+// GLUT 콜백 진입점
+// =============================================================================
+void ClientApp::OnDisplay()                                   { if (s_instance) s_instance->Display(); }
+void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
+void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
+void ClientApp::OnKeyboardUp(unsigned char key, int, int)     { if (s_instance) s_instance->KeyboardUp(key); }
+void ClientApp::OnSpecialKey(int, int, int)                   { glutPostRedisplay(); }
+void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedisplay(); }
+void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
+void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
+void ClientApp::OnTimer(int)                                  { if (s_instance) s_instance->Timer(); }
+
+// =============================================================================
+// 그리기
+// =============================================================================
+void ClientApp::Display()
+{
+	switch (currentScene) {
+	case STATE_TITLE:   DrawTitle();   return;
+	case STATE_FAILURE: DrawFailure(); return;
+	case STATE_CLEAR:   DrawClear();   return;
+	default:            DrawPlay();    return;
+	}
+}
+
+void ClientApp::DrawTitle()
+{
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	// 타이틀 그리기
+	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
+
+	glutSwapBuffers();
+}
+
+void ClientApp::DrawFailure()
+{
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	DrawFailScreen(failTexture, SCR_WIDTH, SCR_HEIGHT); // 실패 화면 그리기
+
+	glutSwapBuffers();
+}
+
+void ClientApp::DrawClear()
+{
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+	DrawClearScreen(clearTexture, SCR_WIDTH, SCR_HEIGHT); // 클리어 화면 그리기
+
+	glutSwapBuffers();
+}
+
+void ClientApp::DrawPlay()
+{
+	float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+
+	float inGameTime = currentTime - gameStartTime;
+	gDeltaTime = currentTime - lastFrame;
+	lastFrame = currentTime;
+
+	if (inGameTime > boss_time && !gAssembleTime && !gAssembleActive) {
+		gAssembleTime = true;
+		gAssembleActive = true;
+		for (auto r : myMonsters) {
+			r->SpeedUp();
+		}
+	}
+
+
+	// 1. 시간 흐름 계산 (3분 = 180초)
+	float maxTime = boss_time;
+	float ratio = inGameTime / maxTime;
+
+	if (ratio > 1.0f) ratio = 1.0f;
+
+	// 2. 조명 색상 (지형용)
+	glm::vec3 dayLight(1.0f, 1.0f, 1.0f);       // 흰색 빛
+	glm::vec3 sunsetLight(1.0f, 0.85f, 0.7f);    // 붉은 빛
+	lightColor = glm::mix(dayLight, sunsetLight, ratio);
+
+	// 3. 조명 위치 (해가 떨어짐)
+	float sunHeight = glm::mix(500.0f, 100.0f, ratio); // 500에서 지평선 아래(-100)까지
+	lightPos = glm::vec3(500.0f, sunHeight, 500.0f);
+
+	// 4. [추가] 하늘 색상 (배경용)
+	// 낮: 밝은 하늘색 (Sky Blue)
+	glm::vec3 daySky(0.53f, 0.81f, 0.92f);
+	// 노을: 진한 주황/보라색 (Sunset)
+	glm::vec3 sunsetSky(0.7f, 0.3f, 0.1f);
+
+	glm::vec3 currentSkyColor = glm::mix(daySky, sunsetSky, ratio);
+
+
+	// --- 렌더링 시작 ---
+	glClearColor(currentSkyColor.r, currentSkyColor.g, currentSkyColor.b, 1.0f); // 배경 초기화색도 맞춤
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
+	// change view & projection matrix
+	// draw main screen
+	if (myMainCamera) {
+		myMainCamera->ChangeViewMat();
+		SetProjMatMain();
+	}
+
+	// 1. 지형 및 객체 렌더링
+	glUseProgram(mainShader);
+	glUniformMatrix4fv(glGetUniformLocation(mainShader, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
+	glUniformMatrix4fv(glGetUniformLocation(mainShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
+	glUniform3fv(glGetUniformLocation(mainShader, "lightPos"), 1, glm::value_ptr(lightPos));
+	glm::vec3 cameraPos = myMainCamera->GetEye();
+	glUniform3fv(glGetUniformLocation(mainShader, "viewPos"), 1, glm::value_ptr(cameraPos));
+	glUniform3fv(glGetUniformLocation(mainShader, "lightColor"), 1, glm::value_ptr(lightColor));
+
+	glBindVertexArray(cubeVAO);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, grassTexture);
+
+	GLint modelLoc = glGetUniformLocation(mainShader, "model");
+	GLint uvScaleLoc = glGetUniformLocation(mainShader, "uvScale");
+
+	for (const auto& chunk : renderList) {
+		glm::mat4 model = glm::mat4(1.0f);
+		float h = (float)chunk.height;
+		float totalH = h + 1.0f;
+		float centerY = (h / 2.0f) - 0.5f;
+
+		model = glm::translate(model, glm::vec3(chunk.x, centerY, chunk.z));
+		model = glm::scale(model, glm::vec3(chunk.w * BLOCK_SIZE, totalH, chunk.d * BLOCK_SIZE));
+
+		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+		glUniform2f(uvScaleLoc, chunk.w * 0.5f, chunk.d * 0.5f);
+		glDrawArrays(GL_TRIANGLES, 0, 36);
+	}
+
+	if (myTank) {
+		myTank->DrawAllPart("main");
+	}
+	if (!myBullets.empty()) {
+		for (auto r : myBullets) {
+			r->Draw("main");
+		}
+	}
+	if (!myMonsters.empty()) {
+		for (auto r : myMonsters) {
+			r->Draw("main");
+		}
+	}
+	if (myBoss) {
+		myBoss->Draw("main");
+	}
+	if (myStage) {
+		myStage->DrawStage("main");
+	}
+	if (!myIces.empty()) {
+		for (auto r : myIces) {
+			r->Draw("main");
+		}
+	}
+
+	// 2. 스카이박스 렌더링
+	glDepthFunc(GL_LEQUAL);
+	glUseProgram(skyboxShader);
+
+	// [핵심] 계산된 하늘 색상을 셰이더로 전달
+	glUniform3fv(glGetUniformLocation(skyboxShader, "skyColor"), 1, glm::value_ptr(currentSkyColor));
+
+	glm::mat4 viewSky = glm::mat4(glm::mat3(gViewMat));
+	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(viewSky));
+	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
+
+	glBindVertexArray(skyboxVAO);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
+	glDrawArrays(GL_TRIANGLES, 0, 36);
+	glDepthFunc(GL_LESS);
+
+	if (myTank && myTank->GetHP() <= 0.0f) {
+		currentScene = STATE_FAILURE;
+		glutSetCursor(GLUT_CURSOR_INHERIT);
+	}
+
+	// 3. 인게임 UI 그리기
+	if (myTank && !myBoss) {
+		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
+		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
+		DrawInGameUI(inGameTime,myTank->GetHP(),100.0f , 0, 0, SCR_WIDTH, SCR_HEIGHT);
+	}
+	else if (myTank && myBoss) {
+		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
+		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
+		DrawInGameUI(inGameTime, myTank->GetHP(), 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+	}
+	glutSwapBuffers();
+}
+
+// =============================================================================
+// 키보드 · 마우스
+// =============================================================================
+void ClientApp::Keyboard(unsigned char key)
+{
+	if (HandleTestKeys(key)) return;
+
+	switch (currentScene) {
+	case STATE_TITLE:   KeyTitle(key);    return;
+	case STATE_FAILURE:
+	case STATE_CLEAR:   KeyResult(key);   return;
+	default:            KeyPlayDown(key); return;
+	}
+}
+
+void ClientApp::KeyboardUp(unsigned char key)
+{
+	KeyPlayUp(key);     // 기존과 같이 씬과 상관없이 처리 (뗀 키는 항상 비트를 끈다)
+}
+
+// [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
+bool ClientApp::HandleTestKeys(unsigned char key)
+{
+	if (key == 't') {                       // HELLO 전송
+		MsgEnterLobby hello;
+
+		std::memset(hello.nickname, 0, sizeof(hello.nickname));
+
+		const char* name = "Player1";
+		size_t nameLen = std::strlen(name);
+		if (nameLen >= sizeof(hello.nickname))
+			nameLen = sizeof(hello.nickname) - 1;
+
+		std::memcpy(hello.nickname, name, nameLen);
+
+		hello.protocolVersion = PROTOCOL_VERSION;
+
+		m_net.SendFrame(msg_Hello, &hello);
+		return true;
+	}
+	if (key == 'r') {                       // READY 전송
+		MsgReady message{};
+		message.ready = 1; // 준비 취소는 0
+		m_net.SendFrame(msg_Ready, &message);
+		return true;
+	}
+	if (key == 'p') {                       // ClientWorld 상태 출력 (POSE 수신 확인용)
+		m_world.LogPlayers();
+		return true;
+	}
+	return false;
+}
+
+// 타이틀 화면: 스페이스바 → 게임 시작
+void ClientApp::KeyTitle(unsigned char key)
+{
+	if (key == ' ') {
+		currentScene = STATE_PLAY;
+		gameStartTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+
+		ResetGame();
+
+		glutSetCursor(GLUT_CURSOR_NONE);
+	}
+	if (key == 'q') {
+		glutLeaveMainLoop();
+	}
+}
+
+// 실패·클리어 화면: 스페이스바 → 타이틀로
+void ClientApp::KeyResult(unsigned char key)
+{
+	if (key == ' ') {
+		currentScene = STATE_TITLE;
+	}
+	if (key == 'q') {
+		glutLeaveMainLoop();
+	}
+}
+
+void ClientApp::KeyPlayDown(unsigned char key)
+{
+	m_input.OnKeyDown(key);                 // 서버로 보낼 INPUT 비트
+
+	switch (key) {                          // 로컬 탱크 조작 (서버 판정 전까지 유지)
+	case 'w':
+		if (myTank) myTank->SetIsFront(true);
+		break;
+	case 's':
+		if (myTank) myTank->SetIsBack(true);
+		break;
+	case 'a':
+		if (myTank) myTank->SetIsLeft(true);
+		break;
+	case 'd':
+		if (myTank) myTank->SetIsRight(true);
+		break;
+	case ' ':
+		if (myTank) myTank->SetIsJumping(true);
+		break;
+	case 'q':
+		glutLeaveMainLoop();
+		break;
+	}
+	glutPostRedisplay();
+}
+
+void ClientApp::KeyPlayUp(unsigned char key)
+{
+	m_input.OnKeyUp(key);                   // 점프 키를 뗀 상태도 보내야 함
+
+	switch (key) {
+	case 'w':
+		if (myTank) myTank->SetIsFront(false);
+		break;
+	case 's':
+		if (myTank) myTank->SetIsBack(false);
+		break;
+	case 'a':
+		if (myTank) myTank->SetIsLeft(false);
+		break;
+	case 'd':
+		if (myTank) myTank->SetIsRight(false);
+		break;
+	}
+	glutPostRedisplay();
+}
+
+void ClientApp::Mouse(int button, int state)
+{
+	if (button == GLUT_LEFT_BUTTON) {
+		if (state == GLUT_DOWN) {
+			myTank->attack();
+		}
+	}
+	glutPostRedisplay();
+}
+
+void ClientApp::PassiveMotion(int x, int y)
+{
+	// 화면 중앙 좌표 계산
+	int centerX = SCR_WIDTH / 2;
+	int centerY = SCR_HEIGHT / 2;
+
+	// 1. 만약 마우스가 이미 중앙에 있다면 계산할 필요 없음 
+	// (glutWarpPointer로 인해 호출된 경우 무시)
+	if (x == centerX && y == centerY) return;
+
+	// 2. 중앙을 기준으로 얼마나 움직였는지 차이(Offset) 계산
+	float xoffset = (float)(x - centerX);
+	float yoffset = (float)(centerY - y); // Y좌표는 위로 갈수록 작아지므로 반대로 계산
+
+	// 3. 감도 적용 및 각도 업데이트
+	float sensitivity = 0.1f;
+	xoffset *= sensitivity;
+	yoffset *= sensitivity;
+
+	// 마우스 움직임 방향대로 카메라 회전 (이전 요청 반영: -= 사용)
+	yaw -= xoffset;
+	pitch -= yoffset;
+
+	// 각도 제한
+	if (pitch > 89.0f) pitch = 89.0f;
+	if (pitch < 5.0f) pitch = 5.0f;
+
+	// 4. [핵심] 마우스를 다시 화면 중앙으로 강제 이동
+	glutWarpPointer(centerX, centerY);
+}
+
+// =============================================================================
+// 타이머 (약 60fps)
+// =============================================================================
+void ClientApp::Timer()
+{
+	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
+
+	if (currentScene != STATE_PLAY) {
+		glutPostRedisplay();
+		glutTimerFunc(16, OnTimer, 0);
+		return;
+	}
+	if (gIsRunning) {                       // 기존과 같이 gIsRunning 이 꺼지면 타이머를 다시 걸지 않음
+		UpdatePlay();
+		glutPostRedisplay();
+		glutTimerFunc(16, OnTimer, 0);
+	}
+}
+
+void ClientApp::UpdatePlay()
+{
+	if (myTank) myTank->Update();
+	if (!myBullets.empty()) {
+		for (auto r : myBullets) {
+			r->Update();
+		}
+	}
+	if (!myMonsters.empty()) {
+		for (auto r : myMonsters) {
+			r->Update();
+		}
+	}
+	ManageMonsterSpawning();
+	if (myBoss) myBoss->Update();
+	if (myStage) {
+		float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+		if (currTime - gStageStart >= gStageDuration) {
+			delete myStage;
+			myStage = nullptr;
+		}
+	}
+	if (!myIces.empty()) {
+		for (auto r : myIces) {
+			r->Update();
+		}
+	}
+	if (myMainCamera) myMainCamera->UpdateVectors();
+
+	if (gAssembleActive && gAssembleTime) {
+		for (auto r : myMonsters) {
+			if (r->IsAtOrigin()) {
+				r->SetDestroyed(true);
+				gAssembleCount += 1;
+				// 처음으로 기본 몬스터가 원점에 도달한 경우
+				// boss 몬스터를 생성
+				if (gAssembleCount == 1 && myBoss == nullptr) {
+					CreateBoss();
+				}
+			}
+		}
+
+		if (gAssembleCount >= 1 && myBoss != nullptr) {
+			myBoss->IncreaseSize(gAssembleCount);
+		}
+
+		if (myMonsters.empty()) {
+			gAssembleActive = false;
+			// std::cout << "### All assembled ###" << std::endl;
+			std::cout << "basic monster count : " << gAssembleCount << std::endl;
+		}
+	}
+
+	RemoveDestroyed(myBullets);
+	RemoveDestroyed(myMonsters);
+	RemoveDestroyed(myIces);
+	if (myBoss) {
+		if (myBoss->GetDestroyed()) {
+			delete myBoss;
+			myBoss = nullptr;
+			currentScene = STATE_CLEAR;
+			glutSetCursor(GLUT_CURSOR_INHERIT);
+		}
+	}
+}
