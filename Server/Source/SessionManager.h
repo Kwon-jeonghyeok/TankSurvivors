@@ -29,8 +29,6 @@ struct RoundUdpTarget
 	std::uint64_t token;          // POSE 헤더에 넣을 받는 사람의 token
 	std::uint32_t ip;             // UDP_BIND 로 확인된 주소 (네트워크 순서)
 	std::uint16_t port;
-	std::uint32_t lastInputSeq;   // 세션에 저장된 최신 입력
-	std::uint8_t  inputBits;
 };
 
 // 서버 메인 스레드가 소유한다. 소켓과 송수신 버퍼는 통신 스레드가 관리한다.
@@ -73,11 +71,7 @@ public:
 	bool BeginClosing(int clientId);
 	void OnChannelCleaned(int clientId, SessionChannel channel);
 
-	// UDP INPUT: 이전보다 seq 가 클 때만 반영한다 (늦게 온·중복 패킷은 false)
-	bool OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits);
-	// 서버 이동 판정(11/10)이 매 틱 읽어 간다
-	bool TryGetInput(int clientId, std::uint8_t& outKeyBits) const;
-	// 이번 판 참가자 중 UDP_BIND 가 끝났고 나가는 중이 아닌 세션 목록 (판이 시작 전이면 빈 목록)
+	// Frozen round participants who are InGame and have a bound UDP address.
 	std::vector<RoundUdpTarget> GetRoundUdpTargets() const;
 private:
 	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.

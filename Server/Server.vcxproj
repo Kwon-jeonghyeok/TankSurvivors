@@ -139,6 +139,7 @@
   <ItemGroup>
     <ClCompile Include="Source\GameServer.cpp" />
     <ClCompile Include="Source\main.cpp" />
+    <ClCompile Include="Source\MovementSystem.cpp" />
     <ClCompile Include="Source\ServerWorld.cpp" />
     <ClCompile Include="Source\Session.cpp" />
     <ClCompile Include="Source\SessionManager.cpp" />
@@ -154,9 +155,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\GameServer.h" />
+    <ClInclude Include="Source\MovementSystem.h" />
     <ClInclude Include="Source\ServerWorld.h" />
     <ClInclude Include="Source\Session.h" />
     <ClInclude Include="Source\SessionManager.h" />
+    <ClInclude Include="Source\Systems.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TcpThread.h" />
     <ClInclude Include="Source\Terrain.h" />

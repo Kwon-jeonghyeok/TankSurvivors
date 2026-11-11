@@ -22,8 +22,10 @@ public:
     void RemovePlayer(PlayerId playerId);                   // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.
     void Tick(float deltaSeconds);                          // 한 틱만큼 이동·충돌·전투를 갱신한다.
     void Reset();                                           // 게임이 끝나면 플레이어·탄환 등 이번 판의 상태를 비운다.
-    // 세션에 저장된 최신 입력을 이번 틱 계산에 쓰도록 넘겨받는다. 없는 플레이어면 false
+    // Store newer input for an existing tank. Return false for missing or stale input.
     bool SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq);
+    // Read the current input for change-only logging. Preserve output on failure.
+    bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
 
 private:
 

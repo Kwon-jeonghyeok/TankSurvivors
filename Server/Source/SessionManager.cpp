@@ -201,27 +201,23 @@ bool SessionManager::TryGetIdentity(int clientId, SessionIdentity& outIdentity) 
     return true;
 }
 
-bool SessionManager::OnInput(int clientId, std::uint32_t seq, std::uint8_t keyBits)
+bool SessionManager::TryGetState(int clientId, SessionState& outState) const
 {
     auto it = m_sessions.find(clientId);
     if (it == m_sessions.end())
         return false;
 
-    Session& session = it->second;
-    if (seq <= session.m_lastInputSeq)
-        return false;                   // 늦게 도착했거나 같은 패킷 → 과거 입력으로 되돌리지 않는다
-
-    session.m_lastInputSeq = seq;
-    session.m_inputBits = keyBits;
+    outState = it->second.m_state;
     return true;
 }
 
-bool SessionManager::TryGetInput(int clientId, std::uint8_t& outKeyBits) const
+bool SessionManager::TryGetPlayerId(int clientId, int& outPlayerId) const
 {
     auto it = m_sessions.find(clientId);
-    if (it == m_sessions.end() || !it->second.m_udpBound)
+    if (it == m_sessions.end() || !it->second.m_hasIdentity)
         return false;
-    outKeyBits = it->second.m_inputBits;
+
+    outPlayerId = it->second.m_identity.playerId;
     return true;
 }
 
@@ -323,17 +319,15 @@ std::vector<RoundUdpTarget> SessionManager::GetRoundUdpTargets() const
             continue;                                   // 이미 삭제된 세션
 
         const Session& session = it->second;
-        if (session.m_state == SessionState::Closing || !session.m_udpBound)
-            continue;                                   // 나가는 중이거나 UDP 주소를 모름
+        if (session.m_state != SessionState::InGame || !session.m_udpBound)
+            continue;
 
         targets.push_back({
             clientId,
             session.m_identity.playerId,
             session.m_identity.token,
             session.m_udpIp,
-            session.m_udpPort,
-            session.m_lastInputSeq,
-            session.m_inputBits });
+            session.m_udpPort });
     }
     return targets;
 }

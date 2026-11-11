@@ -36,7 +36,7 @@ void ServerWorld::RemovePlayer(PlayerId playerId)
 
 void ServerWorld::Tick(float deltaSeconds)
 {
-
+    m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
 }
 
 void ServerWorld::Reset()
@@ -49,8 +49,18 @@ bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_
     for (Tank& tank : m_tanks)
     {
         if (tank.GetPlayerId() == playerId)
+            return tank.TrySetInput(keyBits, inputSeq);
+    }
+    return false;
+}
+
+bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
+{
+    for (const Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
         {
-            tank.SetInput(keyBits, inputSeq);
+            outKeyBits = tank.GetInputBits();
             return true;
         }
     }

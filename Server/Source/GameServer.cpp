@@ -106,10 +106,6 @@ void GameServer::UpdateGame(float dt)
 
 	++m_serverTick;
 
-	// ② 입력 전달: 세션에 저장된 최신 입력 → 월드
-	for (const RoundUdpTarget& t : targets)
-		m_world.SetInput(t.playerId, t.inputBits, t.lastInputSeq);
-
 	// ③ 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
 	m_world.Tick(dt);
 
@@ -340,9 +336,20 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	}
 
 
-	// (3) INPUT: 최신 입력만 세션에 저장 (이동 판정은 UpdateGame 에서 11/10 구현)
+	// (3) INPUT: validate the session, then store the latest input in the world.
 	if (uev.type == msg_UserInput)
 	{
+		SessionState state;
+		if (!m_sessionManager.TryGetState(clientId, state) ||
+			state != SessionState::InGame)
+		{
+			return;
+		}
+
+		int playerId = 0;
+		if (!m_sessionManager.TryGetPlayerId(clientId, playerId))
+			return;
+
 		uint8_t keyBits = 0;
 		if (!DecodeInput(uev.payload, uev.len, keyBits))
 		{
@@ -351,9 +358,10 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 		}
 
 		uint8_t before = 0;
-		m_sessionManager.TryGetInput(clientId, before);
-		if (!m_sessionManager.OnInput(clientId, uev.seq, keyBits))
-			return;                                  // 늦게 온·중복 패킷 (조용히 버림)
+		if (!m_world.TryGetInput(playerId, before))
+			return;
+		if (!m_world.SetInput(playerId, keyBits, uev.seq))
+			return;
 
 		if (keyBits != before)                       // 30Hz 로그 폭주 방지: 바뀔 때만 출력
 			net::Log("GameServer", "INPUT clientId=%d seq=%u keys=[%c%c%c%c%c]",

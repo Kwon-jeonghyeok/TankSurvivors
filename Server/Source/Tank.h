@@ -18,7 +18,8 @@ class Tank
 public:
     Tank(int playerId, float x, float y, float z, float yaw, float hp);
 
-    void SetInput(std::uint8_t bits, std::uint32_t seq);
+    // Accept the first input, then only newer sequence numbers.
+    bool TrySetInput(std::uint8_t bits, std::uint32_t seq);
 
     int GetPlayerId() const { return m_state.playerId; }
     float GetHp() const { return m_state.hp; }
@@ -31,6 +32,7 @@ public:
 
 private:
     PlayerState m_state;
+    bool m_hasInput = false;
 
     float m_forwardSpeed = 0.0f;
     float m_verticalSpeed = 0.0f;
