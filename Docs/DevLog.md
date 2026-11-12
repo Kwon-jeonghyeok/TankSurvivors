@@ -288,3 +288,49 @@
   - 공용: 메시지 타입·구조체와 인코딩·디코딩 분기를 소스에서 확인
 - 문제·메모:
   - BASELINE의 초기 위치·회전·HP를 화면에 그리는 `Tank` 객체에 연결하는 작업이 남아 있음
+
+  
+## 2026-11-12 (목)
+### 권정혁
+- 작업: 위치 보간·수신 적용·3인 이동 동기화
+  - 한 줄 요약: 서버가 계산한 위치(POSE)를 받아 보간하고, 내 탱크와 다른 플레이어 탱크가 모두 서버 위치를 따라가게 함 → 각 클라 화면에서 3대가 같은 위치로 부드럽게 움직임
+    - ⚠️ **시험용 적 비활성 상태로 올림** (이동 동기화를 확인하기 쉽게 몬스터·보스가 나오지 않음)
+    - 다시 켜는 법: 전체 검색(`Ctrl+Shift+F`)으로 `[테스트 11/12]` 를 찾아 아래 3곳의 주석을 풀면 됨
+      | 파일 | 함수 | 주석 처리한 코드 |
+      |---|---|---|
+      | `Client/Source/ClientApp.cpp` | `ClientApp::Init()` | 시작 몬스터 `CreateMonster` 반복문 (8줄 × 10회) |
+      | `Client/Source/ClientApp.cpp` | `ClientApp::UpdatePlay()` | `ManageMonsterSpawning();` (주기 스폰) |
+      | `Client/Source/MyUtils.cpp` | `ResetGame()` | `CreateMonster(GetRandomSpawnPos(), false);` (게임 시작 1마리) |
+    - 보스는 몬스터가 원점에 모여야 생기므로 위 3곳만 풀면 보스도 다시 나옴
+    - 전투를 서버로 옮기는 작업(11/13~)에서 서버 스폰으로 바꿀 때 이 3곳을 정리
+  - 클라이언트(Client)
+    - `ClientWorld`
+      - `PoseSample` 에 받은 시각 `recvMs`(GetTickCount64) 추가, `ApplyPose(snap, recvMs)` 로 변경
+      - `Interpolate(nowMs)` 구현: 진행률 `t = (지금 - latest 도착) / (latest 도착 - prev 도착)` (0~1 로 자름)
+        - 위치는 선형 보간, yaw 는 차이를 -180~180 으로 바꿔 짧은 쪽으로 보간 (359°→1° 가 2° 회전)
+        - t 는 1 에서 멈춤 → 다음 POSE 가 늦어도 앞질러 예측하지 않음 (화면은 서버보다 한 간격 ≈33ms 늦음)
+      - 결과는 `WorldPlayer::renderPos`·`renderYaw` 에 저장, `FindLocalPlayer()`·`GetPlayers()` 추가
+      - `WorldPlayer::tank` 제거: 화면 객체는 ClientApp 이 소유 (ClientWorld 는 서버 값만 다룸, Clear 시 수명 문제 방지)
+    - `Tank`
+      - `SetNetTarget(pos, yawDeg)` 추가: 한 번 호출하면 로컬 이동 계산 대신 서버 목표를 따라감 (네트워크 모드)
+      - `SetNetTransMat()`: "현재 → 목표" 차이로 이동·회전 행렬을 만들어 기존 누적 구조(모델 행렬·center·frontVec)를 그대로 사용
+      - 생성자에 `ownsCamera` 인자 추가 (기본 true). 다른 플레이어 탱크는 메인 카메라를 만들거나 덮어쓰지 않음
+      - 네트워크 모드에서는 로컬 낙하 리스폰(y < -30) 생략
+    - `ClientApp`
+      - 내 탱크: `UpdatePlay()` 에서 `Interpolate` → `myTank->SetNetTarget` → `Update`
+      - 다른 플레이어 탱크: `StartPlay()` 의 `ResetGame()` 뒤에 playerId 별 `Tank` 생성 (`CreateRemoteTanks`), 매 프레임 보간 위치 적용, `DrawPlay()` 에서 그림
+      - Alt + 왼쪽 클릭으로 마우스 고정 켜기/끄기 (`SetMouseLocked`). 고정이 풀리면 커서 표시·카메라 회전 중지·클릭 공격 안 함 → 클라 여러 개를 띄워 창 전환 가능
+    - `MyUtils`: `CreateTankObject(ownsCamera)` 로 탱크 생성 분리, `CreateTank()` 는 이를 호출
+- 브랜치 / PR: `feature/jh-interp`, PR #번호
+- 검증:
+  - Debug 빌드 O
+  - 서버 1 + 클라 3: t → r 후 자동 시작, 각 창에 탱크 3대가 서버 시작 위치(x = -4, 0, 4)에 표시
+  - 한 클라에서 이동·회전·점프 → 다른 두 창에서 같은 경로로 부드럽게 따라옴, 359°↔0° 회전 시 튐 없음
+  - Alt+클릭으로 창 전환 확인
+- 문제·메모:
+  -   - 이동만 서버 판정. 몬스터·보스·발사·피격·HP·포탑 조준·게임 시간은 아직 클라마다 따로 계산 (적을 다시 켜면 각자 자기 적과 싸움)
+  - 네트워크 모드에서는 넉백·얼음 정지가 탱크 위치에 적용되지 않음, 서버 이동에 스테이지 충돌 없음 → 전투를 서버로 옮길 때 함께 처리 필요
+  - 판 재시작 불가: 판 시작 후 `m_roundClientIds` 를 비우는 곳이 없어(`ReturnToLobby` 미구현) 전원이 나간 뒤 다시 접속하면 READY 거절 → 일정대로 11/26 로비 복귀 때 구현 (시험은 판마다 서버 재시작)
+  - UDP 는 아직 큐(`NetQueue`) 사용, 최신값 보관함 머지 시 `ProcessUdpPackets()` 의 "가장 새 POSE 고르기"만 `Take` 로 교체하면 됨 (`ApplyPose` 이후는 변경 없음)
+  - 점프는 UDP INPUT 비트라 한 틱(33ms) 안에 눌렀다 떼면 빠질 수 있음 → 계획서대로 점프·발사를 TCP 요청으로 옮길지 결정 필요
+  - 탱크 3대의 색이 같아 구분이 어려움 (플레이어별 색 구분은 추후)
