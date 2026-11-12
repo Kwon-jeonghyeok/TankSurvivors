@@ -5,9 +5,9 @@
 void ServerWorld::PrepareRound(
     std::uint32_t terrainSeed, const std::vector<PlayerId>& playerIds)
 {
-    m_players.reserve(playerIds.size());
+    m_tanks.reserve(playerIds.size());
     m_terrain.Generate(terrainSeed);
-    m_players.clear();
+    m_tanks.clear();
 
     constexpr float SPAWN_SPACING = 4.0f;
     constexpr float SPAWN_Z = 0.0f;
@@ -20,7 +20,7 @@ void ServerWorld::PrepareRound(
     {
         const float x = firstX + static_cast<float>(i) * SPAWN_SPACING;
         const float y = m_terrain.GetHeight(x, SPAWN_Z);
-        m_players.push_back({ playerIds[i], x, y, SPAWN_Z, INITIAL_YAW, INITIAL_HP });
+        m_tanks.emplace_back(playerIds[i], x, y, SPAWN_Z, INITIAL_YAW, INITIAL_HP);
     }
 }
 
@@ -36,7 +36,7 @@ void ServerWorld::RemovePlayer(PlayerId playerId)
 
 void ServerWorld::Tick(float deltaSeconds)
 {
-
+    m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
 }
 
 void ServerWorld::Reset()
@@ -46,12 +46,21 @@ void ServerWorld::Reset()
 
 bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq)
 {
-    for (PlayerState& player : m_players)
+    for (Tank& tank : m_tanks)
     {
-        if (player.playerId == playerId)
+        if (tank.GetPlayerId() == playerId)
+            return tank.TrySetInput(keyBits, inputSeq);
+    }
+    return false;
+}
+
+bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
+{
+    for (const Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
         {
-            player.inputBits = keyBits;
-            player.lastInputSeq = inputSeq;
+            outKeyBits = tank.GetInputBits();
             return true;
         }
     }

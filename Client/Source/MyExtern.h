@@ -95,16 +95,18 @@ extern int gAssembleCount;
 extern float gStageStart;
 extern float gStageDuration;
 
+//TODO: 삭제
 // [UI 시스템 추가]
-enum GameState {
-    STATE_TITLE,
-    STATE_PLAY,
-    STATE_FAILURE,
-    STATE_CLEAR
-};
+//enum GameState {
+//    STATE_TITLE,
+//    STATE_PLAY,
+//    STATE_FAILURE,
+//    STATE_CLEAR
+//};
 
 
-extern int currentScene;       // 현재 게임 상태
+//TODO: 삭제
+//extern int currentScene;       // 현재 게임 상태
 extern float gameStartTime;    // 게임이 실제로 시작된 시간 (타이틀에서 보낸 시간 제외)
 extern GLuint titleTexture;    // 타이틀 화면 이미지
 extern GLuint failTexture;

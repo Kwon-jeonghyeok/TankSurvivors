@@ -57,36 +57,11 @@ int GameServer::Run()
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
-			case NET_RECEIVED: {
-				
-				switch (ev.msgType)
-				{
-				case MSG_LEAVE:
-					net::Log("GameServer","id %d 나가기 통지", ev.clientId);
-					break;
 
-				case msg_Hello:
-					HandleHelloMessage(ev);
-					break;
-
-				case msg_Ready:
-					HandleReadyMessage(ev);
-					break;
-
-				default:
-					net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
-						ev.clientId, static_cast<unsigned int>(ev.msgType), ev.len, ev.data);
-
-					char frame[TCP_MAX_FRAME];
-					int n = BuildTcpFrame(ev.msgType, ev.data, ev.len, frame, sizeof(frame));
-
-					if (n > 0)
-						SendToClient(m_tcpChannel, ev.clientId, frame, n);
-
-					break;
-				}
+			case NET_RECEIVED:
+				HandleTcpPacket(ev);
 				break;
-			}
+			
 			case NET_DISCONNECTED:
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
@@ -124,41 +99,39 @@ int GameServer::Run()
 
 void GameServer::UpdateGame(float dt)
 {
-	// ① 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
+	// 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
 	const std::vector<RoundUdpTarget> targets = m_sessionManager.GetRoundUdpTargets();
 	if (targets.empty())
 		return;
 
 	++m_serverTick;
 
-	// ② 입력 전달: 세션에 저장된 최신 입력 → 월드
-	for (const RoundUdpTarget& t : targets)
-		m_world.SetInput(t.playerId, t.inputBits, t.lastInputSeq);
-
-	// ③ 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
 	m_world.Tick(dt);
 
-	// ④ 결과 위치를 참가자 전원에게
+	// 결과 위치를 참가자 전원에게
 	BroadcastPose(targets);
 }
 
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
 	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
-	const auto& players = m_world.GetPlayers();
+	const auto& tanks = m_world.GetTanks();
 	PoseSnapshot snap;
 	snap.serverTick = m_serverTick;
 	int count = 0;
-	for (const auto& p : players)
+	for (const Tank& tank : tanks)
 	{
-		if (count >= POSE_MAX_PLAYERS) break;
+		if (count >= POSE_MAX_PLAYERS)
+			break;
+
+		const PlayerState& state = tank.GetState();
 		PlayerPose& e = snap.players[count++];
-		e.playerId = p.playerId;
-		e.pos[0] = p.x;
-		e.pos[1] = p.y;
-		e.pos[2] = p.z;
-		e.yaw = p.yaw;
-		e.lastInputSeq = p.lastInputSeq;
+		e.playerId = state.playerId;
+		e.pos[0] = state.pos[0];
+		e.pos[1] = state.pos[1];
+		e.pos[2] = state.pos[2];
+		e.yaw = state.yaw;
+		e.lastInputSeq = state.lastInputSeq;
 	}
 
 	char payload[UDP_MAX_PAYLOAD];
@@ -281,6 +254,42 @@ void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool c
 	SendToClient(ch, clientId, frame, n, closeAfterSend);
 }
 
+void GameServer::HandleTcpPacket(NetEvent& ev)
+{
+	switch (ev.msgType)
+	{
+	case MSG_LEAVE:
+		net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+		break;
+
+	case msg_Hello:
+		HandleHelloMessage(ev);
+		break;
+
+	case msg_Ready:
+		HandleReadyMessage(ev);
+		break;
+
+	case msg_BaselineAck:
+		HandleBaselineAckMessage(ev);
+		break;
+
+	default:
+		net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
+			ev.clientId, static_cast<unsigned int>(ev.msgType),
+			ev.len, ev.data);
+
+		char frame[TCP_MAX_FRAME];
+		const int frameLen = BuildTcpFrame(
+			ev.msgType, ev.data, ev.len, frame, sizeof(frame));
+
+		if (frameLen > 0)
+			SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+
+		break;
+	}
+}
+
 void GameServer::HandleUdpPacket(const UdpEvent& uev)
 {
 	char addr[INET_ADDRSTRLEN];
@@ -326,9 +335,20 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	}
 
 
-	// (3) INPUT: 최신 입력만 세션에 저장 (이동 판정은 UpdateGame 에서 11/10 구현)
+	// (3) INPUT: validate the session, then store the latest input in the world.
 	if (uev.type == msg_UserInput)
 	{
+		SessionState state;
+		if (!m_sessionManager.TryGetState(clientId, state) ||
+			state != SessionState::InGame)
+		{
+			return;
+		}
+
+		int playerId = 0;
+		if (!m_sessionManager.TryGetPlayerId(clientId, playerId))
+			return;
+
 		uint8_t keyBits = 0;
 		if (!DecodeInput(uev.payload, uev.len, keyBits))
 		{
@@ -337,9 +357,10 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 		}
 
 		uint8_t before = 0;
-		m_sessionManager.TryGetInput(clientId, before);
-		if (!m_sessionManager.OnInput(clientId, uev.seq, keyBits))
-			return;                                  // 늦게 온·중복 패킷 (조용히 버림)
+		if (!m_world.TryGetInput(playerId, before))
+			return;
+		if (!m_world.SetInput(playerId, keyBits, uev.seq))
+			return;
 
 		if (keyBits != before)                       // 30Hz 로그 폭주 방지: 바뀔 때만 출력
 			net::Log("GameServer", "INPUT clientId=%d seq=%u keys=[%c%c%c%c%c]",
@@ -517,11 +538,11 @@ void GameServer::TryBeginBaseline()
 	m_world.PrepareRound(terrainSeed, playerIds);
 
 	// 월드의 플레이어 수가 BASELINE 규약에서 허용하는 범위인지 확인.
-	const auto& players = m_world.GetPlayers();
-	if (players.size() < 2 || players.size() > BASELINE_MAX_PLAYERS)
+	const auto& tanks = m_world.GetTanks();
+	if (tanks.size() < 2 || tanks.size() > BASELINE_MAX_PLAYERS)
 	{
 		net::Log("GameServer",
-			"BASELINE 참가 인원 오류: %zu명", players.size());
+			"BASELINE 참가 인원 오류: %zu명", tanks.size());
 		return;
 	}
 
@@ -529,19 +550,20 @@ void GameServer::TryBeginBaseline()
 	MsgBaseline baseline{};
 	baseline.m_baselineId = baselineId;
 	baseline.m_terrainSeed = m_world.GetTerrainSeed();
-	baseline.m_playerCount = static_cast<std::uint8_t>(players.size());
+	baseline.m_playerCount = static_cast<std::uint8_t>(tanks.size());
 
 	for (int i = 0; i < baseline.m_playerCount; ++i)
 	{
-		const auto& source = players[i];
+		const Tank& tank = tanks[i];
+		const PlayerState& state = tank.GetState();
 		BaselinePlayer& target = baseline.m_players[i];
 
-		target.playerId = static_cast<std::uint32_t>(source.playerId);
-		target.pos[0] = source.x;
-		target.pos[1] = source.y;
-		target.pos[2] = source.z;
-		target.yaw = source.yaw;
-		target.hp = source.hp;
+		target.playerId = static_cast<std::uint32_t>(state.playerId);
+		target.pos[0] = state.pos[0];
+		target.pos[1] = state.pos[1];
+		target.pos[2] = state.pos[2];
+		target.yaw = state.yaw;
+		target.hp = state.hp;
 	}
 
 	// 참가자 전원에게 보낼 BASELINE 본문을 한 번만 인코딩.
@@ -573,5 +595,60 @@ void GameServer::TryBeginBaseline()
 	for (int clientId : clientIds)
 	{
 		SendToClient(m_tcpChannel, clientId, frame, frameLen);
+	}
+}
+
+void GameServer::HandleBaselineAckMessage(NetEvent& ev)
+{
+	if (ev.len != 4)
+	{
+		net::Log("GameServer",
+			"BASELINE_ACK 길이 오류: clientId=%d, len=%d",
+			ev.clientId, ev.len);
+		return;
+	}
+
+	MsgGeneral* decoded = nullptr;
+	const bool decodedOk = TcpCodecTryDecode(msg_BaselineAck, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+
+	const auto* ack = dynamic_cast<const MsgBaselineAck*>(message.get());
+	if (!decodedOk || ack == nullptr)
+	{
+		net::Log("GameServer",
+			"BASELINE_ACK 디코딩 실패: clientId=%d", ev.clientId);
+		return;
+	}
+
+	if (!m_sessionManager.OnBaselineAck(ev.clientId, ack->m_baselineId))
+		return;
+
+	net::Log("GameServer", "전원 초기 상태 적용 완료: baselineId=%u",
+		static_cast<unsigned int>(ack->m_baselineId));
+
+	// 이번 판 참가자에게 게임 시작 통지를 보낸다.
+	MsgGameStateChange startMessage{ state_gamestart };
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&startMessage, msg_Gamestatechange, payload);
+
+	if (payloadLen != 1)
+	{
+		net::Log("GameServer", "게임 시작 메시지 인코딩 실패");
+		return;
+	}
+
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_Gamestatechange, payload, payloadLen, frame, sizeof(frame));
+
+	if (frameLen <= 0)
+	{
+		net::Log("GameServer", "게임 시작 프레임 생성 실패");
+		return;
+	}
+
+	// 같은 시작 통지를 이번 판 참가자 전원에게 보낸다.
+	for (const auto& target : m_sessionManager.GetRoundUdpTargets())
+	{
+		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
 	}
 }

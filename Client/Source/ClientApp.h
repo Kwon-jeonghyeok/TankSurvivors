@@ -10,6 +10,15 @@
 //   - GLUT 콜백은 C 함수만 받으므로 static 함수(On*)가 s_instance 로 멤버 함수를 부른다.
 //   - 게임 전역(myTank 등)은 아직 MyExtern 에 그대로 두고 여기서 사용만 한다.
 // =============================================================================
+
+enum class SceneState
+{
+	Title,
+	Play,
+	Failure,
+	Clear
+};
+
 class ClientApp
 {
 public:
@@ -41,6 +50,8 @@ private:
 	void PassiveMotion(int x, int y);
 	void Timer();
 
+	void StartPlay();
+
 	// ---- 씬별 처리 ----
 	void DrawTitle();
 	void DrawFailure();
@@ -60,4 +71,6 @@ private:
 	ClientNet       m_net;
 	const char*     m_serverIp = "127.0.0.1";
 	int             m_serverPort = 9000;
+
+	SceneState m_currentScene = SceneState::Title;
 };
