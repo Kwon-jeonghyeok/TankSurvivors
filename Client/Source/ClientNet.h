@@ -1,6 +1,8 @@
 #pragma once
 #include "Net/NetInterface.h"   // NetChannels (winsock2.h 를 windows.h 보다 먼저)
 #include <cstdint>
+#include <functional>
+#include <utility>
 
 class ClientWorld;
 
@@ -27,6 +29,8 @@ public:
 	bool SendFrame(unsigned short type, void* message);                 // 메시지 객체 → 코덱 → TCP 프레임
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
+	void SetGameStartHandler(std::function<void()> handler);
+
 private:
 	void ProcessTcpEvents();
 	void ProcessUdpPackets();
@@ -52,4 +56,6 @@ private:
 	int           m_bindTries = 0;               // BIND 보낸 횟수
 	unsigned long long m_lastInputTick = 0;      // 마지막 INPUT 송신 시각
 	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
+
+	std::function<void()> m_gameStartHandler;
 };

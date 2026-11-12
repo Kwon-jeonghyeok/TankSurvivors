@@ -261,3 +261,30 @@
   - `MyExtern` 의 게임 전역(`myTank`·`myMonsters` 등)은 아직 전역. 서버 판정이 들어온 뒤 ClientWorld 로 옮길지 결정
   - `currentScene`·`gameStartTime` 전역은 `MyUtils` 가 사용해서 그대로 두고 정의 위치만 `ClientApp.cpp` 로 옮김
   - `ClientWorld::Interpolate` 는 아직 호출하지 않음 → 11/12 보간 작업 때 `ClientApp::UpdatePlay` 에서 호출
+
+## 2026-11-12 (목)
+### 이재민
+- 작업: BASELINE_ACK 기반 게임 시작 및 서버 탱크 이동·점프 처리
+  - 클라이언트(Client)
+    - BASELINE을 받으면 서버 시드로 맵을 생성하고, 참가자 초기 상태를 `ClientWorld`에 저장한 뒤 `baselineId`를 담은 `msg_BaselineAck`를 TCP로 전송
+    - 전역 `currentScene`을 `ClientApp::m_currentScene`으로 옮기고, 화면 상태를 `SceneState`로 관리
+    - `msg_Gamestatechange`의 본문 길이를 검사하고 디코딩한 뒤, `state_gamestart`를 받으면 `ClientApp`에 등록된 게임 시작 콜백 호출
+    - 서버 시작 신호와 타이틀의 스페이스 입력이 공통 `StartPlay()`를 사용하도록 정리. 게임 상태와 시작 시간을 초기화하고 `Play`로 전환
+  - 서버(Server)
+    - `BASELINE_ACK`의 본문 길이와 `baselineId`를 검사하고, 이번 라운드 참가자 전원의 ACK를 받으면 `Lobby`에서 `InGame`으로 전환한 뒤 `msg_Gamestatechange` 전송
+    - UDP 입력 수신 시 세션의 토큰·주소와 `InGame` 상태를 확인하고, `playerId`로 해당 `Tank`에 전달. 최신 입력과 순번은 `Tank`에 저장하고 중복되거나 늦게 도착한 입력은 거절
+    - `ServerWorld::Tick()`에서 `MovementSystem`을 호출해 W/S 가속·감속과 A/D 회전을 계산하고, 갱신한 위치·회전을 POSE에 반영
+    - 탱크 네 모서리의 지형 높이와 맵 경계를 검사해 X·Z 이동을 제한하고, 이동한 위치의 지면 높이를 기준으로 중력·낙하·착지 처리
+    - UDP `INPUT_JUMP`가 새로 눌렸을 때 접지 상태를 확인해 상승 속도를 부여. 키를 계속 누르고 있어도 착지 직후 다시 점프하지 않도록 처리
+    - 틱마다 탱크별 좌표를 출력하는 테스트 로그를 추가해 확인한 뒤 제거
+  - 공용(Shared)
+    - `Protocol.h`에 클라이언트 → 서버 메시지인 `msg_BaselineAck`와 `MsgBaselineAck` 추가
+    - 적용을 완료한 초기 상태의 ID를 `std::uint32_t m_baselineId`로 정의하고, 본문을 4바이트로 구성
+    - `TcpCodecEncode()`에서 `htonl()`로 ID를 기록하고, `TcpCodecTryDecode()`에서 `ntohl()`로 복원
+- 브랜치 / PR: `feature/jm-session-gamestart` (공용 ACK `185e2d9`, 서버 입력·이동 `1796c75`, `085b067`, `4f4034e`)
+- 검증:
+  - 클라이언트: 기존 기록에서 Debug·Release x64 빌드 성공 확인. 서버 시작 신호에 따른 2클라이언트 씬 전환 확인. 'p'를 눌러 로그를 통해 위치가 변하는지 확인.
+  - 서버: BASELINE_ACK 송수신과 `Lobby → InGame` 전환 기록 확인. 2클라이언트 테스트에서 UDP 입력, 참가자별 좌표, POSE 송신 로그 확인.
+  - 공용: 메시지 타입·구조체와 인코딩·디코딩 분기를 소스에서 확인
+- 문제·메모:
+  - BASELINE의 초기 위치·회전·HP를 화면에 그리는 `Tank` 객체에 연결하는 작업이 남아 있음
