@@ -1,7 +1,8 @@
-#include "Codec/TcpCodec.h"
+//#include "Codec/TcpCodec.h"
+#include "Codec/UdpCodec.h"
 #include <iostream>
 #pragma once
-
+/*
 void TestClass_Ping_Timecheck()
 {
 	void* input = new Ping_Timecheck();//data
@@ -135,11 +136,51 @@ void TestClass_UpgrSel()
 	MsgGeneral* output = nullptr;
 	TcpCodecTryDecode(msg_UpgradeSelect, buf, output);
 }
+*/
 
+void TestClass_Input()
+{
+	uint8_t temp = 13;
+	char* encoded;
+	UdpCodecEncode(&temp, msg_UserInput, encoded);
+	uint8_t output;
+	UdpCodecTryDecode(msg_UserInput, encoded, &output);
+}
+
+void TestClass_SnapShot()
+{
+	PoseSnapshot temp;
+	int count = 0;
+	{
+		PlayerPose& e = temp.players[count++];
+		e.playerId = 1;
+		e.pos[0] = 1.1;
+		e.pos[1] = 1.2;
+		e.pos[2] = 1.3;
+		e.yaw = 1.4;
+		e.lastInputSeq = 15000;
+	}
+	{
+		PlayerPose& e = temp.players[count++];
+		e.playerId = 2;
+		e.pos[0] = 2.1;
+		e.pos[1] = 2.2;
+		e.pos[2] = 2.3;
+		e.yaw = 2.4;
+		e.lastInputSeq = 25000;
+	}
+	temp.count = count;
+	char* encoded;
+	UdpCodecEncode(&temp, msg_PlayerPose, encoded);
+	GameSharedTypes* Output;
+	UdpCodecTryDecode(msg_PlayerPose, encoded, Output);
+	PoseSnapshot* downCastMain = static_cast<PoseSnapshot*>(Output);
+}
 
 int main(int argc, char* argv[])
 {
-	TestClass_UpgrSel();
+	//TestClass_Input();
+	TestClass_SnapShot();
 }
 
 //cpp 파일이 빌드 대상에서 제외되어 있거나, 클래스명/네임스페이스/호출 규약 등이 일치하지 않음?

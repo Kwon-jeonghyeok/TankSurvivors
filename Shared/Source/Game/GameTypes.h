@@ -20,6 +20,11 @@ enum InputBit : uint8_t
 };
 constexpr uint8_t INPUT_VALID_MASK = 0x1F;   // 쓰는 5비트
 
+//26-11-12 신승민
+//GameSharedTypes 추가: Codec이 출력해야 하는 클래스가 상속해야 함
+struct GameSharedTypes {
+};
+
 // ---- 플레이어 위치 1명분 (POSE 의 한 항목) -------------------------------------------
 struct PlayerPose
 {
@@ -30,7 +35,7 @@ struct PlayerPose
 };
 
 // ---- 한 시점의 플레이어 위치 묶음 (POSE 1개 = 이것 1개) -------------------------------
-struct PoseSnapshot
+struct PoseSnapshot : public GameSharedTypes
 {
 	uint32_t   serverTick = 0;
 	int        count = 0;
