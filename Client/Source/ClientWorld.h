@@ -30,6 +30,8 @@ struct WorldPlayer
 	bool          isLocal = false;     // WELCOME 으로 받은 내 ID 와 같으면 true
 	PoseSample    prev;                // 직전 POSE ┐ 11/12 보간
 	PoseSample    latest;              // 최신 POSE ┘
+	float         renderPos[3]{};      // Interpolate 결과: 이번 프레임에 그릴 위치
+	float         renderYaw = 0.0f;    // Interpolate 결과: 이번 프레임에 그릴 방향 (도, 0~360)
 	std::uint32_t lastInputSeq = 0;    // 서버가 반영한 내 입력 (왕복 확인용)
 	float         hp = 0.0f;
 	Tank* tank = nullptr;      // BASELINE 적용 때 연결 (이재민 TODO)
@@ -41,7 +43,7 @@ public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
 	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
-	void Interpolate(float dt);                            // 11/12: prev~latest 보간 → tank 적용
+	void Interpolate(std::uint64_t nowMs);                 // prev~latest 보간 → renderPos·renderYaw
 	void Clear();                                     // 연결 끊김·판 종료
 
 	bool HasRound() const { return m_baselineId != 0; }

@@ -523,6 +523,7 @@ void ClientApp::Timer()
 
 void ClientApp::UpdatePlay()
 {
+	m_world.Interpolate(GetTickCount64());   // 서버 위치 → 이번 프레임에 그릴 위치
 	if (myTank) myTank->Update();
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
