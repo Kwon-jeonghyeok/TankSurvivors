@@ -106,20 +106,7 @@ void GameServer::UpdateGame(float dt)
 
 	++m_serverTick;
 
-	// 월드 갱신 (이동·점프·낙하: 11/10 이재민 ServerWorld::Tick)
 	m_world.Tick(dt);
-
-	// 테스트용: 이번 틱이 끝난 뒤 탱크별 위치를 출력한다.
-	for (const Tank& tank : m_world.GetTanks())
-	{
-		const PlayerState& state = tank.GetState();
-
-		net::Log("GameServer",
-			"tick=%u playerId=%d pos=(%.3f, %.3f, %.3f)",
-			m_serverTick, state.playerId,
-			state.pos[0], state.pos[1], state.pos[2]);
-	}
-
 
 	// 결과 위치를 참가자 전원에게
 	BroadcastPose(targets);
