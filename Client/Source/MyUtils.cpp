@@ -290,7 +290,7 @@ void SetProjMatMain() {
 	gProjMat = glm::perspective(fovy, aspect, zNear, zFar);
 }
 
-void CreateTank() {
+Tank* CreateTankObject(bool ownsCamera) {
 	// Tank constructor param
 	Model* bottomModel = new Model;
 	read_obj_file("tank_bottom.obj", bottomModel);
@@ -304,8 +304,11 @@ void CreateTank() {
 	Model* barrelModel = new Model;
 	read_obj_file("tank_barrel.obj", barrelModel);
 
-	// create tank
-	myTank = new Tank(bottomModel, midModel, topModel, barrelModel);
+	return new Tank(bottomModel, midModel, topModel, barrelModel, ownsCamera);
+}
+
+void CreateTank() {
+	myTank = CreateTankObject(true);         // 내 탱크: 메인 카메라를 만든다
 }
 
 

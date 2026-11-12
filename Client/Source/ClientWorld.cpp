@@ -29,7 +29,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		for (int k = 0; k < 3; k++) p.renderPos[k] = p.latest.pos[k];
 		p.renderYaw = p.latest.yaw;
 
-		// TODO(이재민 BASELINE 적용): 이 플레이어의 Tank 생성·연결, 시작 위치·회전·HP 적용 → p.tank
+		// 화면 탱크는 ClientApp 이 게임 시작(StartPlay) 때 playerId 별로 만들어 이 값을 따라가게 한다
 		m_players.push_back(p);
 	}
 

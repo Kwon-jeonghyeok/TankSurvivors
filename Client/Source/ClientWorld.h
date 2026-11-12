@@ -10,7 +10,6 @@
 // =============================================================================
 
 struct MsgBaseline;          // Codec/Protocol.h
-class Tank;                  // 화면의 탱크 (11/12 에 연결)
 
 // 서버가 확정한 한 시점의 위치
 struct PoseSample
@@ -34,7 +33,6 @@ struct WorldPlayer
 	float         renderYaw = 0.0f;    // Interpolate 결과: 이번 프레임에 그릴 방향 (도, 0~360)
 	std::uint32_t lastInputSeq = 0;    // 서버가 반영한 내 입력 (왕복 확인용)
 	float         hp = 0.0f;
-	Tank* tank = nullptr;      // BASELINE 적용 때 연결 (이재민 TODO)
 };
 
 class ClientWorld
@@ -49,6 +47,7 @@ public:
 	bool HasRound() const { return m_baselineId != 0; }
 	const WorldPlayer* FindPlayer(int playerId) const;
 	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
+	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
 	void LogPlayers() const;                          // 시험용 (p 키)
 
 private:

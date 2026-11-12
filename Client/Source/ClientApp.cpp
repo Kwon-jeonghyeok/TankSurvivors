@@ -135,6 +135,7 @@ void ClientApp::StartPlay()
 		return;
 
 	ResetGame();
+	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
 
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
@@ -273,6 +274,7 @@ void ClientApp::DrawPlay()
 
 	if (myTank) {
 		myTank->DrawAllPart("main");
+		DrawRemoteTanks();
 	}
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
@@ -549,6 +551,7 @@ void ClientApp::UpdatePlay()
 			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
 	}
 	if (myTank) myTank->Update();
+	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Update();
@@ -611,5 +614,53 @@ void ClientApp::UpdatePlay()
 			m_currentScene = SceneState::Clear;
 			glutSetCursor(GLUT_CURSOR_INHERIT);
 		}
+	}
+}
+
+// =============================================================================
+// 다른 플레이어 탱크
+// =============================================================================
+void ClientApp::CreateRemoteTanks()
+{
+	DestroyRemoteTanks();                    // 이전 판 탱크 정리
+
+	for (const WorldPlayer& p : m_world.GetPlayers()) {
+		if (p.isLocal)
+			continue;                        // 나는 myTank
+
+		RemoteTank rt;
+		rt.playerId = p.playerId;
+		rt.tank = CreateTankObject(false);   // 카메라를 만들지 않는 탱크
+		rt.tank->SetNetTarget(glm::vec3(p.renderPos[0], p.renderPos[1], p.renderPos[2]), p.renderYaw);
+		m_remoteTanks.push_back(rt);
+	}
+	std::cout << "[ClientApp] 다른 플레이어 탱크 " << m_remoteTanks.size() << "대 생성" << std::endl;
+}
+
+void ClientApp::DestroyRemoteTanks()
+{
+	for (RemoteTank& rt : m_remoteTanks)
+		delete rt.tank;
+	m_remoteTanks.clear();
+}
+
+void ClientApp::UpdateRemoteTanks()
+{
+	for (RemoteTank& rt : m_remoteTanks) {
+		const WorldPlayer* p = m_world.FindPlayer(rt.playerId);
+		if (p == nullptr)
+			continue;                        // 목록에 없음 (연결 끊김 등) → 멈춘 채 두고 그리지도 않음
+
+		rt.tank->SetNetTarget(glm::vec3(p->renderPos[0], p->renderPos[1], p->renderPos[2]), p->renderYaw);
+		rt.tank->Update();
+	}
+}
+
+void ClientApp::DrawRemoteTanks()
+{
+	for (RemoteTank& rt : m_remoteTanks) {
+		if (m_world.FindPlayer(rt.playerId) == nullptr)
+			continue;
+		rt.tank->DrawAllPart("main");
 	}
 }
