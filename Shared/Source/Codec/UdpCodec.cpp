@@ -1,7 +1,6 @@
 #include "Codec/UdpCodec.h"
 #pragma once
 
-
 std::uint16_t UdpCodecEncode(std::uint8_t Data, MessageType msgType, char*& pResult)		//override:std::uint8_t 자료형 전용
 {
 	std::uint16_t returnSize = 0;
@@ -40,10 +39,6 @@ std::uint16_t UdpCodecEncode(std::uint8_t Data, MessageType msgType, char*& pRes
 
 bool UdpCodecTryDecode(enum MessageType type, char* pInput, std::uint8_t* Output)		//override :std::uint8_t 자료형 전용
 {
-	//	std::string InputStr = "";
-	//	InputStr.resize(512);
-	//	std::memcpy(&InputStr, &pInput, pInput->size());
-
 	try
 	{
 		switch (type)
@@ -68,6 +63,85 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, std::uint8_t* Output
 };
 
 
+std::uint16_t UdpCodecEncode(PoseSnapshot* pData, char*& pResult)//크기 반환
+{
+	std::uint16_t m_Size;
+	try
+	{
+		std::string resultStr;
+		{
+			m_Size = 8 + (pData->count) * 24;
+
+			resultStr.resize(m_Size);
+			std::uint32_t serverTick_n = htonf(pData->serverTick);
+			std::uint8_t count = (std::uint8_t)pData->count;
+
+			std::memcpy(&resultStr[0], &serverTick_n, 4);
+			std::memcpy(&resultStr[4], &count, 1);
+
+			for (int i = 0; i < count; i++)
+			{
+				std::uint32_t Id_n = htonf(pData->players[i].playerId);
+				std::uint32_t m_Pos_n[3];
+				for (int j = 0; j < 3; j++)
+				{
+					m_Pos_n[j] = htonf((pData->players[i].pos[j]));
+				}
+				std::uint32_t m_Rot_n = htonf((pData->players[i].yaw));
+				std::uint32_t LastInputSeq_n = htonf(pData->players[i].lastInputSeq);
+
+				std::memcpy(&resultStr[5 + i * 24], &Id_n, 4);
+				for (int j = 0; j < 3; j++) std::memcpy(&resultStr[9 + i * 24 + j * 4], &m_Pos_n[j], 4);
+				std::memcpy(&resultStr[21 + i * 24], &m_Rot_n, 4);
+				std::memcpy(&resultStr[25 + i * 24], &LastInputSeq_n, 4);
+			}
+			pResult = new char[m_Size];
+			std::memcpy(pResult, resultStr.data(), m_Size);
+		}
+	}
+	catch (const std::invalid_argument& e)
+	{
+		std::cout << "exception - std::invalid_argument : " << __FILE__ << ", line " << __LINE__ << e.what();
+	}
+	return m_Size;
+};
+
+bool UdpCodecTryDecode(char* pInput, PoseSnapshot*& pOutput)
+{
+	try
+	{
+		pOutput = new PoseSnapshot();
+		uint32_t serverTick_n, Id_n, LastInputSeq_n, pos_n[3], yaw_n;
+		float pos[3], yaw;
+
+		std::memcpy((&serverTick_n), &pInput[0], 4);
+		std::memcpy((&pOutput->count), &pInput[4], 1);
+		for (int i = 0; i < pOutput->count; i++)
+		{
+			std::memcpy((&Id_n), &pInput[5 + i * 24], 4);
+			pOutput->players[i].playerId = ntohf(Id_n);
+			for (int j = 0; j < 3; j++)
+			{
+				std::memcpy((&pos_n[j]), &pInput[9 + i * 24 + j * 4], 4);
+				pos[j] = ntohf(pos_n[j]);
+				std::memcpy(&(pOutput->players[i].pos[j]), &pos[j], 4);
+			}
+			std::memcpy((&yaw_n), &pInput[21 + i * 24], 4);
+			std::memcpy((&LastInputSeq_n), &pInput[25 + i * 24], 4);
+			yaw = ntohf(yaw_n);
+			std::memcpy(&(pOutput->players[i].yaw), &yaw, 4);
+			pOutput->players[i].lastInputSeq = ntohf(LastInputSeq_n);
+		}
+		return true;
+	}
+	catch (const std::invalid_argument& e)
+	{
+		std::cout << "exception - std::invalid_argument : " << __FILE__ << ", line " << __LINE__ << e.what();
+		return false;
+	}
+	return false;
+};
+
 std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//크기 반환
 {
 	std::uint16_t returnSize = 0;
@@ -91,7 +165,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 		}
 		case msg_PlayerPose:		//PoseSnapShot* 입력받음
 		{
-			PoseSnapshot* pDataDerived = static_cast<PoseSnapshot*>(pData);		//int 타입들은 일단은 NetControl에서 바꾸는 대로 바꾸겠습니다
+			PoseSnapshot* pDataDerived = static_cast<PoseSnapshot*>(pData);
 			m_Size = 8 + (pDataDerived->count)*24;
 
 			resultStr.resize(m_Size);
@@ -137,13 +211,9 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 	return returnSize;
 };
 
-//잘못된 입력에 대해 대비책 준비가 필요해 보임
-bool UdpCodecTryDecode(enum MessageType type, char* pInput, GameSharedTypes*& pOutput)
-{
-//	std::string InputStr = "";
-//	InputStr.resize(512);
-//	std::memcpy(&InputStr, &pInput, pInput->size());
 
+bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//현재 msg_UserInput에 대한 처리 없음
+{
 	try
 	{
 		switch (type)

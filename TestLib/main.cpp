@@ -171,10 +171,15 @@ void TestClass_SnapShot()
 	}
 	temp.count = count;
 	char* encoded;
+	/*
 	UdpCodecEncode(&temp, msg_PlayerPose, encoded);
-	GameSharedTypes* Output;
+	void* Output;
 	UdpCodecTryDecode(msg_PlayerPose, encoded, Output);
 	PoseSnapshot* downCastMain = static_cast<PoseSnapshot*>(Output);
+	*/
+	UdpCodecEncode(&temp, encoded);
+	PoseSnapshot* output;
+	UdpCodecTryDecode(encoded, output);
 }
 
 int main(int argc, char* argv[])
