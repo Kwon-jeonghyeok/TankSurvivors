@@ -290,7 +290,7 @@ void SetProjMatMain() {
 	gProjMat = glm::perspective(fovy, aspect, zNear, zFar);
 }
 
-void CreateTank() {
+Tank* CreateTankObject(bool ownsCamera) {
 	// Tank constructor param
 	Model* bottomModel = new Model;
 	read_obj_file("tank_bottom.obj", bottomModel);
@@ -304,8 +304,11 @@ void CreateTank() {
 	Model* barrelModel = new Model;
 	read_obj_file("tank_barrel.obj", barrelModel);
 
-	// create tank
-	myTank = new Tank(bottomModel, midModel, topModel, barrelModel);
+	return new Tank(bottomModel, midModel, topModel, barrelModel, ownsCamera);
+}
+
+void CreateTank() {
+	myTank = CreateTankObject(true);         // 내 탱크: 메인 카메라를 만든다
 }
 
 
@@ -668,7 +671,8 @@ void ResetGame() {
 	CreateTank();
 
 	// 시작하자마자 몬스터 한 마리는 바로 보이게 (나머지는 스폰 매니저가 채움)
-	CreateMonster(GetRandomSpawnPos(), false);
+	// [테스트 11/12] 적 끄기
+	//CreateMonster(GetRandomSpawnPos(), false);
 
 	std::cout << "Game Reset Complete (Boss & Stage included)!" << std::endl;
 }

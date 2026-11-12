@@ -2,6 +2,7 @@
 #include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
 #include "ClientWorld.h"
 #include "InputController.h"
+#include <vector>
 
 // =============================================================================
 // ClientApp - 클라 프로그램 전체 흐름 (계획서: ClientApp)
@@ -10,6 +11,8 @@
 //   - GLUT 콜백은 C 함수만 받으므로 static 함수(On*)가 s_instance 로 멤버 함수를 부른다.
 //   - 게임 전역(myTank 등)은 아직 MyExtern 에 그대로 두고 여기서 사용만 한다.
 // =============================================================================
+
+class Tank;                     // 화면 탱크 (Tank.h 는 GL 헤더를 끌고 오므로 .cpp 에서만 include)
 
 enum class SceneState
 {
@@ -52,6 +55,8 @@ private:
 
 	void StartPlay();
 
+	void SetMouseLocked(bool locked);           // 마우스 고정 켜기/끄기 (커서 표시·중앙 고정)
+
 	// ---- 씬별 처리 ----
 	void DrawTitle();
 	void DrawFailure();
@@ -64,6 +69,11 @@ private:
 	void KeyPlayUp(unsigned char key);
 	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
 
+	void CreateRemoteTanks();                   // 이번 판의 다른 플레이어마다 Tank 생성 (StartPlay 에서)
+	void DestroyRemoteTanks();
+	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
+	void DrawRemoteTanks();
+
 	static ClientApp* s_instance;
 
 	ClientWorld     m_world;                    // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
@@ -73,4 +83,12 @@ private:
 	int             m_serverPort = 9000;
 
 	SceneState m_currentScene = SceneState::Title;
+	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
+	// 다른 플레이어의 화면 탱크 (내 탱크는 기존 전역 myTank)
+	struct RemoteTank
+	{
+		int   playerId = 0;
+		Tank* tank = nullptr;                   // ClientApp 소유 (DestroyRemoteTanks 에서 delete)
+	};
+	std::vector<RemoteTank> m_remoteTanks;
 };

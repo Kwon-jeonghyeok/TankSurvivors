@@ -17,7 +17,7 @@
 #include "Stage.h"
 #include "Boss.h"
 
-Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel) {
+Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera) {
     // create tank part
     this->bottom = new TankPart(bottomModel, "bottom");
     this->mid = new TankPart(midModel, "mid");
@@ -68,8 +68,14 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
 
     this->isFrozen = false;
 
-    // setting camera (myExtern)
-    myMainCamera = new CameraMain(this->center, this->frontVec);
+    this->ownsCamera = ownsCamera;
+    this->netControlled = false;
+    this->netPos = this->center;
+    this->netYaw = 0.0f;
+
+    // setting camera (myExtern) - 내 탱크만. 다른 플레이어 탱크가 카메라를 덮어쓰지 않게
+    if (this->ownsCamera)
+        myMainCamera = new CameraMain(this->center, this->frontVec);
 }
 Tank::~Tank() {
     if (this->bottom) {
@@ -101,13 +107,16 @@ void Tank::Update() {
     if (gAssembleTime) {
         this->atk = currTime - boss_time;
     }
-    if (this->center.y < -30.0f) {
+    if (!this->netControlled && this->center.y < -30.0f) {   // [네트워크] 낙하 리스폰은 서버가 판단
         Respawn();
     }
     // find & update nearest monster
     this->nearest = NearestMonster();
 
-    if (this->isFrozen) {
+    if (this->netControlled) {
+        SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
+    }
+    else if (this->isFrozen) {
         if (currTime - this->frozenTime > 3.0f) {
             this->isFrozen = false;
             this->bottom->SetColor();
@@ -125,21 +134,22 @@ void Tank::Update() {
         SetTransMat();
         SetRotateMat();
     }
-    
+
     SetViewRotMat();
     SetModelMat();
-    
+
     this->top->SetModelMat(this->viewRotateMat);
-    
+
     // from bottom to barrel (recursion)
     glm::mat4 transformMat = this->transMat * this->rotateMat;
     this->bottom->SetModelMat(transformMat);
 
     // update camera
     SetRemaining();
-    //UpdateCameraVectors(this->modelMat, this->center, this->frontVec); // in MyUtils.h
-    myMainCamera->SetModelMat(transformMat);
+    if (this->ownsCamera)                    // [네트워크] 다른 플레이어 탱크는 카메라를 건드리지 않음
+        myMainCamera->SetModelMat(transformMat);
 }
+
 void Tank::SetTransMat() {
     float targetSpeed = 0.0f;
     glm::vec3 transVec = glm::vec3(0, 0, 0);
@@ -233,6 +243,30 @@ void Tank::SetRotateMat() {
         this->rotateMat = t2 * r * t1;
     }
 }
+
+void Tank::SetNetTarget(const glm::vec3& pos, float yawDeg) {
+    this->netPos = pos;
+    this->netYaw = yawDeg;
+    this->netControlled = true;
+}
+
+void Tank::SetNetTransMat() {
+    // 1. 회전: 현재 앞 방향의 yaw → 목표 yaw, 짧은 쪽으로
+    //    frontVec 이 (sin, 0, cos) 이므로 atan2(x, z) 가 서버와 같은 기준(0도 = +Z, 왼쪽이 +)의 yaw
+    float currYaw = glm::degrees(std::atan2(this->frontVec.x, this->frontVec.z));
+    float diff = std::fmod(this->netYaw - currYaw, 360.0f);
+    if (diff > 180.0f)  diff -= 360.0f;
+    if (diff < -180.0f) diff += 360.0f;
+
+    glm::mat4 t1 = glm::translate(glm::mat4(1.0), -1.0f * this->center);
+    glm::mat4 r = glm::rotate(glm::mat4(1.0), glm::radians(diff), glm::vec3(0, 1, 0));
+    glm::mat4 t2 = glm::translate(glm::mat4(1.0), this->center);
+    this->rotateMat = t2 * r * t1;           // 현재 중심을 축으로 회전 (SetRotateMat 과 같은 방식)
+
+    // 2. 이동: 현재 중심 → 목표 위치 (점프·낙하 높이도 서버 값 그대로)
+    this->transMat = glm::translate(glm::mat4(1.0), this->netPos - this->center);
+}
+
 void Tank::SetViewRotMat() {
     glm::vec3 targetVec = glm::vec3(0, 0, 0);
 

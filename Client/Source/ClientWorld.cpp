@@ -1,6 +1,7 @@
 #include "Net/NetError.h"        // net::Log (winsock 헤더를 먼저 오게)
 #include "ClientWorld.h"
 #include "Codec/Protocol.h"      // MsgBaseline
+#include <cmath>                 // std::fmod
 
 void ClientWorld::SetLocalPlayerId(int playerId)
 {
@@ -25,8 +26,10 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		for (int k = 0; k < 3; k++) p.latest.pos[k] = src.pos[k];   // 시작 위치를 첫 POSE 로 취급
 		p.latest.yaw = src.yaw;
 		p.prev = p.latest;
+		for (int k = 0; k < 3; k++) p.renderPos[k] = p.latest.pos[k];
+		p.renderYaw = p.latest.yaw;
 
-		// TODO(이재민 BASELINE 적용): 이 플레이어의 Tank 생성·연결, 시작 위치·회전·HP 적용 → p.tank
+		// 화면 탱크는 ClientApp 이 게임 시작(StartPlay) 때 playerId 별로 만들어 이 값을 따라가게 한다
 		m_players.push_back(p);
 	}
 
@@ -34,7 +37,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		m_baselineId, m_players.size(), m_localPlayerId);
 }
 
-bool ClientWorld::ApplyPose(const PoseSnapshot& snap)
+bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 {
 	if (m_baselineId == 0)
 		return false;                        // BASELINE(TCP)보다 POSE(UDP)가 먼저 온 경우
@@ -54,14 +57,45 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap)
 		p->latest.serverTick = snap.serverTick;
 		for (int k = 0; k < 3; k++) p->latest.pos[k] = e.pos[k];
 		p->latest.yaw = e.yaw;
+		p->latest.recvMs = recvMs;           // 보간 진행률 계산용
 		p->lastInputSeq = e.lastInputSeq;
 	}
 	return true;
 }
 
-void ClientWorld::Interpolate(float dt)
+// a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
+static float LerpAngleDeg(float a, float b, float t)
 {
-	// TODO(11/12 권정혁): prev~latest 보간 → p.tank 위치·회전 적용
+	float diff = std::fmod(b - a, 360.0f);   // -360 ~ 360
+	if (diff > 180.0f)  diff -= 360.0f;      // 예: 1 - 359 = -358 → +2
+	if (diff < -180.0f) diff += 360.0f;
+
+	float r = a + diff * t;
+	if (r < 0.0f)    r += 360.0f;             // 다시 0~360 으로
+	if (r >= 360.0f) r -= 360.0f;
+	return r;
+}
+
+void ClientWorld::Interpolate(std::uint64_t nowMs)
+{
+	for (WorldPlayer& p : m_players)
+	{
+		const PoseSample& a = p.prev;
+		const PoseSample& b = p.latest;
+
+		// t: prev → latest 사이 진행률. 기본은 1 (= latest 그대로)
+		float t = 1.0f;
+		if (a.recvMs != 0 && b.recvMs > a.recvMs && nowMs >= b.recvMs)
+		{
+			const float interval = (float)(b.recvMs - a.recvMs);   // 두 POSE 가 도착한 간격
+			t = (float)(nowMs - b.recvMs) / interval;              // latest 도착 후 지난 비율
+			if (t > 1.0f) t = 1.0f;                                // 다음 POSE 가 늦어도 latest 에서 멈춤
+		}
+
+		for (int k = 0; k < 3; k++)
+			p.renderPos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * t;
+		p.renderYaw = LerpAngleDeg(a.yaw, b.yaw, t);
+	}
 }
 
 void ClientWorld::Clear()
@@ -95,8 +129,9 @@ void ClientWorld::LogPlayers() const
 	net::Log("ClientWorld", "baselineId=%u serverTick=%u 인원=%zu",
 		m_baselineId, m_lastServerTick, m_players.size());
 	for (const WorldPlayer& p : m_players)
-		net::Log("ClientWorld", "  playerId=%d%s pos=(%.2f, %.2f, %.2f) yaw=%.1f inputSeq=%u",
+		net::Log("ClientWorld", "  playerId=%d%s latest=(%.2f, %.2f, %.2f) yaw=%.1f | render=(%.2f, %.2f, %.2f) yaw=%.1f inputSeq=%u",
 			p.playerId, p.isLocal ? "(나)" : "",
-			p.latest.pos[0], p.latest.pos[1], p.latest.pos[2],
-			p.latest.yaw, p.lastInputSeq);
+			p.latest.pos[0], p.latest.pos[1], p.latest.pos[2], p.latest.yaw,
+			p.renderPos[0], p.renderPos[1], p.renderPos[2], p.renderYaw,
+			p.lastInputSeq);
 }
