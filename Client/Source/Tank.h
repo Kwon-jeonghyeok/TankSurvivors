@@ -14,7 +14,7 @@ class Tank
 {
 public:
 	// model : data(vertex, face, normal)
-	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel);
+	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera = true);
 	~Tank();
 	// set member from keyboard or mouse
 	void SetIsFront(bool value);
@@ -24,6 +24,8 @@ public:
 	void SetIsJumping(bool value);
 	// update
 	void Update();
+	// 네트워크 모드: 서버가 정한 위치·방향(도, 0도 = +Z)을 목표로 설정. 한 번 부르면 로컬 이동 계산을 멈춘다
+	void SetNetTarget(const glm::vec3& pos, float yawDeg);
 	void SetTransMat();
 	void SetRotateMat();
 	void SetViewRotMat();
@@ -95,5 +97,12 @@ private:
 
 	bool isFrozen;
 	float frozenTime;
+
+	void SetNetTransMat();      // 현재 → 목표(netPos·netYaw) 차이로 transMat·rotateMat 계산
+
+	bool ownsCamera;            // true: 이 탱크가 메인 카메라를 만들고 움직임 (내 탱크)
+	bool netControlled;         // true: 서버 위치를 따라감 (SetNetTarget 이후)
+	glm::vec3 netPos;           // 서버 목표 위치
+	float netYaw;               // 서버 목표 방향 (도)
 };
 

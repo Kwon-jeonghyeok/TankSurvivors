@@ -48,6 +48,7 @@ public:
 
 	bool HasRound() const { return m_baselineId != 0; }
 	const WorldPlayer* FindPlayer(int playerId) const;
+	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
 	void LogPlayers() const;                          // 시험용 (p 키)
 
 private:

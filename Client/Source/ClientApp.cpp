@@ -73,16 +73,17 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	//test
-	for (int i = 0; i < 10; i++) {
-		CreateMonster(glm::vec3(30, 0, 70), false);
-		CreateMonster(glm::vec3(50, 0, 0), false);
-		CreateMonster(glm::vec3(100, 0, 40), false);
-		CreateMonster(glm::vec3(200, 0, 40), false);
-		CreateMonster(glm::vec3(300, 0, 40), false);
-		CreateMonster(glm::vec3(0, 0, 400), false);
-		CreateMonster(glm::vec3(150, 0, 200), false);
-		CreateMonster(glm::vec3(0, 0, 40), false);
-	}
+	// // [테스트 11/12] 적 끄기 - 동기화 시험이 끝나면 되돌릴 것
+	//for (int i = 0; i < 10; i++) {
+	//	CreateMonster(glm::vec3(30, 0, 70), false);
+	//	CreateMonster(glm::vec3(50, 0, 0), false);
+	//	CreateMonster(glm::vec3(100, 0, 40), false);
+	//	CreateMonster(glm::vec3(200, 0, 40), false);
+	//	CreateMonster(glm::vec3(300, 0, 40), false);
+	//	CreateMonster(glm::vec3(0, 0, 400), false);
+	//	CreateMonster(glm::vec3(150, 0, 200), false);
+	//	CreateMonster(glm::vec3(0, 0, 40), false);
+	//}
 
 	glutSetCursor(GLUT_CURSOR_NONE); // 커서를 보이지 않게 함
 	glutDisplayFunc(OnDisplay); //--- 출력 콜백 함수
@@ -140,7 +141,7 @@ void ClientApp::StartPlay()
 	gDeltaTime = 0.0f;
 
 	m_currentScene = SceneState::Play;
-	glutSetCursor(GLUT_CURSOR_NONE);
+	SetMouseLocked(true);                   // 게임 시작은 항상 고정 상태로
 }
 
 // =============================================================================
@@ -463,16 +464,34 @@ void ClientApp::KeyPlayUp(unsigned char key)
 
 void ClientApp::Mouse(int button, int state)
 {
-	if (button == GLUT_LEFT_BUTTON) {
-		if (state == GLUT_DOWN) {
-			myTank->attack();
+	if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
+		// Alt + 왼쪽 클릭: 마우스 고정 켜기/끄기 (클라 여러 개를 띄워 창을 오갈 때)
+		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
+			SetMouseLocked(!m_mouseLocked);
+		}
+		else if (m_mouseLocked && myTank) {
+			myTank->attack();               // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
 		}
 	}
 	glutPostRedisplay();
 }
 
+void ClientApp::SetMouseLocked(bool locked)
+{
+	m_mouseLocked = locked;
+	if (locked) {
+		glutSetCursor(GLUT_CURSOR_NONE);
+		glutWarpPointer(SCR_WIDTH / 2, SCR_HEIGHT / 2);   // 가운데에서 다시 시작 (카메라가 튀지 않게)
+	}
+	else {
+		glutSetCursor(GLUT_CURSOR_INHERIT);
+	}
+	std::cout << "[ClientApp] 마우스 고정 " << (locked ? "켜짐" : "꺼짐") << " (Alt+클릭으로 전환)" << std::endl;
+}
+
 void ClientApp::PassiveMotion(int x, int y)
 {
+	if (!m_mouseLocked) return;             // 고정이 풀려 있으면 카메라 회전·중앙 이동을 하지 않음
 	// 화면 중앙 좌표 계산
 	int centerX = SCR_WIDTH / 2;
 	int centerY = SCR_HEIGHT / 2;
@@ -524,6 +543,11 @@ void ClientApp::Timer()
 void ClientApp::UpdatePlay()
 {
 	m_world.Interpolate(GetTickCount64());   // 서버 위치 → 이번 프레임에 그릴 위치
+	// 내 탱크: 서버 위치를 따라감 (판이 없으면 = 서버 없이 혼자 시작하면 기존처럼 로컬 이동)
+	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
+		if (myTank)
+			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
+	}
 	if (myTank) myTank->Update();
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
@@ -535,7 +559,9 @@ void ClientApp::UpdatePlay()
 			r->Update();
 		}
 	}
-	ManageMonsterSpawning();
+
+	// [테스트 11/12] 적 끄기
+	//ManageMonsterSpawning();
 	if (myBoss) myBoss->Update();
 	if (myStage) {
 		float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;

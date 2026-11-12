@@ -52,6 +52,8 @@ private:
 
 	void StartPlay();
 
+	void SetMouseLocked(bool locked);           // 마우스 고정 켜기/끄기 (커서 표시·중앙 고정)
+
 	// ---- 씬별 처리 ----
 	void DrawTitle();
 	void DrawFailure();
@@ -73,4 +75,5 @@ private:
 	int             m_serverPort = 9000;
 
 	SceneState m_currentScene = SceneState::Title;
+	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
 };

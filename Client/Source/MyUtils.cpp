@@ -668,7 +668,8 @@ void ResetGame() {
 	CreateTank();
 
 	// 시작하자마자 몬스터 한 마리는 바로 보이게 (나머지는 스폰 매니저가 채움)
-	CreateMonster(GetRandomSpawnPos(), false);
+	// [테스트 11/12] 적 끄기
+	//CreateMonster(GetRandomSpawnPos(), false);
 
 	std::cout << "Game Reset Complete (Boss & Stage included)!" << std::endl;
 }
