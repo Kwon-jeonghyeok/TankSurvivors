@@ -18,6 +18,7 @@ struct PoseSample
 	std::uint32_t serverTick = 0;
 	float pos[3]{};
 	float yaw = 0.0f;
+	std::uint64_t recvMs = 0;      // 이 POSE 를 받은 시각 (GetTickCount64, ms). 0 = 시작 위치(BASELINE)
 };
 
 // PoseSnapshot (POSE 1개 분량) 은 Shared/Game/GameTypes.h 에 정의 — 서버와 같은 형식을 쓴다
@@ -39,7 +40,7 @@ class ClientWorld
 public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
-	bool ApplyPose(const PoseSnapshot& snap);              // POSE 반영. 무시했으면 false
+	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
 	void Interpolate(float dt);                            // 11/12: prev~latest 보간 → tank 적용
 	void Clear();                                     // 연결 끊김·판 종료
 

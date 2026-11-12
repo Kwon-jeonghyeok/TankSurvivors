@@ -222,7 +222,7 @@ void ClientNet::ProcessUdpPackets()
 		net::Log("ClientNet", "UDP 알 수 없는 종류: type=%u", uev.type);
 	}
 	if (hasNewest && m_world)
-		m_world->ApplyPose(newest);
+		m_world->ApplyPose(newest, GetTickCount64());   // 이번 프레임에 받은 가장 새 POSE + 받은 시각
 
 
 }

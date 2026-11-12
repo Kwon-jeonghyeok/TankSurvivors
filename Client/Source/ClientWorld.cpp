@@ -34,7 +34,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		m_baselineId, m_players.size(), m_localPlayerId);
 }
 
-bool ClientWorld::ApplyPose(const PoseSnapshot& snap)
+bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 {
 	if (m_baselineId == 0)
 		return false;                        // BASELINE(TCP)보다 POSE(UDP)가 먼저 온 경우
@@ -54,6 +54,7 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap)
 		p->latest.serverTick = snap.serverTick;
 		for (int k = 0; k < 3; k++) p->latest.pos[k] = e.pos[k];
 		p->latest.yaw = e.yaw;
+		p->latest.recvMs = recvMs;           // 보간 진행률 계산용
 		p->lastInputSeq = e.lastInputSeq;
 	}
 	return true;
