@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Tank.h"
+#include "Monster.h"
 #include "Terrain.h"
 #include "Systems.h"
 
@@ -31,11 +32,12 @@ private:
 
 
     // ∞¥√º ================================
-    Terrain             m_terrain;
-    std::vector<Tank>   m_tanks;
-
+    Terrain                 m_terrain;
+    std::vector<Tank>       m_tanks;
+    std::vector<Monster>    m_monsters;
 
     // Ω√Ω∫≈€ ==============================
-    MovementSystem m_movementSystem;
+    MovementSystem  m_movementSystem;
+    MonsterSystem   m_monsterSystem;
 };
 

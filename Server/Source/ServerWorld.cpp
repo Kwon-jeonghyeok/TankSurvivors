@@ -37,6 +37,7 @@ void ServerWorld::RemovePlayer(PlayerId playerId)
 void ServerWorld::Tick(float deltaSeconds)
 {
     m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
+    m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds);
 }
 
 void ServerWorld::Reset()
