@@ -334,3 +334,36 @@
   - UDP 는 아직 큐(`NetQueue`) 사용, 최신값 보관함 머지 시 `ProcessUdpPackets()` 의 "가장 새 POSE 고르기"만 `Take` 로 교체하면 됨 (`ApplyPose` 이후는 변경 없음)
   - 점프는 UDP INPUT 비트라 한 틱(33ms) 안에 눌렀다 떼면 빠질 수 있음 → 계획서대로 점프·발사를 TCP 요청으로 옮길지 결정 필요
   - 탱크 3대의 색이 같아 구분이 어려움 (플레이어별 색 구분은 추후)
+
+## 2026-11-13 (금)
+### 이재민
+- 작업: 서버 몬스터 스폰·추적과 클라이언트 상태 동기화·렌더링 구현
+  - 클라이언트(Client)
+    - 기존 로컬 몬스터를 `LocalMonster`로 이름 변경하고, 관련 참조와 프로젝트 필터 수정
+    - 서버 상태를 표시하는 `Monster` 클래스 추가. 모델과 OpenGL 자원을 소유하고, 소멸 시 해제하도록 구현
+    - `ProcessUdpPackets()`에서 `msg_MonsterState` 본문이 26바이트인지 검사한 뒤 디코딩하고, `MonsterPose`로 변환해 수신 시각과 함께 `ClientWorld`에 전달
+    - `ClientWorld`에서 `std::unordered_map<std::uint32_t, Monster>`로 몬스터를 직접 소유. 새 ID는 `monster.obj`를 로드해 생성하고, 기존 ID는 서버 틱이 더 최신일 때만 갱신
+    - `DrawPlay()`에서 서버 몬스터를 렌더링하고, `Interpolate()`에서 이전·최신 수신 좌표 사이의 위치와 회전을 보간. 회전은 두 방향 사이의 짧은 경로를 사용
+    - 새 BASELINE 적용, 월드 초기화, 창 종료 시 몬스터 목록과 자원을 정리
+    - `m` 키로 몬스터 ID·종류·틱·좌표·방향을 확인하는 로그 추가. 플레이어 상태 수신 분기는 `msg_PlayerPose`로 변경
+  - 서버(Server)
+    - `Monster`에 ID·종류·위치·체력·추적 대상·행동 상태를 저장하고, 이동 속도·공격력·사거리·충돌 크기는 `MonsterConfig`로 분리
+    - `ServerWorld`가 몬스터를 ID별로 관리하고, `Tick()`에서 `MonsterSystem`을 호출하도록 연결
+    - `SpawnByTime()`에서 경과 시간에 따라 해금된 종류를 선택하고, 살아 있는 탱크 주변에서 맵 경계와 지형 충돌을 확인한 뒤 생성
+    - `SelectTarget()`에서 X·Z 평면 거리가 가장 가까운 살아 있는 탱크를 선택. `UpdateAI()`에서 대상을 향해 회전하고 사거리 밖이면 접근
+    - X·Z축별로 지형 충돌을 검사하고, 접지 중 이동이 막히면 점프하도록 처리. 수직 속도와 접지 상태를 저장해 낙하·착지를 갱신하고, 대상 유무와 사거리에 따라 `Idle`, `Chase`, `Attack`으로 전환
+    - `BroadcastMonsters()`에서 몬스터 한 마리당 서버 틱·ID·위치·방향·개체 분류·세부 종류를 담아 참가자에게 UDP 송신
+    - 서버 콘솔 `m` 키로 월드의 몬스터 목록을 출력하는 로그 추가. 플레이어 상태 송신 메시지는 `msg_PlayerPose`로 변경
+  - 공용(Shared)
+    - `GameTypes.h`에 `MonsterPose`를 추가하고, 서버에 있던 `MonsterType`을 옮겨 양쪽에서 사용
+    - `Protocol.h`에 `EntityType`을 추가해 플레이어·몬스터·보스·발사체·아이템을 구분. `MsgEntityDisp::m_Type`은 개체 분류를, `MsgMonsterDisp::m_MonsterType`은 근접형·원거리형·돌진형을 담도록 정리
+    - `UdpCodecEncode()`와 `UdpCodecTryDecode()`에 `msg_MonsterState` 처리 추가. 두 타입 필드를 각각 기록해 본문을 26바이트로 확장하고, 디코딩 시 개체 분류와 세부 종류의 유효성을 검사
+- 브랜치 / PR: `feature/jm-enemy-class`
+  - 관련 커밋: `8f93dec`, `55f51cf`, `ec913e6`, `5904730`, `08ffdb8`, `0234fab`, `2b0411f`, `1a31d0c`, `6522e9e`, `136b931`, `ab93a3d`, `939a3ec`
+- 검증:
+  - 공유한 로그에서 솔루션 빌드 성공 확인
+  - 서버 `m` 키로 스폰 목록을 확인하고, 클라이언트 `m` 키 로그에서 서버가 보낸 ID·종류·좌표가 반영되는 것을 확인. 화면에서 몬스터 이동도 확인
+  - 수신 → 상태 적용 → 보간 → 렌더링 연결을 소스에서 확인.
+- 문제·메모:
+  - 현재 스폰 규칙에는 근접형만 등록되어 있음. `Attack`은 사거리 진입을 표시하며, 실제 명중·피해 판정과 HP 동기화는 후속 작업
+  - `MsgEntityDisp`의 기존 21바이트 주석은 공통 직렬화 필드 크기인 25바이트와 달라 정리 필요. 몬스터 본문에는 세부 종류 1바이트가 추가됨
