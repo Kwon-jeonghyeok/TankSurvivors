@@ -1,6 +1,8 @@
-#include "ServerWorld.h"
-
 #include <cstddef>
+
+#include "ServerWorld.h"
+#include "Net/NetError.h"
+
 
 void ServerWorld::PrepareRound(
     std::uint32_t terrainSeed, const std::vector<PlayerId>& playerIds)
@@ -66,4 +68,19 @@ bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
         }
     }
     return false;
+}
+
+void ServerWorld::LogMonsters() const
+{
+    net::Log("ServerWorld", "monsters=%zu", m_monsters.size());
+
+    for (const Monster& monster : m_monsters)
+    {
+        const MonsterState& state = monster.GetState();
+
+        net::Log("ServerWorld",
+            "monsterId=%u pos=(%.2f, %.2f, %.2f) hp=%.1f",
+            static_cast<unsigned int>(state.monsterId),
+            state.pos[0], state.pos[1], state.pos[2], state.hp);
+    }
 }

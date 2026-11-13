@@ -47,8 +47,9 @@ public:
     Monster(std::uint32_t id, MonsterType type,
         const std::array<float, 3>& spawnPos, const MonsterConfig& config);
 
-    MonsterState&   GetState() { return m_state; }
-    MonsterConfig&  GetConfig() { return m_config; }
+    MonsterState&       GetState() { return m_state; }
+    const MonsterState& GetState() const { return m_state; }
+    MonsterConfig&      GetConfig() { return m_config; }
 
 
 private:

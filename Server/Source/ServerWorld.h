@@ -28,6 +28,8 @@ public:
     // Read the current input for change-only logging. Preserve output on failure.
     bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
 
+    void LogMonsters() const; // 몬스터 목록을 로그로 찍는다.
+
 private:
 
 

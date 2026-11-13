@@ -42,6 +42,10 @@ int GameServer::Run()
 				SendText(m_tcpChannel, m_lastClientId, "bye\r\n", true);
 				net::Log("GameServer", "id %d 강퇴 요청", m_lastClientId);
 			}
+			else if (key == 'm' || key == 'M')
+			{
+				m_world.LogMonsters();
+			}
 		}
 
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
