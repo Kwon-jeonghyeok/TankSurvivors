@@ -1,29 +1,11 @@
 #include "Codec/TcpCodec.h"
 #pragma once
 
-int Codec_TestFunc()
-{
-	std::cout << "test";
-	return 1;
-};
-
-#define CODECHEADER_SIZE 4//안 쓰일 예정이나 일단은...
-
-// ----------------------------------------
-// TcpCodecEncode
-// *pResult에 앞의 96비트(=12바이트)가 버퍼, 이후엔 데이터가 기록된다.
-// 
-// pData에게서 스스로 msgType를 가져오도록 바꿀 수 있을지도?
-// ----------------------------------------
-
-
 std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//크기 반환
 {
 	std::uint16_t returnSize = 0;
 	try
 	{
-		//delete[] pResult;
-		//pResult = new char[TCP_BUFSIZE];
 		std::string resultStr;
 		switch (msgType)
 		{
@@ -50,10 +32,6 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 			resultStr.resize(m_Size);
 			std::memcpy(&resultStr[0], pDataDerived->nickname, 16);
 			std::memcpy(&resultStr[16], &pDataDerived->protocolVersion, 1);
-			
-			//std::memcpy(&resultStr[16], &(pDataDerived->progName), 16);
-			//std::memcpy(&resultStr[32], &(pDataDerived->progName), 1);
-			
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;

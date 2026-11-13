@@ -45,7 +45,7 @@ enum MessageType : std::uint16_t
 	msg_Upgrade, msg_UpgradeSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
 
 	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
-	msg_PlayerState,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
+	msg_PlayerPose,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
 	msg_MonsterState,
 	msg_BossState,
 	msg_ProjectileState,
