@@ -41,8 +41,8 @@ static constexpr SpawnRule SPAWN_RULES[]
 };
 //===========================================================================
 
-void MonsterSystem::Update(std::vector<Monster>& monsters, const std::vector<Tank>& tanks,
-    const Terrain& terrain, float deltaSeconds)
+void MonsterSystem::Update(std::unordered_map<std::uint32_t, Monster>& monsters,
+    const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds)
 {
     if (deltaSeconds <= 0.0f)
         return;
@@ -50,8 +50,9 @@ void MonsterSystem::Update(std::vector<Monster>& monsters, const std::vector<Tan
     m_elapsedSeconds += deltaSeconds;
     SpawnByTime(monsters, tanks, terrain);
 
-    for (Monster& monster : monsters)
+    for (auto& entry : monsters)
     {
+        Monster& monster = entry.second;
         MonsterState& state = monster.GetState();
 
         if (state.hp <= 0.0f || state.behavior == MonsterBehavior::Dead)
@@ -64,9 +65,8 @@ void MonsterSystem::Update(std::vector<Monster>& monsters, const std::vector<Tan
     }
 }
 
-void MonsterSystem::SpawnByTime(
-    std::vector<Monster>& monsters, const std::vector<Tank>& tanks,
-    const Terrain& terrain)
+void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& monsters,
+    const std::vector<Tank>& tanks, const Terrain& terrain)
 {
     constexpr float SPAWN_INTERVAL_SECONDS = 1.0f;
     constexpr int MAX_MONSTERS = 50;
@@ -133,8 +133,10 @@ void MonsterSystem::SpawnByTime(
         return;
     }
 
-    monsters.emplace_back(m_nextMonsterId, selected.type,
-        std::array<float, 3>{ x, y, z }, selected.config);
+    const std::uint32_t id = m_nextMonsterId;
+    const std::array<float, 3> spawnPos{ x, y, z };
+
+    monsters.try_emplace(id, id, selected.type, spawnPos, selected.config);
     ++m_nextMonsterId;
 }
 

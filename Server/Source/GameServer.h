@@ -23,7 +23,8 @@ public:
 private:
 
 	void UpdateGame(float dt);	// 진행 중인 게임을 한 틱만 갱신 (입력 전달 → 월드 Tick → POSE 송신)
-	void BroadcastPose(const std::vector<RoundUdpTarget>& targets);	// 월드 위치를 참가자 전원에게 UDP 로
+	void BroadcastPose(const std::vector<RoundUdpTarget>& targets);		// 월드 위치를 참가자 전원에게 UDP 로
+	void BroadcastMonsters(const std::vector<RoundUdpTarget>& targets);	// 몬스터 상태를 참가자 전원에게 UDP 로
 
 	// ---- 통신 스레드 시작·종료 (계획서 5장: UDP 먼저 켜고, 끌 때는 신호를 먼저 모두 준 뒤 기다린다) ----
 	bool StartThreads();								// UDP → TCP 순서로 시작. 하나라도 실패하면 이미 켠 것을 정리하고 false
@@ -55,4 +56,5 @@ private:
 	std::uint32_t m_nextBaselineId = 1;
 	std::uint32_t m_serverTick = 0;		// 판이 진행된 틱 수 (POSE 의 serverTick)
 	std::uint32_t m_poseSeq = 0;		// 서버 → 클라 UDP 헤더 seq
+	std::uint32_t m_monsterSeq = 0;
 };

@@ -63,6 +63,29 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 	return true;
 }
 
+bool ClientWorld::ApplyMonsterPose(
+	const MonsterPose& pose, std::uint64_t recvMs)
+{
+	if (!HasRound())
+		return false;
+
+	auto [it, inserted] = m_monsters.try_emplace(pose.monsterId);
+	WorldMonster& monster = it->second;
+
+	if (!inserted && pose.serverTick <= monster.latest.serverTick)
+		return false;
+
+	monster.type = pose.type;
+	monster.latest.serverTick = pose.serverTick;
+	monster.latest.recvMs = recvMs;
+	monster.latest.yaw = pose.yaw;
+
+	for (int i = 0; i < 3; ++i)
+		monster.latest.pos[i] = pose.pos[i];
+
+	return true;
+}
+
 // a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
 static float LerpAngleDeg(float a, float b, float t)
 {
@@ -134,4 +157,21 @@ void ClientWorld::LogPlayers() const
 			p.latest.pos[0], p.latest.pos[1], p.latest.pos[2], p.latest.yaw,
 			p.renderPos[0], p.renderPos[1], p.renderPos[2], p.renderYaw,
 			p.lastInputSeq);
+}
+
+void ClientWorld::LogMonsters() const
+{
+	net::Log("ClientWorld", "monsters=%zu", m_monsters.size());
+
+	for (const auto& [id, monster] : m_monsters)
+	{
+		const PoseSample& pose = monster.latest;
+
+		net::Log("ClientWorld",
+			"monsterId=%u type=%u tick=%u pos=(%.2f, %.2f, %.2f) yaw=%.1f",
+			static_cast<unsigned int>(id),
+			static_cast<unsigned int>(monster.type),
+			static_cast<unsigned int>(pose.serverTick),
+			pose.pos[0], pose.pos[1], pose.pos[2], pose.yaw);
+	}
 }

@@ -385,6 +385,10 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 		m_world.LogPlayers();
 		return true;
 	}
+	if (key == 'm') {
+		m_world.LogMonsters();
+		return true;
+	}
 	return false;
 }
 

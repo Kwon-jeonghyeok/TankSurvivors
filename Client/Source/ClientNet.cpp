@@ -1,15 +1,17 @@
+#include <cstring>
+#include <memory>
+#include <gl/glm/glm.hpp>
+
 #include "ClientNet.h"
 #include "ClientTcpThread.h"
 #include "Net/NetError.h"
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
-#include <cstring>
-#include <memory>
+#include "Codec/UdpCodec.h"
 #include "ClientUdpThread.h"
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
 #include "Codec/Protocol.h"
-#include <gl/glm/glm.hpp>
 #include "MyUtils.h"          // InitMap (BASELINE 지형 생성)
 #include "ClientWorld.h"
 
@@ -216,6 +218,45 @@ void ClientNet::ProcessUdpPackets()
 			}
 			m_lastPoseSeq = uev.seq;
 			hasNewest = true;
+			continue;
+		}
+		if (uev.type == msg_MonsterState) {
+			if (uev.len != 25)
+			{
+				net::Log("ClientNet",
+					"MONSTER_STATE invalid length: client=%d len=%d",
+					m_playerId, uev.len);
+				continue;
+			}
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(msg_MonsterState, uev.payload, decoded);
+
+			// 디코더가 생성한 객체를 자동으로 해제한다.
+			std::unique_ptr<MsgMonsterDisp> message(static_cast<MsgMonsterDisp*>(decoded));
+
+			if (!success || !message)
+			{
+				net::Log("ClientNet",
+					"MONSTER_STATE decode failed: client=%d", m_playerId);
+				continue;
+			}
+
+			// 디코딩한 몬스터 위치와 방향을 수신 시각과 함께 ClientWorld에 반영.
+			if (m_world)
+			{
+				MonsterPose pose{};
+				pose.monsterId = message->m_Id;
+				pose.serverTick = message->m_Time;
+				pose.type = message->m_Type;
+				pose.yaw = message->m_Rot;
+
+				for (int i = 0; i < 3; ++i)
+					pose.pos[i] = message->m_Pos[i];
+
+				m_world->ApplyMonsterPose(pose, GetTickCount64());
+			}
+
 			continue;
 		}
 

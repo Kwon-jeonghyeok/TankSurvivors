@@ -36,3 +36,13 @@ struct PoseSnapshot
 	int        count = 0;
 	PlayerPose players[GAME_MAX_PLAYERS]{};
 };
+
+// ---- 몬스터 상태 1마리분 -------------------------------------------------------------
+struct MonsterPose
+{
+	std::uint32_t monsterId = 0;
+	std::uint32_t serverTick = 0;
+	std::uint8_t type = 0;
+	float pos[3]{};
+	float yaw = 0.0f;
+};
