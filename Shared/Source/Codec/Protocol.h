@@ -21,6 +21,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Game/GameTypes.h"
+
 #pragma once
 
 // 현재 코드가 사용하는 통신 규약 버전
@@ -292,6 +294,15 @@ public:
 
 //여기서부턴 UDP
 
+enum class EntityType : std::uint8_t
+{
+	Player,
+	Monster,
+	Boss,
+	Projectile,
+	Drop
+};
+
 class MsgEntityDisp : public MsgGeneral			
 //총 21바이트
 //MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
@@ -303,7 +314,7 @@ public:
 	std::uint32_t m_Id;					//4바이트		개체 ID
 	float m_Pos[3];						//12바이트		좌표
 	float m_Rot;						//4바이트		회전방향
-	std::uint8_t m_Type;				//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요.
+	EntityType m_Type;					//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요. -> 변경 완
 };
 
 class MsgPlayerDisp:public MsgEntityDisp		//현재 총 25byte 서버->클라
@@ -313,8 +324,10 @@ public:
 	//이외에 회전방패 강화 관련해서 방패의 회전 정도를 전송해야 할지도
 };
 
-class MsgMonsterDisp :public MsgEntityDisp					//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
+class MsgMonsterDisp : public MsgEntityDisp					//현재 총 26byte 서버->클라
 {
+public:
+	MonsterType m_MonsterType = MonsterType::Melee;
 };
 
 class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라

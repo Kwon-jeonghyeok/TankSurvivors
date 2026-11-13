@@ -8,7 +8,7 @@ struct Model;
 struct Vertex;
 struct Face;
 
-class Monster;
+class LocalMonster;
 class Ice;
 class Bullet;
 class Tank;

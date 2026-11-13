@@ -1,7 +1,10 @@
+#include <cmath>                 // std::fmod
+
 #include "Net/NetError.h"        // net::Log (winsock 헤더를 먼저 오게)
 #include "ClientWorld.h"
 #include "Codec/Protocol.h"      // MsgBaseline
-#include <cmath>                 // std::fmod
+#include "MyStruct.h"
+#include "MyUtils.h"
 
 void ClientWorld::SetLocalPlayerId(int playerId)
 {
@@ -12,6 +15,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 {
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
+	m_monsters.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
 
@@ -63,6 +67,21 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 	return true;
 }
 
+bool ClientWorld::ApplyMonsterPose(
+	const MonsterPose& pose, std::uint64_t recvMs)
+{
+	if (!HasRound())
+		return false;
+
+	const auto it = m_monsters.find(pose.monsterId);
+	if (it != m_monsters.end())
+		return it->second.ApplyPose(pose, recvMs);
+
+	auto* model = new Model{};
+	read_obj_file("monster.obj", model);
+	return m_monsters.try_emplace(pose.monsterId, model, pose, recvMs).second;
+}
+
 // a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
 static float LerpAngleDeg(float a, float b, float t)
 {
@@ -96,11 +115,18 @@ void ClientWorld::Interpolate(std::uint64_t nowMs)
 			p.renderPos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * t;
 		p.renderYaw = LerpAngleDeg(a.yaw, b.yaw, t);
 	}
+
+	// Monster 위치 보간
+	for (auto& entry : m_monsters)
+	{
+		entry.second.Interpolate(nowMs);
+	}
 }
 
 void ClientWorld::Clear()
 {
 	m_players.clear();
+	m_monsters.clear();
 	m_baselineId = 0;
 	m_lastServerTick = 0;
 	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다
@@ -134,4 +160,21 @@ void ClientWorld::LogPlayers() const
 			p.latest.pos[0], p.latest.pos[1], p.latest.pos[2], p.latest.yaw,
 			p.renderPos[0], p.renderPos[1], p.renderPos[2], p.renderYaw,
 			p.lastInputSeq);
+}
+
+void ClientWorld::LogMonsters() const
+{
+	net::Log("ClientWorld", "monsters=%zu", m_monsters.size());
+
+	for (const auto& [id, monster] : m_monsters)
+	{
+		const glm::vec3& pos = monster.GetLatestPosition();
+
+		net::Log("ClientWorld",
+			"monsterId=%u type=%u tick=%u pos=(%.2f, %.2f, %.2f) yaw=%.1f",
+			static_cast<unsigned int>(id),
+			static_cast<unsigned int>(monster.GetType()),
+			static_cast<unsigned int>(monster.GetLastServerTick()),
+			pos.x, pos.y, pos.z, monster.GetLatestYaw());
+	}
 }

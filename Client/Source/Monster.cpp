@@ -1,363 +1,124 @@
-#include <iostream>
-#include <vector>
-#include <gl/glew.h>
-#include <gl/freeglut.h>
-#include <gl/freeglut_ext.h>
-#include <gl/glm/glm.hpp>
-#include <gl/glm/ext.hpp>
+#include <algorithm>
+#include <cmath>
 #include <gl/glm/gtc/matrix_transform.hpp>
-#include "MyUtils.h"
-#include "MyExtern.h"
-#include "MyStruct.h"
+#include <gl/glm/gtc/type_ptr.hpp>
+
 #include "CameraMain.h"
 #include "Monster.h"
-#include "Tank.h"
+#include "Game/GameTypes.h"
+#include "MyStruct.h"
+#include "MyUtils.h"
+#include "MyExtern.h"
 
-Monster::Monster(Model* model, Tank* target, glm::vec3 initLoc, bool isThrown) : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {
-	// 변수 초기화
-	this->gravity = -1.0f;
-	if (!isThrown) {
-		this->isThrown = false;
-	}
-	else {
-		this->isThrown = true;
-		this->thrownTarget = glm::vec3(myTank->GetCenter());
-		this->xThrowDis = this->thrownTarget.x - initLoc.x;
-		this->zThrowDis = this->thrownTarget.z - initLoc.z;
+Monster::Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs)
+    : m_type(pose.type),
+      m_lastServerTick(pose.serverTick),
+      m_prev{glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs},
+      m_latest(m_prev),
+      m_renderPos(m_latest.pos),
+      m_renderYawDeg(m_latest.yawDeg),
+      m_model(model)
+{
+    if (!m_model || !m_model->normals || m_model->normal_count == 0) {
+        std::cerr << "ERROR: Monster model normals are not loaded!\n";
+        return;
+    }
 
-		float timeToFall = sqrt(2.0f * initLoc.y / -this->gravity);
+    InitBuffers(
+        m_vao, m_positionVbo, m_normalVbo, m_ebo,
+        m_model->vertices, m_model->normals, m_model->faces,
+        m_model->vertex_count, m_model->face_count, m_model->normal_count
+    );
 
-		if (timeToFall > 0) {
-			this->xThrowForce = this->xThrowDis / timeToFall;
-			this->zThrowForce = this->zThrowDis / timeToFall;
-		}
-	}
-	this->model = model;
-	this->vCount = model->vertex_count, this->fCount = model->face_count;
-	this->uColor = glm::vec3(0.0f, 0.0f, 0.0f);
-	this->uAlpha = 1.0f;
-	this->uLightColorLoc = 0, this->uLightPosLoc = 0, this->uViewPosLoc = 0, this->uObjColorLoc = 0;
-	this->uProjLoc = 0, this->uViewLoc = 0, this->uModelLoc = 0;
-	this->rotateSpeed = 8.0f;
-	this->velocity = 20.0f;
-	this->yVelocity = 0.0f;
-	this->jumpForce = 20.0f;
-	this->center = initLoc;
-	this->viewPoint = glm::vec3(0, 0, 1);
-	this->frontVec = glm::vec3(0, 0, 1);
-	this->target = target;
-	this->modelMat = glm::translate(glm::mat4(1.0), this->center);
-	this->transMat = glm::mat4(1.0);
-	this->rotateMat = glm::mat4(1.0);
+    m_indexCount = static_cast<GLsizei>(m_model->face_count * 3);
 
-	this->atk = 5.0f;
-	this->hp = 20.0f;
-	this->isDestroyed = false;
-	this->boundRadius = 0.5f;
-	this->isKnockbacking = false;
-	this->isJumping = false;
-	this->isOnGround = true;
-	this->maxKnockbackDis = 20.0f;
-	this->currKnockbackDis = 0.0f;
-
-	this->width = 1.0f;
-	this->depth = 1.0f;
-
-	// 노말 데이터가 있는지 확인
-	if (model->normals == nullptr) {
-		std::cerr << "ERROR: Model normals are not loaded!" << std::endl;
-		return;
-	}
-
-	InitBuffers(VAO, VBO_pos, VBO_nol, EBO, model->vertices, model->normals,
-		model->faces, vCount, fCount, model->normal_count);
-	SetColor();
-	SetViewPoint();
-	SetModelMat();
-	SetCenter();
-
-	glUseProgram(shaderProgramID);
-
-	this->uLightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
-	this->uLightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
-
-
-	this->uModelLoc = glGetUniformLocation(shaderProgramID, "model");
-	this->uViewLoc = glGetUniformLocation(shaderProgramID, "view");
-	this->uProjLoc = glGetUniformLocation(shaderProgramID, "projection");
-
-	this->uViewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-	this->uObjColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
-
-	this->uAlphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+    uLightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
+    uLightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
+    uModelLoc = glGetUniformLocation(shaderProgramID, "model");
+    uViewLoc = glGetUniformLocation(shaderProgramID, "view");
+    uProjLoc = glGetUniformLocation(shaderProgramID, "projection");
+    uViewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
+    uObjColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+    uAlphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
 }
 
-Monster::~Monster() {
-	glDeleteVertexArrays(1, &VAO);
-	glDeleteBuffers(1, &VBO_pos);
-	glDeleteBuffers(1, &VBO_nol);
-	glDeleteBuffers(1, &EBO);
-	if (this->model != nullptr) {
-		if (this->model->vertices) free(this->model->vertices);
-		if (this->model->normals) free(this->model->normals);
-		if (this->model->faces) free(this->model->faces);
-		delete this->model;
-		this->model = nullptr;
-	}
+Monster::~Monster()
+{
+    glDeleteVertexArrays(1, &m_vao);
+    glDeleteBuffers(1, &m_positionVbo);
+    glDeleteBuffers(1, &m_normalVbo);
+    glDeleteBuffers(1, &m_ebo);
+
+    if (m_model != nullptr) {
+        if (m_model->vertices) free(m_model->vertices);
+        if (m_model->normals)  free(m_model->normals);
+        if (m_model->faces)    free(m_model->faces);
+        delete m_model;
+    }
 }
 
-void Monster::SetColor() {
-	this->uColor = glm::vec3(1, 1, 0);
-	if (this->hp > 10.0f) {
-		this->uAlpha = 1.0f;
-	}
-	else {
-		this->uAlpha = 0.7f;
-	}
+void Monster::Draw(std::string camera) const
+{
+    if (m_indexCount == 0)
+        return;
+
+    const glm::mat4 modelMat =
+        glm::translate(glm::mat4{ 1.0f }, m_renderPos) *
+        glm::rotate(glm::mat4{ 1.0f }, glm::radians(m_renderYawDeg),
+            glm::vec3{ 0.0f, 1.0f, 0.0f });
+
+    glUseProgram(shaderProgramID);
+    glBindVertexArray(m_vao);
+
+    glUniform3fv(uLightPosLoc, 1, glm::value_ptr(lightPos));
+    glUniform3fv(uLightColorLoc, 1, glm::value_ptr(lightColor));
+
+    glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, glm::value_ptr(modelMat));
+    glUniformMatrix4fv(uViewLoc, 1, GL_FALSE, glm::value_ptr(gViewMat));
+    glUniformMatrix4fv(uProjLoc, 1, GL_FALSE, glm::value_ptr(gProjMat));
+
+    glm::vec3 cameraPos{ 0.0f };
+    if (camera == "main" && myMainCamera)
+        cameraPos = myMainCamera->GetEye();
+
+    glUniform3fv(uViewPosLoc, 1, glm::value_ptr(cameraPos));
+    glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
+    glUniform1f(uAlphaLoc, uAlpha);
+
+    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
 }
 
-void Monster::SpeedUp() {
-	this->velocity = 10.0f * this->velocity;
-}
-void Monster::SetViewPoint() {
-	if (gAssembleActive) {
-		glm::vec3 targetCenter = glm::vec3(0, 0, 0);
-		this->viewPoint = glm::normalize(targetCenter - this->center);
-	}
-	else {
-		// 몬스터에서 탱크를 향하는 벡터를 viewpoint로 업데이트
-		glm::vec3 targetCenter = this->target->GetCenter();
-		this->viewPoint = glm::normalize(targetCenter - this->center);
-	}
-}
-void Monster::SetTransMat() {
-	glm::vec3 transVec = glm::vec3(0, 0, 0);
-	glm::vec3 jumpVec = glm::vec3(0, 0, 0);
+bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
+{
+    if (pose.serverTick <= m_lastServerTick)
+        return false;
 
-	float currentFootY = this->center.y;
+    m_lastServerTick = pose.serverTick;
+    m_type = pose.type;
+    m_prev = m_latest;
+    m_latest = {glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs};
 
-	float nextX = this->center.x + this->velocity * this->viewPoint.x * gDeltaTime;
-	if (CheckCollision(nextX, this->center.z, currentFootY, this->width, this->depth)) {
-		this->isJumping = true;
-	}
-
-	float nextZ = this->center.z + this->velocity * this->viewPoint.z * gDeltaTime;
-	if (CheckCollision(this->center.x, nextZ, currentFootY, this->width, this->depth)) {
-		this->isJumping = true;
-	}
-	transVec = this->velocity * this->viewPoint * gDeltaTime;
-	transVec.y = 0.0f;
-
-	if (isJumping) {
-		if (isOnGround) {
-			this->isOnGround = false;
-			this->yVelocity = this->jumpForce;
-		}
-	}
-	this->yVelocity += this->gravity;
-	float nextY = this->center.y + (this->yVelocity * gDeltaTime);
-	if (nextY <= GetTerrainHeight(this->center.x, this->center.z)) {
-		nextY = GetTerrainHeight(this->center.x, this->center.z);
-		this->isOnGround = true;
-		this->isJumping = false;
-		this->yVelocity = 0.0f;
-	}
-	float deltaY = nextY - this->center.y;
-	jumpVec = glm::vec3(0, deltaY, 0);
-
-	glm::vec3 move = transVec + jumpVec;
-	this->transMat = glm::translate(glm::mat4(1.0), move);
-}
-void Monster::SetRotateMat() {
-	if (!gAssembleActive) {
-		// y축 회전만 고려
-		glm::vec3 normFront = glm::normalize(glm::vec3(this->frontVec.x, 0.0f, this->frontVec.z));
-		glm::vec3 normView = glm::normalize(glm::vec3(this->viewPoint.x, 0.0f, this->viewPoint.z));
-
-		// 사이각 계산
-		float cosTheta = glm::dot(normFront, normView);
-		float degree = acos(glm::clamp(cosTheta, -1.0f, 1.0f));
-
-		// 회전 방향 결정 (+: 왼쪽, -: 오른쪽)
-		float dirSign = glm::cross(normFront, normView).y;
-
-		// 회전할 각도가 매우 작으면 회전하지 않음 (떨림 방지)
-		if (glm::abs(degree) < 0.01f) {
-			this->rotateMat = glm::mat4(1.0);
-			return;
-		}
-		float rotateRadian = 0.0f;
-		// 프레임당 회전 각도 계산
-		if (dirSign > 0.0f) {
-			rotateRadian = degree * this->rotateSpeed;
-		}
-		else {
-			rotateRadian = -degree * this->rotateSpeed;
-		}
-
-		glm::mat4 t1 = glm::translate(glm::mat4(1.0), -this->center);
-		glm::mat4 r = glm::rotate(
-			glm::mat4(1.0), glm::radians(rotateRadian), glm::vec3(0, 1, 0));
-		glm::mat4 t2 = glm::translate(glm::mat4(1.0), this->center);
-		this->rotateMat = t2 * r * t1;
-
-		this->frontVec = glm::vec3(this->rotateMat * glm::vec4(this->frontVec, 0.0f));
-	}
-	else {
-		this->rotateMat = glm::mat4(1.0);
-	}
-}
-void Monster::SetModelMat() {
-	// 다음 움직임을 적용하는 행렬 결정s
-	this->modelMat = this->transMat * this->rotateMat * this->modelMat;
+    return true;
 }
 
-void Monster::SetCenter() {
-	// 다음 움직임을 적용하는 행렬을 현재 위치에 적용 -> center 업데이트
-	glm::vec4 vector = glm::vec4(this->center, 1);
-	vector = this->transMat * vector;
-	this->center = glm::vec3(vector);
-}
+void Monster::Interpolate(std::uint64_t nowMs)
+{
+    float t = 1.0f;
 
-void Monster::Update() {
-	if (this->isThrown) {
-		ApplyThrowing();
-	}
-	else {
-		if (CollisionWithTarget()) {
-			// 자신의 공격력으로 target 에게 피해를 입힘
-			this->target->TakeDamage(this->atk);
-			this->isKnockbacking = true;
-		}
-		if (this->isKnockbacking) {
-			ApplyKnockback();
-		}
-		else {
-			// 순서가 중요
-			SetViewPoint(); // target 의 움직임에 따라 시선을 업데이트
-			SetTransMat();
-			SetRotateMat();
-			SetModelMat(); // 업데이트된 시선과 속도에 따라 변환 행렬 업데이트
-			SetCenter(); // 업데이트된 행렬에 따라 위치값 업데이트
-			SetColor();
-		}
-	}
-}
+    if (m_latest.recvMs > m_prev.recvMs && nowMs >= m_latest.recvMs)
+    {
+        const float elapsed = static_cast<float>(nowMs - m_latest.recvMs);
+        const float interval = static_cast<float>(
+            m_latest.recvMs - m_prev.recvMs);
 
-glm::vec3 Monster::GetCenter() {
-	return this->center;
-}
+        t = std::clamp(elapsed / interval, 0.0f, 1.0f);
+    }
 
-void Monster::Draw(std::string camera) {
-	glUseProgram(shaderProgramID);
-	glBindVertexArray(VAO);
+    m_renderPos = m_prev.pos + (m_latest.pos - m_prev.pos) * t;
 
-	//glUniform3f(uLightPosLoc, 0.0, 200.0, 100.0);
-	//glUniform3f(uLightColorLoc, 1.0, 1.0, 1.0);
-	glUniform3f(uLightPosLoc, lightPos.x, lightPos.y, lightPos.z);
-	glUniform3f(uLightColorLoc, lightColor.x, lightColor.y, lightColor.z);
-
-	glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, glm::value_ptr(modelMat));
-	glUniformMatrix4fv(uViewLoc, 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(uProjLoc, 1, GL_FALSE, glm::value_ptr(gProjMat));
-
-	glm::vec3 cameraPos = glm::vec3(0, 0, 0);
-	if (camera == "main")
-		cameraPos = myMainCamera->GetEye();
-
-	glUniform3f(uViewPosLoc, cameraPos.x, cameraPos.y, cameraPos.z);
-	glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
-	glUniform1f(uAlphaLoc, uAlpha);
-	glDrawElements(GL_TRIANGLES, fCount * 3, GL_UNSIGNED_INT, (void*)(0));
-	glBindVertexArray(0);
-
-	//std::cout << "Monster x : " << this->center.x << "//";
-	//std::cout << "Monster x : " << this->center.z << "//" << std::endl;
-}
-
-void Monster::TakeDamage(float attack) {
-	if (this->hp - attack <= 0.0f) {
-		this->hp = 0.0f;
-		this->isDestroyed = true;
-	}
-	else {
-		this->hp -= attack;
-	}
-}
-void Monster::SetDestroyed(bool a) {
-	this->isDestroyed = a;
-}
-bool Monster::GetDestroyed() {
-	return this->isDestroyed;
-}
-
-bool Monster::CollisionWithTarget() {
-	glm::mat4 targetModelMat = this->target->GetModelMat();
-	glm::mat4 inverseMat = glm::inverse(targetModelMat);
-	glm::vec4 vec = inverseMat * glm::vec4(this->center, 1);
-	glm::vec3 localCenter = glm::vec3(vec);
-	glm::vec3 nearestPoint = glm::vec3(0, 0, 0);
-	nearestPoint.x = glm::clamp(localCenter.x, -gTankSize_width / 2.0f, gTankSize_width / 2.0f);
-	nearestPoint.y = glm::clamp(localCenter.y, -gTankSize_height / 2.0f, gTankSize_height / 2.0f);
-	nearestPoint.z = glm::clamp(localCenter.z, -gTankSize_depth / 2.0f, gTankSize_depth / 2.0f);
-
-	float distance =
-		(nearestPoint.x - localCenter.x) * (nearestPoint.x - localCenter.x) +
-		(nearestPoint.y - localCenter.y) * (nearestPoint.y - localCenter.y) +
-		(nearestPoint.z - localCenter.z) * (nearestPoint.z - localCenter.z);
-
-	if (distance <= this->boundRadius * this->boundRadius) {
-
-		return true;
-	}
-	return false;
-}
-
-float Monster::GetBoundRadius() {
-	return this->boundRadius;
-}
-
-void Monster::ApplyKnockback() {
-	float knockbackDis = 1.0f; // 넉백될 거리 per frame
-	// 뷰포인트는 몬스터 -> 탱크 방향이므로, 반대 방향은 -viewPoint
-	glm::vec3 knockbackDir = -this->viewPoint;
-	glm::vec3 knockbackVector = knockbackDir * knockbackDis;
-
-	// 넉백을 몬스터의 위치(center)와 모델 행렬(modelMat)에 즉시 적용
-	this->currKnockbackDis += knockbackDis;
-	this->center += knockbackVector;
-	this->modelMat = glm::translate(glm::mat4(1.0f), knockbackVector) * this->modelMat;
-
-	if (maxKnockbackDis <= this->currKnockbackDis) {
-		this->currKnockbackDis = 0.0f;
-		this->isKnockbacking = false;
-	}
-}
-
-void Monster::ApplyThrowing() {
-	this->yVelocity += this->gravity * gDeltaTime * 10.0f;
-	glm::vec3 nextPos = glm::vec3(
-		this->center.x + this->xThrowForce * gDeltaTime * 10.0f,
-		this->center.y + this->yVelocity * gDeltaTime * 10.0f,
-		this->center.z + this->zThrowForce * gDeltaTime * 10.0f);
-	
-	if (nextPos.y <= GetTerrainHeight(nextPos.x, nextPos.z)) {
-		nextPos.y = GetTerrainHeight(nextPos.x, nextPos.z);
-		this->center = nextPos;
-		this->modelMat = glm::translate(glm::mat4(1.0), this->center);
-		this->yVelocity = 0.0f;
-		this->isThrown = false;
-	}
-	else {
-		this->center = nextPos;
-		this->modelMat = glm::translate(glm::mat4(1.0), this->center);
-	}
-}
-
-bool Monster::IsAtOrigin() {
-	if (this->center.x >= -0.2f && this->center.x < 0.2f &&
-		this->center.z >= -0.2f && this->center.z < 0.2f) {
-		return true;
-	}
-	return false;
+    // 359도에서 1도로 갈 때 짧은 방향으로 회전한다.
+    const float yawDelta =
+        std::remainder(m_latest.yawDeg - m_prev.yawDeg, 360.0f);
+    m_renderYawDeg = m_prev.yawDeg + yawDelta * t;
 }

@@ -5,12 +5,12 @@
 #include <gl/glm/glm.hpp>
 
 struct Model;
-class Monster;
+class LocalMonster;
 
 class Bullet
 {
 public:
-    Bullet(Model* model, Monster* target, glm::vec3 loc, float attack); // 포탄은 몬스터를 포인터로 받음
+    Bullet(Model* model, LocalMonster* target, glm::vec3 loc, float attack); // 포탄은 몬스터를 포인터로 받음
     ~Bullet();
     void SetColor();
     void SetViewPoint();
@@ -34,7 +34,7 @@ private:
     float uAlpha;
     glm::mat4 modelMat;
     glm::mat4 transMat;
-    Monster* target;
+    LocalMonster* target;
     glm::vec3 viewPoint;
     glm::vec3 center;
     float velocity;

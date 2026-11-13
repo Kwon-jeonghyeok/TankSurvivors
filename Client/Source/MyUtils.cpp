@@ -20,7 +20,7 @@
 #include "MyExtern.h"
 #include "MyStruct.h"
 #include "Tank.h"
-#include "Monster.h"
+#include "LocalMonster.h"
 #include "Boss.h"
 #include "Stage.h"
 #include "Ice.h"
@@ -369,7 +369,7 @@ void CreateMonster(glm::vec3 initLoc, bool isThrown) {
 	}
 	Model* monsterModel = new Model;
 	read_obj_file("monster.obj", monsterModel);
-	myMonsters.push_back(new Monster(monsterModel, myTank, initLoc, isThrown));
+	myMonsters.push_back(new LocalMonster(monsterModel, myTank, initLoc, isThrown));
 }
 void CreateBoss() {
 	if (myTank == nullptr) {

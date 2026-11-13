@@ -1,67 +1,66 @@
 #pragma once
 
+#include <cstdint>
+#include <string>
 #include <gl/glew.h>
-#include <gl/freeglut.h>
 #include <gl/glm/glm.hpp>
 
-struct Model;
-class Tank;
+struct Model; // MyStruct.h에 정의된 타입
+
+struct MonsterPose;
 
 class Monster
 {
 public:
-    Monster(Model* model, Tank* target, glm::vec3 initLoc, bool isThrown); // 생성될 때 탱크 포인터를 받는다.
+    // 전달받은 model의 소유권을 가져간다.
+    Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs);
     ~Monster();
-    void SpeedUp();
-    void SetColor();
-    void SetViewPoint();
-    void SetTransMat();
-    void SetRotateMat();
-    void SetModelMat();
-    void SetCenter();
-    void Update();
-    glm::vec3 GetCenter();
-    void Draw(std::string camera);
-    void TakeDamage(float attack);
-    void SetDestroyed(bool a);
-    bool GetDestroyed();
-    bool CollisionWithTarget();
-    float GetBoundRadius();
-    void ApplyKnockback();
-    void ApplyThrowing();
-    bool IsAtOrigin();
+
+    Monster(const Monster&) = delete;
+    Monster& operator=(const Monster&) = delete;
+
+    std::uint8_t GetType() const { return m_type; }
+    std::uint32_t GetLastServerTick() const { return m_lastServerTick; }
+    const glm::vec3& GetLatestPosition() const { return m_latest.pos; }
+    float GetLatestYaw() const { return m_latest.yawDeg; }
+
+    bool ApplyPose(const MonsterPose& pose, std::uint64_t recvMs);
+    void Interpolate(std::uint64_t nowMs);
+    void Draw(std::string camera) const;
 
 private:
-    Model* model;
-    GLuint VAO;
-    GLuint VBO_pos, VBO_nol, EBO;
-    GLuint vCount, fCount;
-    GLuint uModelLoc, uViewLoc, uProjLoc;
-    GLuint uLightPosLoc, uLightColorLoc, uObjColorLoc, uViewPosLoc, uAlphaLoc;
-    glm::vec3 uColor;
-    float uAlpha;
-    glm::mat4 modelMat, transMat, rotateMat;
-    Tank* target;
-    glm::vec3 viewPoint, frontVec, center;
-    float rotateSpeed;
-    float velocity;
-    float yVelocity;
-    float jumpForce;
-    float gravity;
-    float atk;
-    float hp;
-    bool isDestroyed;
-    float boundRadius;
-    bool isKnockbacking, isJumping, isOnGround, isThrown;
-    
-    float maxKnockbackDis;
-    float currKnockbackDis;
+    struct Pose
+    {
+        glm::vec3 pos{ 0.0f };
+        float yawDeg = 0.0f;
+        std::uint64_t recvMs = 0;
+    };
 
-    float width;
-    float depth;
+    std::uint8_t m_type;
+    std::uint32_t m_lastServerTick;
 
-    glm::vec3 thrownTarget;
-    float xThrowDis, zThrowDis;
-    float xThrowForce, zThrowForce;
+    Pose m_prev;
+    Pose m_latest;
+    glm::vec3 m_renderPos{ 0.0f };
+    float m_renderYawDeg = 0.0f;
+
+    Model* m_model = nullptr;
+
+    GLuint m_vao = 0;
+    GLuint m_positionVbo = 0;
+    GLuint m_normalVbo = 0;
+    GLuint m_ebo = 0;
+    GLsizei m_indexCount = 0;
+
+    GLint uModelLoc = -1;
+    GLint uViewLoc = -1;
+    GLint uProjLoc = -1;
+    GLint uLightPosLoc = -1;
+    GLint uLightColorLoc = -1;
+    GLint uViewPosLoc = -1;
+    GLint uObjColorLoc = -1;
+    GLint uAlphaLoc = -1;
+
+    glm::vec3 uColor{ 1.0f, 1.0f, 0.0f };
+    float uAlpha = 1.0f;
 };
-

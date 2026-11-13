@@ -1,6 +1,8 @@
 ﻿#pragma once
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
+#include "Monster.h"
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 
 // =============================================================================
@@ -41,6 +43,7 @@ public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
 	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
+	bool ApplyMonsterPose(const MonsterPose& pose, std::uint64_t recvMs);
 	void Interpolate(std::uint64_t nowMs);                 // prev~latest 보간 → renderPos·renderYaw
 	void Clear();                                     // 연결 끊김·판 종료
 
@@ -48,7 +51,9 @@ public:
 	const WorldPlayer* FindPlayer(int playerId) const;
 	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
+	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	void LogPlayers() const;                          // 시험용 (p 키)
+	void LogMonsters() const;						  // 시험용 (m 키)
 
 private:
 	WorldPlayer* FindPlayerMutable(int playerId);
@@ -57,4 +62,5 @@ private:
 	std::uint32_t            m_baselineId = 0;      // 0 = 아직 BASELINE 없음
 	std::uint32_t            m_lastServerTick = 0;  // 이보다 오래된 스냅샷은 무시
 	std::vector<WorldPlayer> m_players;             // 최대 3명
+	std::unordered_map<std::uint32_t, Monster> m_monsters;
 };

@@ -5,6 +5,7 @@
 #include "GameServer.h"
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
+#include "Codec/UdpCodec.h"
 #include "Net/NetControl.h"
 
 int GameServer::Run()
@@ -41,6 +42,10 @@ int GameServer::Run()
 			{
 				SendText(m_tcpChannel, m_lastClientId, "bye\r\n", true);
 				net::Log("GameServer", "id %d 강퇴 요청", m_lastClientId);
+			}
+			else if (key == 'm' || key == 'M')
+			{
+				m_world.LogMonsters();
 			}
 		}
 
@@ -110,6 +115,7 @@ void GameServer::UpdateGame(float dt)
 
 	// 결과 위치를 참가자 전원에게
 	BroadcastPose(targets);
+	BroadcastMonsters(targets);
 }
 
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
@@ -152,7 +158,7 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 		req.to.sin_family = AF_INET;
 		req.to.sin_addr.s_addr = t.ip;          // 네트워크 순서 그대로 저장해 둔 값
 		req.to.sin_port = t.port;
-		req.len = BuildUdpPacket(msg_PlayerState, m_poseSeq, t.token,
+		req.len = BuildUdpPacket(msg_PlayerPose, m_poseSeq, t.token,
 			payload, plen, req.data, sizeof(req.data));
 		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
 			net::Log("GameServer", "POSE 송신 요청 실패: clientId=%d", t.clientId);
@@ -162,6 +168,75 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 	if (m_serverTick % 30 == 0)
 		net::Log("GameServer", "POSE tick=%u 인원=%d 대상=%zu명",
 			m_serverTick, count, targets.size());
+}
+
+void GameServer::BroadcastMonsters(
+	const std::vector<RoundUdpTarget>& targets)
+{
+	if (targets.empty())
+		return;
+
+	const auto& monsters = m_world.GetMonsters();
+
+	for (const auto& entry : monsters)
+	{
+		const MonsterState& state = entry.second.GetState();
+
+		MsgMonsterDisp message{};
+		message.m_Time = m_serverTick;
+		message.m_Id = state.monsterId;
+
+		for (int i = 0; i < 3; ++i)
+			message.m_Pos[i] = state.pos[i];
+
+		message.m_Rot = state.yaw;
+		message.m_Type = EntityType::Monster;
+		message.m_MonsterType = state.type;
+
+		// 몬스터 한 마리의 상태를 한 번 인코딩한다.
+		char* encoded = nullptr;
+		const std::uint16_t payloadLen =
+			UdpCodecEncode(&message, msg_MonsterState, encoded);
+
+		// 인코더가 할당한 배열을 반복 종료 시 자동으로 해제한다.
+		std::unique_ptr<char[]> payload(encoded);
+
+		if (payloadLen == 0 || !payload)
+		{
+			net::Log("GameServer",
+				"몬스터 인코딩 실패: id=%u",
+				static_cast<unsigned int>(state.monsterId));
+			continue;
+		}
+
+		// 같은 몬스터 상태를 받는 참가자들은 같은 순번을 사용한다.
+		const std::uint32_t seq = ++m_monsterSeq;
+
+		for (const RoundUdpTarget& target : targets)
+		{
+			UdpSendRequest req{};
+			req.to.sin_family = AF_INET;
+			req.to.sin_addr.s_addr = target.ip;
+			req.to.sin_port = target.port;
+
+			req.len = BuildUdpPacket(
+				msg_MonsterState,
+				seq,
+				target.token,
+				payload.get(),
+				payloadLen,
+				req.data,
+				sizeof(req.data));
+
+			if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			{
+				net::Log("GameServer",
+					"몬스터 송신 요청 실패: id=%u, clientId=%d",
+					static_cast<unsigned int>(state.monsterId),
+					target.clientId);
+			}
+		}
+	}
 }
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)

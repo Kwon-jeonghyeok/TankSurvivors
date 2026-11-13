@@ -1,4 +1,5 @@
 #include "Codec/UdpCodec.h"
+#include "Net/ByteStream.h"
 #pragma once
 
 std::uint16_t UdpCodecEncode(std::uint8_t Data, MessageType msgType, char*& pResult)		//override:std::uint8_t ÀÚ·áÇü Àü¿ë
@@ -195,6 +196,29 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			break;
 		}
+		case msg_MonsterState:
+		{
+			MsgMonsterDisp* pDataDerived = static_cast<MsgMonsterDisp*>(pData);
+			if (pDataDerived == nullptr)
+				return 0;
+
+			m_Size = 26;
+			resultStr.resize(m_Size);
+			ByteWriter writer(&resultStr[0], m_Size);
+			writer.WriteU32(pDataDerived->m_Time);
+			writer.WriteU32(pDataDerived->m_Id);
+			for (int i = 0; i < 3; i++)
+				writer.WriteF32(pDataDerived->m_Pos[i]);
+			writer.WriteF32(pDataDerived->m_Rot);
+			writer.WriteU8(static_cast<std::uint8_t>(pDataDerived->m_Type));
+			writer.WriteU8(static_cast<std::uint8_t>(pDataDerived->m_MonsterType));
+			if (!writer.Ok())
+				return 0;
+
+			pResult = new char[m_Size];
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			break;
+		}
 		default:
 		{
 			returnSize = 0;
@@ -243,6 +267,37 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 				std::memcpy(&(downCastMain->players[i].yaw),&yaw,4);
 				downCastMain->players[i].lastInputSeq = ntohf(LastInputSeq_n);
 			}
+			return true;
+		}
+		case msg_MonsterState:
+		{
+			if (pInput == nullptr)
+				return false;
+
+			// The caller must validate that the payload length is 26 bytes.
+			MsgMonsterDisp decoded{};
+			ByteReader reader(pInput, 26);
+			reader.ReadU32(decoded.m_Time);
+			reader.ReadU32(decoded.m_Id);
+			for (int i = 0; i < 3; i++)
+				reader.ReadF32(decoded.m_Pos[i]);
+			reader.ReadF32(decoded.m_Rot);
+			std::uint8_t entityType = 0;
+			std::uint8_t monsterType = 0;
+			reader.ReadU8(entityType);
+			reader.ReadU8(monsterType);
+			if (!reader.Ok())
+				return false;
+
+			if (entityType != static_cast<std::uint8_t>(EntityType::Monster))
+				return false;
+			if (monsterType > static_cast<std::uint8_t>(MonsterType::Dash))
+				return false;
+
+			decoded.m_Type = static_cast<EntityType>(entityType);
+			decoded.m_MonsterType = static_cast<MonsterType>(monsterType);
+
+			pOutput = new MsgMonsterDisp(decoded);
 			return true;
 		}
 		default:
