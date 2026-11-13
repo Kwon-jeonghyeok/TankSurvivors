@@ -142,11 +142,118 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
 
 const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vector<Tank>& tanks) const
 {
-    return nullptr;
+    const auto& pos = monster.GetState().pos;
+
+    const Tank* closest = nullptr;
+    float closestDistanceSquared = 0.0f;
+
+    for (const Tank& tank : tanks)
+    {
+        if (tank.GetHp() <= 0.0f)
+            continue;
+
+        const auto& tankPos = tank.GetState().pos;
+        const float dx = tankPos[0] - pos[0];
+        const float dz = tankPos[2] - pos[2];
+        const float distanceSquared = dx * dx + dz * dz;
+
+        if (closest == nullptr || distanceSquared < closestDistanceSquared)
+        {
+            closest = &tank;
+            closestDistanceSquared = distanceSquared;
+        }
+    }
+
+    return closest;
 }
-
-void MonsterSystem::UpdateAI(Monster& monster, const Tank* target, const Terrain& terrain,
-    float deltaSeconds)
+void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
+    const Terrain& terrain, float deltaSeconds)
 {
+    constexpr float RAD_TO_DEG = 180.0f / 3.14159265f;
+    constexpr float JUMP_SPEED = 20.0f;
+    constexpr float GRAVITY = -60.0f;
 
+    MonsterState& state = monster.GetState();
+    const MonsterConfig& config = monster.GetConfig();
+    auto& pos = state.pos;
+
+    bool blocked = false;
+
+    if (target)
+    {
+        const auto& targetPos = target->GetState().pos;
+        const float dx = targetPos[0] - pos[0];
+        const float dy = targetPos[1] - pos[1];
+        const float dz = targetPos[2] - pos[2];
+        const float horizontalSquared = dx * dx + dz * dz;
+        const float rangeSquared = config.attackRange * config.attackRange;
+
+        // 서버 좌표계에서 yaw 0도는 +Z 방향이다.
+        if (horizontalSquared > 0.0f)
+        {
+            state.yaw = std::atan2(dx, dz) * RAD_TO_DEG;
+            if (state.yaw < 0.0f)
+                state.yaw += 360.0f;
+        }
+
+        // 사거리 밖이면 대상 쪽으로 이동한다.
+        if (horizontalSquared > 0.0f &&
+            horizontalSquared + dy * dy > rangeSquared)
+        {
+            const float distance = std::sqrt(horizontalSquared);
+            const float step = std::min(config.moveSpeed * deltaSeconds, distance);
+            const float nextX = pos[0] + dx / distance * step;
+            const float nextZ = pos[2] + dz / distance * step;
+
+            if (nextX != pos[0])
+            {
+                if (terrain.CheckCollision(nextX, pos[2], pos[1],
+                    config.collisionWidth, config.collisionDepth))
+                    blocked = true;
+                else
+                    pos[0] = nextX;
+            }
+
+            if (nextZ != pos[2])
+            {
+                if (terrain.CheckCollision(pos[0], nextZ, pos[1],
+                    config.collisionWidth, config.collisionDepth))
+                    blocked = true;
+                else
+                    pos[2] = nextZ;
+            }
+        }
+    }
+
+    // 추적 대상이 없어져도 공중에 있으면 낙하를 계속한다.
+    float verticalSpeed = monster.GetVerticalSpeed();
+    if (blocked && monster.IsGrounded())
+        verticalSpeed = JUMP_SPEED;
+
+    verticalSpeed += GRAVITY * deltaSeconds;
+    const float nextY = pos[1] + verticalSpeed * deltaSeconds;
+    const float groundY = terrain.GetHeight(pos[0], pos[2]);
+    const bool landed = nextY <= groundY;
+
+    pos[1] = landed ? groundY : nextY;
+    monster.SetVerticalSpeed(landed ? 0.0f : verticalSpeed);
+    monster.SetGrounded(landed);
+
+    if (!target)
+    {
+        state.behavior = MonsterBehavior::Idle;
+        return;
+    }
+
+    // 이동이 끝난 위치에서 사거리를 다시 확인한다.
+    const auto& targetPos = target->GetState().pos;
+    const float dx = targetPos[0] - pos[0];
+    const float dy = targetPos[1] - pos[1];
+    const float dz = targetPos[2] - pos[2];
+    const float distanceSquared = dx * dx + dy * dy + dz * dz;
+    const float rangeSquared = config.attackRange * config.attackRange;
+
+    state.behavior = distanceSquared <= rangeSquared
+        ? MonsterBehavior::Attack
+        : MonsterBehavior::Chase;
 }

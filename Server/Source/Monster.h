@@ -51,9 +51,17 @@ public:
     const MonsterState& GetState() const { return m_state; }
     MonsterConfig&      GetConfig() { return m_config; }
 
+    float   GetVerticalSpeed() const { return m_verticalSpeed; }
+    void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
+    bool    IsGrounded() const { return m_grounded; }
+    void    SetGrounded(bool grounded) { m_grounded = grounded; }
+
 
 private:
 
     MonsterState    m_state;
     MonsterConfig   m_config;
+
+    float m_verticalSpeed = 0.0f;
+    bool m_grounded = true;
 };
