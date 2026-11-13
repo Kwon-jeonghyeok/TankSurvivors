@@ -38,6 +38,13 @@ struct PoseSnapshot
 };
 
 // ---- 몬스터 상태 1마리분 -------------------------------------------------------------
+enum class MonsterType : std::uint8_t
+{
+	Melee,
+	Ranged,
+	Dash
+};
+
 struct MonsterPose
 {
 	std::uint32_t monsterId = 0;

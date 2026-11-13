@@ -3,12 +3,7 @@
 #include <array>
 #include <cstdint>
 
-enum class MonsterType : std::uint8_t
-{
-    Melee,
-    Ranged,
-    Dash
-};
+#include "Game/GameTypes.h"
 
 enum class MonsterBehavior : std::uint8_t
 {

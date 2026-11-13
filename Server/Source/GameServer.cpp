@@ -190,7 +190,8 @@ void GameServer::BroadcastMonsters(
 			message.m_Pos[i] = state.pos[i];
 
 		message.m_Rot = state.yaw;
-		message.m_Type = static_cast<std::uint8_t>(state.type);
+		message.m_Type = EntityType::Monster;
+		message.m_MonsterType = state.type;
 
 		// 몬스터 한 마리의 상태를 한 번 인코딩한다.
 		char* encoded = nullptr;

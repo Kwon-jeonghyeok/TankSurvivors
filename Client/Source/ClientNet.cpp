@@ -221,7 +221,7 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 		if (uev.type == msg_MonsterState) {
-			if (uev.len != 25)
+			if (uev.len != 26)
 			{
 				net::Log("ClientNet",
 					"MONSTER_STATE invalid length: client=%d len=%d",
@@ -248,7 +248,7 @@ void ClientNet::ProcessUdpPackets()
 				MonsterPose pose{};
 				pose.monsterId = message->m_Id;
 				pose.serverTick = message->m_Time;
-				pose.type = message->m_Type;
+				pose.type = static_cast<std::uint8_t>(message->m_MonsterType);
 				pose.yaw = message->m_Rot;
 
 				for (int i = 0; i < 3; ++i)
