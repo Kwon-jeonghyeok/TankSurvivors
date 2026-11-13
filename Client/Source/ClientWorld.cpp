@@ -115,6 +115,12 @@ void ClientWorld::Interpolate(std::uint64_t nowMs)
 			p.renderPos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * t;
 		p.renderYaw = LerpAngleDeg(a.yaw, b.yaw, t);
 	}
+
+	// Monster 위치 보간
+	for (auto& entry : m_monsters)
+	{
+		entry.second.Interpolate(nowMs);
+	}
 }
 
 void ClientWorld::Clear()

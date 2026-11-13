@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <gl/glm/gtc/matrix_transform.hpp>
 #include <gl/glm/gtc/type_ptr.hpp>
 
@@ -96,7 +98,27 @@ bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
     m_type = pose.type;
     m_prev = m_latest;
     m_latest = {glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs};
-    m_renderPos = m_latest.pos;
-    m_renderYawDeg = m_latest.yawDeg;
+
     return true;
+}
+
+void Monster::Interpolate(std::uint64_t nowMs)
+{
+    float t = 1.0f;
+
+    if (m_latest.recvMs > m_prev.recvMs && nowMs >= m_latest.recvMs)
+    {
+        const float elapsed = static_cast<float>(nowMs - m_latest.recvMs);
+        const float interval = static_cast<float>(
+            m_latest.recvMs - m_prev.recvMs);
+
+        t = std::clamp(elapsed / interval, 0.0f, 1.0f);
+    }
+
+    m_renderPos = m_prev.pos + (m_latest.pos - m_prev.pos) * t;
+
+    // 359도에서 1도로 갈 때 짧은 방향으로 회전한다.
+    const float yawDelta =
+        std::remainder(m_latest.yawDeg - m_prev.yawDeg, 360.0f);
+    m_renderYawDeg = m_prev.yawDeg + yawDelta * t;
 }
