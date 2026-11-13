@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
 
 #include "Tank.h"
 #include "Monster.h"
 #include "Terrain.h"
 #include "Systems.h"
+#include "Monster.h"
 
 using PlayerId = int;
 
@@ -36,7 +38,7 @@ private:
     // ∞¥√º ================================
     Terrain                 m_terrain;
     std::vector<Tank>       m_tanks;
-    std::vector<Monster>    m_monsters;
+    std::unordered_map<std::uint32_t, Monster> m_monsters;
 
     // Ω√Ω∫≈€ ==============================
     MovementSystem  m_movementSystem;

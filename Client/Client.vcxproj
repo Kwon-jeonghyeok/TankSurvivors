@@ -99,6 +99,7 @@
     <ClCompile Include="Source\LocalMonster.cpp" />
     <ClCompile Include="Source\ClientApp.cpp" />
     <ClCompile Include="Source\InputController.cpp" />
+    <ClCompile Include="Source\Monster.cpp" />
     <ClCompile Include="Source\MyExtern.cpp" />
     <ClCompile Include="Source\MyUtils.cpp" />
     <ClCompile Include="Source\Stage.cpp" />
@@ -119,6 +120,7 @@
     <ClInclude Include="Source\LocalMonster.h" />
     <ClInclude Include="Source\ClientApp.h" />
     <ClInclude Include="Source\InputController.h" />
+    <ClInclude Include="Source\Monster.h" />
     <ClInclude Include="Source\MyExtern.h" />
     <ClInclude Include="Source\MyStruct.h" />
     <ClInclude Include="Source\MyUtils.h" />
