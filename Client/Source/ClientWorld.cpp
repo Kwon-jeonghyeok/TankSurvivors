@@ -15,6 +15,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 {
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
+	m_monsters.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
 
@@ -72,33 +73,13 @@ bool ClientWorld::ApplyMonsterPose(
 	if (!HasRound())
 		return false;
 
-	auto [it, inserted] = m_monsters.try_emplace(pose.monsterId);
-	WorldMonster& monster = it->second;
+	const auto it = m_monsters.find(pose.monsterId);
+	if (it != m_monsters.end())
+		return it->second.ApplyPose(pose, recvMs);
 
-	if (!inserted && pose.serverTick <= monster.latest.serverTick)
-		return false;
-
-	monster.type = pose.type;
-	monster.latest.serverTick = pose.serverTick;
-	monster.latest.recvMs = recvMs;
-	monster.latest.yaw = pose.yaw;
-
-	for (int i = 0; i < 3; ++i)
-		monster.latest.pos[i] = pose.pos[i];
-
-	const glm::vec3 pos{ pose.pos[0], pose.pos[1], pose.pos[2] };
-
-	if (inserted) {
-		auto* model = new Model{};
-		read_obj_file("monster.obj", model);
-		monster.renderObject = std::make_unique<Monster>(
-			model, pose.monsterId, pose.type, pos, pose.yaw);
-	}
-	else {
-		monster.renderObject->ApplyPose(pos, pose.yaw, recvMs);
-	}
-
-	return true;
+	auto* model = new Model{};
+	read_obj_file("monster.obj", model);
+	return m_monsters.try_emplace(pose.monsterId, model, pose, recvMs).second;
 }
 
 // a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
@@ -139,6 +120,7 @@ void ClientWorld::Interpolate(std::uint64_t nowMs)
 void ClientWorld::Clear()
 {
 	m_players.clear();
+	m_monsters.clear();
 	m_baselineId = 0;
 	m_lastServerTick = 0;
 	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다
@@ -180,13 +162,13 @@ void ClientWorld::LogMonsters() const
 
 	for (const auto& [id, monster] : m_monsters)
 	{
-		const PoseSample& pose = monster.latest;
+		const glm::vec3& pos = monster.GetLatestPosition();
 
 		net::Log("ClientWorld",
 			"monsterId=%u type=%u tick=%u pos=(%.2f, %.2f, %.2f) yaw=%.1f",
 			static_cast<unsigned int>(id),
-			static_cast<unsigned int>(monster.type),
-			static_cast<unsigned int>(pose.serverTick),
-			pose.pos[0], pose.pos[1], pose.pos[2], pose.yaw);
+			static_cast<unsigned int>(monster.GetType()),
+			static_cast<unsigned int>(monster.GetLastServerTick()),
+			pos.x, pos.y, pos.z, monster.GetLatestYaw());
 	}
 }

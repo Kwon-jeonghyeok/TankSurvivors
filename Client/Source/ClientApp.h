@@ -44,6 +44,7 @@ private:
 	static void OnMouse(int button, int state, int x, int y);
 	static void OnPassiveMotion(int x, int y);
 	static void OnTimer(int value);
+	static void OnClose();
 
 	// ---- 콜백 본문 ----
 	void Display();

@@ -7,23 +7,26 @@
 
 struct Model; // MyStruct.h에 정의된 타입
 
+struct MonsterPose;
+
 class Monster
 {
 public:
     // 전달받은 model의 소유권을 가져간다.
-    Monster(Model* model, std::uint32_t id, std::uint8_t type,
-        const glm::vec3& spawnPos, float spawnYawDeg);
+    Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs);
     ~Monster();
 
     Monster(const Monster&) = delete;
     Monster& operator=(const Monster&) = delete;
 
-    std::uint32_t GetId() const { return m_id; }
     std::uint8_t GetType() const { return m_type; }
+    std::uint32_t GetLastServerTick() const { return m_lastServerTick; }
+    const glm::vec3& GetLatestPosition() const { return m_latest.pos; }
+    float GetLatestYaw() const { return m_latest.yawDeg; }
 
-    void ApplyPose(const glm::vec3& pos, float yawDeg, std::uint64_t recvMs);
+    bool ApplyPose(const MonsterPose& pose, std::uint64_t recvMs);
     void Interpolate(std::uint64_t nowMs);
-    void Draw(std::string camera);
+    void Draw(std::string camera) const;
 
 private:
     struct Pose
@@ -33,8 +36,8 @@ private:
         std::uint64_t recvMs = 0;
     };
 
-    std::uint32_t m_id;
     std::uint8_t m_type;
+    std::uint32_t m_lastServerTick;
 
     Pose m_prev;
     Pose m_latest;

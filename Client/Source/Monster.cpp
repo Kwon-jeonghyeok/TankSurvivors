@@ -3,19 +3,19 @@
 
 #include "CameraMain.h"
 #include "Monster.h"
+#include "Game/GameTypes.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 #include "MyExtern.h"
 
-Monster::Monster(Model* model, std::uint32_t id, std::uint8_t type,
-    const glm::vec3& spawnPos, float spawnYawDeg)
-    : m_id(id),
-    m_type(type),
-    m_prev{ spawnPos, spawnYawDeg, 0 },
-    m_latest{ spawnPos, spawnYawDeg, 0 },
-    m_renderPos(spawnPos),
-    m_renderYawDeg(spawnYawDeg),
-    m_model(model)
+Monster::Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs)
+    : m_type(pose.type),
+      m_lastServerTick(pose.serverTick),
+      m_prev{glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs},
+      m_latest(m_prev),
+      m_renderPos(m_latest.pos),
+      m_renderYawDeg(m_latest.yawDeg),
+      m_model(model)
 {
     if (!m_model || !m_model->normals || m_model->normal_count == 0) {
         std::cerr << "ERROR: Monster model normals are not loaded!\n";
@@ -55,7 +55,7 @@ Monster::~Monster()
     }
 }
 
-void Monster::Draw(std::string camera)
+void Monster::Draw(std::string camera) const
 {
     if (m_indexCount == 0)
         return;
@@ -87,11 +87,16 @@ void Monster::Draw(std::string camera)
     glBindVertexArray(0);
 }
 
-void Monster::ApplyPose(const glm::vec3& pos, float yawDeg,
-    std::uint64_t recvMs)
+bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
 {
+    if (pose.serverTick <= m_lastServerTick)
+        return false;
+
+    m_lastServerTick = pose.serverTick;
+    m_type = pose.type;
     m_prev = m_latest;
-    m_latest = { pos, yawDeg, recvMs };
-    m_renderPos = pos;
-    m_renderYawDeg = yawDeg;
+    m_latest = {glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs};
+    m_renderPos = m_latest.pos;
+    m_renderYawDeg = m_latest.yawDeg;
+    return true;
 }

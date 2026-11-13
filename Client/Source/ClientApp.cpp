@@ -94,6 +94,7 @@ bool ClientApp::Init(int argc, char** argv)
 	glutSpecialUpFunc(OnSpecialKeyUp);
 	glutMouseFunc(OnMouse);
 	glutPassiveMotionFunc(OnPassiveMotion);
+	glutCloseFunc(OnClose);
 	glutTimerFunc(0, OnTimer, 0);
 	return true;
 }
@@ -127,6 +128,12 @@ void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedispla
 void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
 void ClientApp::OnTimer(int)                                  { if (s_instance) s_instance->Timer(); }
+
+void ClientApp::OnClose()
+{
+	if (s_instance)
+		s_instance->m_world.Clear();
+}
 
 // 사용자 등록 콜백
 void ClientApp::StartPlay()
@@ -287,9 +294,7 @@ void ClientApp::DrawPlay()
 	//	}
 	//}
 	for (const auto& entry : m_world.GetMonsters()) {
-		if (entry.second.renderObject) {
-			entry.second.renderObject->Draw("main");
-		}
+		entry.second.Draw("main");
 	}
 
 	if (myBoss) {
