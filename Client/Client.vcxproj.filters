@@ -33,7 +33,7 @@
     <ClCompile Include="Source\Ice.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Monster.cpp">
+    <ClCompile Include="Source\LocalMonster.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Source\ClientApp.cpp">
@@ -89,7 +89,7 @@
     <ClInclude Include="Source\Ice.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Monster.h">
+    <ClInclude Include="Source\LocalMonster.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Source\ClientApp.h">

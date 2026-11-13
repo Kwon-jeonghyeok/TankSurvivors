@@ -12,7 +12,7 @@
 #include "MyUtils.h"
 #include "MyExtern.h"
 #include "MyStruct.h"
-#include "Monster.h"
+#include "LocalMonster.h"
 #include "Bullet.h"
 #include "Stage.h"
 #include "Boss.h"
@@ -350,7 +350,7 @@ void Tank::DrawAllPart(std::string str) {
 glm::vec3 Tank::GetCenter() {
     return this->center;
 }
-Monster* Tank::GetNearest() {
+LocalMonster* Tank::GetNearest() {
     return nearest;
 }
 glm::mat4 Tank::GetModelMat() {
@@ -368,8 +368,8 @@ void Tank::attack() {
     myBullets.push_back(newBullet);
 }
 
-Monster* Tank::NearestMonster() {
-    Monster* nearest = nullptr;
+LocalMonster* Tank::NearestMonster() {
+    LocalMonster* nearest = nullptr;
     float minDis = (float)1e9;
     for (int i = 0; i < myMonsters.size(); i++) {
         // tc: tank center, mc: monster center

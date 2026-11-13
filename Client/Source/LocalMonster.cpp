@@ -10,10 +10,10 @@
 #include "MyExtern.h"
 #include "MyStruct.h"
 #include "CameraMain.h"
-#include "Monster.h"
+#include "LocalMonster.h"
 #include "Tank.h"
 
-Monster::Monster(Model* model, Tank* target, glm::vec3 initLoc, bool isThrown) : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {
+LocalMonster::LocalMonster(Model* model, Tank* target, glm::vec3 initLoc, bool isThrown) : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {
 	// 변수 초기화
 	this->gravity = -1.0f;
 	if (!isThrown) {
@@ -92,7 +92,7 @@ Monster::Monster(Model* model, Tank* target, glm::vec3 initLoc, bool isThrown) :
 	this->uAlphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
 }
 
-Monster::~Monster() {
+LocalMonster::~LocalMonster() {
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO_pos);
 	glDeleteBuffers(1, &VBO_nol);
@@ -106,7 +106,7 @@ Monster::~Monster() {
 	}
 }
 
-void Monster::SetColor() {
+void LocalMonster::SetColor() {
 	this->uColor = glm::vec3(1, 1, 0);
 	if (this->hp > 10.0f) {
 		this->uAlpha = 1.0f;
@@ -116,10 +116,10 @@ void Monster::SetColor() {
 	}
 }
 
-void Monster::SpeedUp() {
+void LocalMonster::SpeedUp() {
 	this->velocity = 10.0f * this->velocity;
 }
-void Monster::SetViewPoint() {
+void LocalMonster::SetViewPoint() {
 	if (gAssembleActive) {
 		glm::vec3 targetCenter = glm::vec3(0, 0, 0);
 		this->viewPoint = glm::normalize(targetCenter - this->center);
@@ -130,7 +130,7 @@ void Monster::SetViewPoint() {
 		this->viewPoint = glm::normalize(targetCenter - this->center);
 	}
 }
-void Monster::SetTransMat() {
+void LocalMonster::SetTransMat() {
 	glm::vec3 transVec = glm::vec3(0, 0, 0);
 	glm::vec3 jumpVec = glm::vec3(0, 0, 0);
 
@@ -168,7 +168,7 @@ void Monster::SetTransMat() {
 	glm::vec3 move = transVec + jumpVec;
 	this->transMat = glm::translate(glm::mat4(1.0), move);
 }
-void Monster::SetRotateMat() {
+void LocalMonster::SetRotateMat() {
 	if (!gAssembleActive) {
 		// y축 회전만 고려
 		glm::vec3 normFront = glm::normalize(glm::vec3(this->frontVec.x, 0.0f, this->frontVec.z));
@@ -207,19 +207,19 @@ void Monster::SetRotateMat() {
 		this->rotateMat = glm::mat4(1.0);
 	}
 }
-void Monster::SetModelMat() {
+void LocalMonster::SetModelMat() {
 	// 다음 움직임을 적용하는 행렬 결정s
 	this->modelMat = this->transMat * this->rotateMat * this->modelMat;
 }
 
-void Monster::SetCenter() {
+void LocalMonster::SetCenter() {
 	// 다음 움직임을 적용하는 행렬을 현재 위치에 적용 -> center 업데이트
 	glm::vec4 vector = glm::vec4(this->center, 1);
 	vector = this->transMat * vector;
 	this->center = glm::vec3(vector);
 }
 
-void Monster::Update() {
+void LocalMonster::Update() {
 	if (this->isThrown) {
 		ApplyThrowing();
 	}
@@ -244,11 +244,11 @@ void Monster::Update() {
 	}
 }
 
-glm::vec3 Monster::GetCenter() {
+glm::vec3 LocalMonster::GetCenter() {
 	return this->center;
 }
 
-void Monster::Draw(std::string camera) {
+void LocalMonster::Draw(std::string camera) {
 	glUseProgram(shaderProgramID);
 	glBindVertexArray(VAO);
 
@@ -275,7 +275,7 @@ void Monster::Draw(std::string camera) {
 	//std::cout << "Monster x : " << this->center.z << "//" << std::endl;
 }
 
-void Monster::TakeDamage(float attack) {
+void LocalMonster::TakeDamage(float attack) {
 	if (this->hp - attack <= 0.0f) {
 		this->hp = 0.0f;
 		this->isDestroyed = true;
@@ -284,14 +284,14 @@ void Monster::TakeDamage(float attack) {
 		this->hp -= attack;
 	}
 }
-void Monster::SetDestroyed(bool a) {
+void LocalMonster::SetDestroyed(bool a) {
 	this->isDestroyed = a;
 }
-bool Monster::GetDestroyed() {
+bool LocalMonster::GetDestroyed() {
 	return this->isDestroyed;
 }
 
-bool Monster::CollisionWithTarget() {
+bool LocalMonster::CollisionWithTarget() {
 	glm::mat4 targetModelMat = this->target->GetModelMat();
 	glm::mat4 inverseMat = glm::inverse(targetModelMat);
 	glm::vec4 vec = inverseMat * glm::vec4(this->center, 1);
@@ -313,11 +313,11 @@ bool Monster::CollisionWithTarget() {
 	return false;
 }
 
-float Monster::GetBoundRadius() {
+float LocalMonster::GetBoundRadius() {
 	return this->boundRadius;
 }
 
-void Monster::ApplyKnockback() {
+void LocalMonster::ApplyKnockback() {
 	float knockbackDis = 1.0f; // 넉백될 거리 per frame
 	// 뷰포인트는 몬스터 -> 탱크 방향이므로, 반대 방향은 -viewPoint
 	glm::vec3 knockbackDir = -this->viewPoint;
@@ -334,7 +334,7 @@ void Monster::ApplyKnockback() {
 	}
 }
 
-void Monster::ApplyThrowing() {
+void LocalMonster::ApplyThrowing() {
 	this->yVelocity += this->gravity * gDeltaTime * 10.0f;
 	glm::vec3 nextPos = glm::vec3(
 		this->center.x + this->xThrowForce * gDeltaTime * 10.0f,
@@ -354,7 +354,7 @@ void Monster::ApplyThrowing() {
 	}
 }
 
-bool Monster::IsAtOrigin() {
+bool LocalMonster::IsAtOrigin() {
 	if (this->center.x >= -0.2f && this->center.x < 0.2f &&
 		this->center.z >= -0.2f && this->center.z < 0.2f) {
 		return true;

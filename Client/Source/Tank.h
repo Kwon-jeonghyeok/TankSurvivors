@@ -8,7 +8,7 @@
 
 class TankPart;
 struct Model;
-class Monster;
+class LocalMonster;
 
 class Tank
 {
@@ -36,11 +36,11 @@ public:
 	// pass center to Monsters
 	glm::vec3 GetCenter();
 	// pass neartest monster to bulletW
-	Monster* GetNearest();
+	LocalMonster* GetNearest();
 	glm::mat4 GetModelMat();
 
 	void attack();
-	Monster* NearestMonster();
+	LocalMonster* NearestMonster();
 	glm::vec3 GetBulletInitLoc();
 	void TakeDamage(float attack);
 	float GetHP() { return this->hp; }
@@ -86,7 +86,7 @@ private:
 
 	float barrelLen;
 
-	Monster* nearest;
+	LocalMonster* nearest;
 
 	float atk;
 	float hp;

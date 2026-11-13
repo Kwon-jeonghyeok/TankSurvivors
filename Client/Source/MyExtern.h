@@ -8,7 +8,7 @@
 
 
 class Bullet;
-class Monster;
+class LocalMonster;
 class Tank;
 class Boss;
 class Stage;
@@ -33,7 +33,7 @@ extern float gTankSize_depth;
 //extern float gravity;
 
 extern Tank* myTank;
-extern std::vector<Monster*> myMonsters;
+extern std::vector<LocalMonster*> myMonsters;
 extern std::vector<Bullet*> myBullets;
 extern Boss* myBoss;
 extern Stage* myStage;

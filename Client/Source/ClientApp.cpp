@@ -18,7 +18,7 @@
 #include "Tank.h"
 #include "CameraMain.h"
 #include "Bullet.h"
-#include "Monster.h"
+#include "LocalMonster.h"
 #include "Boss.h"
 #include "Stage.h"
 #include "Ice.h"
