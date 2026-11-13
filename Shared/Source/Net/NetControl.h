@@ -8,7 +8,7 @@
 //   UDP_BIND    (UDP) : [u32 playerId]              4바이트 (token 은 UDP 헤더에 있음)
 //   UDP_BIND_ACK(TCP) : 본문 없음
 //   INPUT       (UDP) : [u8 keyBits]                1바이트 (seq 는 UDP 헤더에 있음)
-//   POSE        (UDP 서버→클라, msg_PlayerState)
+//   POSE        (UDP 서버→클라, msg_PlayerPose)
 //                     : [u32 serverTick][u8 count]
 //                       + count × [u32 playerId][f32 x][f32 y][f32 z][f32 yaw][u32 lastInputSeq]
 // 나중에 TcpCodec / UdpCodec 으로 옮길 수 있게 필드 단위로만 변환한다.

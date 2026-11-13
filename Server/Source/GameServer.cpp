@@ -152,7 +152,7 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 		req.to.sin_family = AF_INET;
 		req.to.sin_addr.s_addr = t.ip;          // 네트워크 순서 그대로 저장해 둔 값
 		req.to.sin_port = t.port;
-		req.len = BuildUdpPacket(msg_PlayerState, m_poseSeq, t.token,
+		req.len = BuildUdpPacket(msg_PlayerPose, m_poseSeq, t.token,
 			payload, plen, req.data, sizeof(req.data));
 		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
 			net::Log("GameServer", "POSE 송신 요청 실패: clientId=%d", t.clientId);

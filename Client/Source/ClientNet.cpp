@@ -204,7 +204,7 @@ void ClientNet::ProcessUdpPackets()
 		if (uev.token != m_token || m_token == 0)
 			continue;
 
-		if (uev.type == msg_PlayerState) {
+		if (uev.type == msg_PlayerPose) {
 			// ¨è ´Ê°Ô ¿Â POSE ¹ö¸²
 			if (uev.seq <= m_lastPoseSeq)
 				continue;
