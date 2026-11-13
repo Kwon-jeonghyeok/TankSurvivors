@@ -86,3 +86,12 @@ void Monster::Draw(std::string camera)
     glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
     glBindVertexArray(0);
 }
+
+void Monster::ApplyPose(const glm::vec3& pos, float yawDeg,
+    std::uint64_t recvMs)
+{
+    m_prev = m_latest;
+    m_latest = { pos, yawDeg, recvMs };
+    m_renderPos = pos;
+    m_renderYawDeg = yawDeg;
+}

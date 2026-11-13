@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <vector>
 #include <unordered_map>
+#include <memory>
+#include "Monster.h"
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 
 // =============================================================================
@@ -40,6 +42,7 @@ struct WorldMonster
 {
 	std::uint8_t type = 0;
 	PoseSample latest;
+	std::unique_ptr<Monster> renderObject;
 };
 
 class ClientWorld
@@ -56,6 +59,7 @@ public:
 	const WorldPlayer* FindPlayer(int playerId) const;
 	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
+	const auto& GetMonsters() const { return m_monsters; }
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 

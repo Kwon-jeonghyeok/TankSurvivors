@@ -281,11 +281,17 @@ void ClientApp::DrawPlay()
 			r->Draw("main");
 		}
 	}
-	if (!myMonsters.empty()) {
-		for (auto r : myMonsters) {
-			r->Draw("main");
+	//if (!myMonsters.empty()) {
+	//	for (auto r : myMonsters) {
+	//		r->Draw("main");
+	//	}
+	//}
+	for (const auto& entry : m_world.GetMonsters()) {
+		if (entry.second.renderObject) {
+			entry.second.renderObject->Draw("main");
 		}
 	}
+
 	if (myBoss) {
 		myBoss->Draw("main");
 	}

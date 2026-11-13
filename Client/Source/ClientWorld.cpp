@@ -1,7 +1,10 @@
+#include <cmath>                 // std::fmod
+
 #include "Net/NetError.h"        // net::Log (winsock 헤더를 먼저 오게)
 #include "ClientWorld.h"
 #include "Codec/Protocol.h"      // MsgBaseline
-#include <cmath>                 // std::fmod
+#include "MyStruct.h"
+#include "MyUtils.h"
 
 void ClientWorld::SetLocalPlayerId(int playerId)
 {
@@ -82,6 +85,18 @@ bool ClientWorld::ApplyMonsterPose(
 
 	for (int i = 0; i < 3; ++i)
 		monster.latest.pos[i] = pose.pos[i];
+
+	const glm::vec3 pos{ pose.pos[0], pose.pos[1], pose.pos[2] };
+
+	if (inserted) {
+		auto* model = new Model{};
+		read_obj_file("monster.obj", model);
+		monster.renderObject = std::make_unique<Monster>(
+			model, pose.monsterId, pose.type, pos, pose.yaw);
+	}
+	else {
+		monster.renderObject->ApplyPose(pos, pose.yaw, recvMs);
+	}
 
 	return true;
 }
