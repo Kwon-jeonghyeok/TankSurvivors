@@ -2,6 +2,7 @@
 #include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
 #include "ClientWorld.h"
 #include "InputController.h"
+#include "CombatEffects.h"
 #include <vector>
 
 // =============================================================================
@@ -75,6 +76,11 @@ private:
 	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
 	void DrawRemoteTanks();
 
+	// [11/15] 전투 표시
+	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크
+	void  UpdateTurretAims();                   // 각 탱크 포탑이 가장 가까운 서버 몬스터를 보게
+	void  ProcessCombatEffects();               // ClientWorld 에 쌓인 사건 → 포탄·반동·파티클
+
 	static ClientApp* s_instance;
 
 	ClientWorld     m_world;                    // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
@@ -92,4 +98,6 @@ private:
 		Tank* tank = nullptr;                   // ClientApp 소유 (DestroyRemoteTanks 에서 delete)
 	};
 	std::vector<RemoteTank> m_remoteTanks;
+
+	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
 };

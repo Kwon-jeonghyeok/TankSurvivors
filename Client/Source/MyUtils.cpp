@@ -671,8 +671,7 @@ void ResetGame() {
 	CreateTank();
 
 	// 시작하자마자 몬스터 한 마리는 바로 보이게 (나머지는 스폰 매니저가 채움)
-	// [테스트 11/12] 적 끄기
-	//CreateMonster(GetRandomSpawnPos(), false);
+	// [11/15] 시작 몬스터는 ClientApp::StartPlay 에서 (혼자 시작할 때만) 만든다
 
 	std::cout << "Game Reset Complete (Boss & Stage included)!" << std::endl;
 }

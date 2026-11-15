@@ -22,6 +22,7 @@ public:
     std::uint8_t GetType() const { return m_type; }
     std::uint32_t GetLastServerTick() const { return m_lastServerTick; }
     const glm::vec3& GetLatestPosition() const { return m_latest.pos; }
+    const glm::vec3& GetRenderPosition() const { return m_renderPos; }   // [11/15] 보간된 화면 위치 (포탄 연출·포탑 조준용)
     float GetLatestYaw() const { return m_latest.yawDeg; }
 
     bool ApplyPose(const MonsterPose& pose, std::uint64_t recvMs);

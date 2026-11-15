@@ -31,6 +31,8 @@ float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
 
+static constexpr float CombatEffectsAimRange = 80.0f;   // [11/15] 포탑 표시 조준 거리 (서버 CombatSystem::FIRE_RANGE 와 같게)
+
 ClientApp::ClientApp()
 {
 	s_instance = this;
@@ -72,18 +74,9 @@ bool ClientApp::Init(int argc, char** argv)
 
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
-	//test
-	// // [테스트 11/12] 적 끄기 - 동기화 시험이 끝나면 되돌릴 것
-	//for (int i = 0; i < 10; i++) {
-	//	CreateMonster(glm::vec3(30, 0, 70), false);
-	//	CreateMonster(glm::vec3(50, 0, 0), false);
-	//	CreateMonster(glm::vec3(100, 0, 40), false);
-	//	CreateMonster(glm::vec3(200, 0, 40), false);
-	//	CreateMonster(glm::vec3(300, 0, 40), false);
-	//	CreateMonster(glm::vec3(0, 0, 400), false);
-	//	CreateMonster(glm::vec3(150, 0, 200), false);
-	//	CreateMonster(glm::vec3(0, 0, 40), false);
-	//}
+	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
+	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
+	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
 
 	glutSetCursor(GLUT_CURSOR_NONE); // 커서를 보이지 않게 함
 	glutDisplayFunc(OnDisplay); //--- 출력 콜백 함수
@@ -143,6 +136,9 @@ void ClientApp::StartPlay()
 
 	ResetGame();
 	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
+	m_effects.Clear();
+	if (!m_world.HasRound())
+		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
@@ -288,14 +284,15 @@ void ClientApp::DrawPlay()
 			r->Draw("main");
 		}
 	}
-	//if (!myMonsters.empty()) {
-	//	for (auto r : myMonsters) {
-	//		r->Draw("main");
-	//	}
-	//}
-	for (const auto& entry : m_world.GetMonsters()) {
+	if (!m_world.HasRound()) {               // 혼자 시작: 로컬 몬스터
+		for (auto r : myMonsters) {
+			r->Draw("main");
+		}
+	}
+	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
 		entry.second.Draw("main");
 	}
+	m_effects.Draw();                        // [11/15] 포탄·파티클
 
 	if (myBoss) {
 		myBoss->Draw("main");
@@ -583,8 +580,10 @@ void ClientApp::UpdatePlay()
 		if (myTank)
 			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
 	}
+	UpdateTurretAims();                      // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
 	if (myTank) myTank->Update();
 	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
+	ProcessCombatEffects();                  // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Update();
@@ -596,8 +595,8 @@ void ClientApp::UpdatePlay()
 		}
 	}
 
-	// [테스트 11/12] 적 끄기
-	//ManageMonsterSpawning();
+	if (!m_world.HasRound())
+		ManageMonsterSpawning();             // 혼자 시작할 때만 로컬 몬스터 스폰 (판 진행 중이면 서버가 스폰)
 	if (myBoss) myBoss->Update();
 	if (myStage) {
 		float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
@@ -696,4 +695,92 @@ void ClientApp::DrawRemoteTanks()
 			continue;
 		rt.tank->DrawAllPart("main");
 	}
+}
+
+// =============================================================================
+// [11/15] 전투 표시: 포탑 조준 · 사건 연출
+// =============================================================================
+Tank* ClientApp::FindTankByPlayer(int playerId)
+{
+	if (playerId == m_world.GetLocalPlayerId())
+		return myTank;
+	for (RemoteTank& rt : m_remoteTanks)
+		if (rt.playerId == playerId)
+			return rt.tank;
+	return nullptr;
+}
+
+// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
+void ClientApp::UpdateTurretAims()
+{
+	if (!m_world.HasRound())
+		return;                              // 혼자 시작: 기존 LocalMonster 조준
+
+	for (const WorldPlayer& p : m_world.GetPlayers()) {
+		Tank* tank = FindTankByPlayer(p.playerId);
+		if (tank == nullptr)
+			continue;
+
+		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
+		const Monster* best = nullptr;
+		float bestSq = CombatEffectsAimRange * CombatEffectsAimRange;
+		for (const auto& entry : m_world.GetMonsters()) {
+			const glm::vec3 d = entry.second.GetRenderPosition() - me;
+			const float sq = glm::dot(d, d);
+			if (sq < bestSq) {
+				bestSq = sq;
+				best = &entry.second;
+			}
+		}
+		if (best)
+			tank->SetAimPoint(best->GetRenderPosition());
+		else
+			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
+	}
+}
+
+void ClientApp::ProcessCombatEffects()
+{
+	std::vector<CombatEvent> events;
+	m_world.TakeCombatEvents(events);
+
+	for (const CombatEvent& e : events) {
+		const glm::vec3 at(e.pos[0], e.pos[1], e.pos[2]);
+		switch (e.kind) {
+		case CombatEventKind::Fire: {
+			Tank* shooter = FindTankByPlayer(static_cast<int>(e.sourceId));
+			glm::vec3 muzzle = at;
+			if (shooter) {
+				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
+				shooter->PlayRecoil();                 // 포신 반동
+			}
+			m_effects.OnFire(e.projectileId, e.targetId, muzzle, e.value);
+			break;
+		}
+		case CombatEventKind::MonsterHit:
+			m_effects.OnProjectileEnd(e.projectileId);
+			m_effects.SpawnBurst(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
+			break;
+		case CombatEventKind::MonsterKill:
+			m_effects.SpawnBurst(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
+			break;
+		case CombatEventKind::MonsterSpawn:
+			m_effects.SpawnBurst(at, glm::vec3(0.7f, 0.3f, 1.0f), 10, 6.0f, 0.5f, 1.2f);     // 생성: 보라
+			break;
+		case CombatEventKind::PlayerHit:
+			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.1f, 0.1f), 6, 8.0f, 0.3f, 1.0f);   // 피격: 빨강
+			break;
+		case CombatEventKind::PlayerDead:
+			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(0.3f, 0.3f, 0.3f), 30, 12.0f, 1.0f, 2.0f); // 사망: 회색 연기
+			break;
+		case CombatEventKind::Despawn:
+			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
+				m_effects.OnProjectileEnd(e.targetId);
+			break;
+		default:
+			break;
+		}
+	}
+
+	m_effects.Update(gDeltaTime, m_world);
 }
