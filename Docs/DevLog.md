@@ -367,3 +367,79 @@
 - 문제·메모:
   - 현재 스폰 규칙에는 근접형만 등록되어 있음. `Attack`은 사거리 진입을 표시하며, 실제 명중·피해 판정과 HP 동기화는 후속 작업
   - `MsgEntityDisp`의 기존 21바이트 주석은 공통 직렬화 필드 크기인 25바이트와 달라 정리 필요. 몬스터 본문에는 세부 종류 1바이트가 추가됨
+
+## 2026-11-15 (일)
+### 권정혁
+- 작업: 11/15 일정 "전투 이벤트·생성·삭제 표시" + 11/15까지 밀린 일정 일괄 처리 (팀 합의: 남은 항목을 이날 권정혁이 마무리)
+  - 한 줄 요약: **서버 판정 전투**(자동 조준·클릭 발사·명중·피해·몬스터 공격)와 **전투 사건 TCP 전송·클라 연출**을 끝까지 연결하고, **최신값 보관함·동기화 검증·로비 UI**를 추가
+  - 처리한 일정
+
+    | 원래 일정 | 담당 | 항목 | 이번 작업 |
+    |---|---|---|---|
+    | 11/7 | 신승민 | 최신값 보관함 | `LatestMailbox` 새로 구현, UDP 상태 패킷 경로 교체 |
+    | 11/7 | 신승민 | 로비 UI | 닉네임 입력·로비 화면·준비 전환 + `msg_LobbyState` |
+    | 11/11 | 신승민 | 토큰·순번·큐 동기화 검증 | TestLib 자동 시험 30개 + 잘못된 UDP 거절 시험 |
+    | 11/13 | 이재민 | 자동 조준·클릭 발사 판정·피해 | 서버 `CombatSystem`, 몬스터 근접 공격 피해 |
+    | 11/14 | 신승민 | 클릭 발사 TCP 요청·반동·파티클 | `msg_ActionRequest` 발사 요청, 포신 반동, 파티클 |
+    | 11/15 | 권정혁 | 전투 이벤트·생성·삭제 표시 | `msg_CombatEvent`, `ClientWorld::ApplyCombatEvent`, 연출 |
+
+  - 전체 흐름 (클릭 한 번이 화면에 보이기까지)
+    1. 클라 클릭 → `ClientNet::RequestFire()` → TCP `msg_ActionRequest(shoot)`
+    2. 서버 `GameServer` → `ServerWorld::TryFire()` → `CombatSystem::TryFire()`: 생존·발사 간격(0.3초)·사거리(80) 안 가장 가까운 몬스터 확인 → 서버 포탄 생성 → **Fire 사건**
+    3. 서버 틱마다 `CombatSystem::Update()`: 유도 포탄 이동 → 닿으면 피해 10 → **MonsterHit**, HP 0 이면 **MonsterKill** / 몬스터 `Attack` 상태면 1초마다 피해 5 → **PlayerHit**, HP 0 이면 **PlayerDead**
+    4. 틱 끝에 `BroadcastEvents()`: 사건을 14개씩 묶어 TCP `msg_CombatEvent` 로 참가자 전원에게
+    5. 클라 `ClientWorld::ApplyCombatEvent()`: 몬스터 생성·HP·삭제, 플레이어 HP 반영 → `ClientApp::ProcessCombatEffects()`: 포탄·반동·파티클
+  - 공용(Shared)
+    - `GameTypes.h`: `CombatEvent`(계획서 GameEvent) + 종류 7가지(MonsterSpawn·Fire·MonsterHit·MonsterKill·PlayerHit·PlayerDead·Despawn). 플레이어·몬스터 ID 가 겹치므로 `targetType`(EntityType) 포함
+    - `EventCodec.h/.cpp` (새 파일): `msg_CombatEvent` = `[u8 count] + count × 34바이트` (TCP 본문 최대 508 → 한 프레임 최대 14개), `msg_LobbyState` = `[u8 count] + count × [u32 playerId][u8 ready][char16 nickname]`. 길이가 정확히 맞지 않거나 모르는 종류면 거절
+    - `Protocol.h`: `msg_CombatEvent`, `msg_LobbyState` 를 enum **맨 끝**에 추가 (기존 번호 유지)
+    - `LatestMailbox.h` (새 파일): 키별 칸 1개, 같은 키는 덮어쓰기(`Replace`), 메인은 `TakeAll`. seq 가 작은 늦은 값은 무시. `UdpChannel::stateBox` 로 연결
+    - `TcpCodec.cpp`: `msg_ActionRequest` 디코딩에서 두 바이트(종류·허가)가 뒤바뀌어 있던 버그 수정
+  - 서버(Server)
+    - `CombatSystem.h/.cpp`, `Projectile.h` (새 파일): 위 흐름 2~3. 수치는 기존 클라 게임 값(탱크 공격력 10, 포탄 속도 60, 몬스터 HP 20·공격력 5)
+    - `ServerWorld`: 틱 순서 이동 → 몬스터 → 전투 → 죽은 몬스터 정리, 사건 목록(`m_events`, `TakeEvents`), `PrepareRound` 가 이전 판 몬스터·포탄을 비우도록 수정
+    - `MonsterSystem`: 스폰 시 MonsterSpawn 사건, 선언만 있던 `Reset()` 구현 / `MovementSystem`: 쓰러진 탱크는 이동 안 함
+    - `GameServer`: 발사 요청 처리(거절은 요청자에게만 응답), `BroadcastEvents`, `BroadcastLobbyState`(입장·준비 변경·퇴장 때), 콘솔 `x` = 몬스터 전체 처치(시험용)
+    - UDP 스레드: INPUT 은 송신자 주소별 보관함으로, UDP_BIND 는 큐로
+    - `SessionManager`: 로비 목록 조회 함수, 빠져 있던 `#include <algorithm>` 추가
+  - 클라이언트(Client)
+    - `ClientWorld`: `ApplyCombatEvent` / 삭제된 몬스터 ID 기록 → **삭제(TCP) 뒤 늦게 온 UDP 상태로 되살아나지 않음** / 플레이어 `hp`·`alive` / 로비 목록
+    - `CombatEffects.h/.cpp` (새 파일, 계획서 EffectSystem): 포탄 비행(표적 몬스터 화면 위치 추적, 명중·소멸 사건에서 제거), 파티클(명중 주황·처치 노랑·생성 보라·피격 빨강·사망 회색)
+    - `Tank`: `SetAimPoint`(포탑이 서버 몬스터 조준), `PlayRecoil`(포신 반동, 누적 행렬이라 차이만큼만 이동)
+    - `Monster`(서버 몬스터 표시): 피격 시 빨간 깜빡임, `GetRenderPosition()`
+    - `ClientApp`
+      - 클릭: 판 진행 중이면 서버에 발사 요청, 혼자 시작이면 기존 로컬 발사
+      - HP 바는 서버 HP, 실패는 **전원 사망** 기준 (계획서)
+      - 포탑 3대 모두 가장 가까운 서버 몬스터 조준
+      - 로컬 몬스터(`LocalMonster`)는 **혼자 시작할 때만** 생성·갱신·그리기. 11/12 `[테스트 11/12]` 적 끄기 주석은 모두 정리 (판 진행 중엔 서버 몬스터만 나옴)
+      - **로비 UI**: 타이틀에서 닉네임 입력(영문·숫자·`_-`, 15자) → Enter 로비 입장, Space 혼자 하기, **Esc 종료**(q 는 닉네임 글자라 종료 키 변경) / 로비 화면에서 참가자 3칸·준비 상태, R·Enter 준비 전환, 전원 준비 시 자동 시작 / `t`·`r` 시험 키 삭제
+    - 클라 UDP 스레드: POSE 는 칸 1개, 몬스터 상태는 몬스터 ID 별 칸으로 보관함에 덮어쓰기
+  - TestLib
+    - `SyncTests.cpp` (새 파일): 자동 시험 30개 (보관함·큐·UDP 헤더·제어 메시지·전투 사건·로비 상태)
+    - `TankSurvivorsTestLib.exe spoof [ip] [port]`: 실행 중인 서버에 가짜 token BIND·미등록 INPUT·짧은 패킷·길이 불일치 패킷 전송
+    - 기존 코덱 시험은 `codec` 인자로 실행
+- 브랜치 / PR: `feature/jh-combat`, PR #번호
+  - 관련 커밋: `dcdbaa9`, `8b724c4`, `c01100f`, `fffd8ac`, `e93b97e`, `55ba71c`
+- 검증 (결과 칸은 직접 확인 후 기록):
+
+  | 항목 | 방법 | 결과 |
+  |---|---|---|
+  | 빌드 | Debug 솔루션 전체 (Server·Client·Shared·TestLib)
+  | 자동 시험 | `TankSurvivorsTestLib.exe` → `통과 30 / 실패 0`
+  | 잘못된 UDP 거절 | `TestLib.exe spoof` → 서버 로그 `UDP_BIND 거절` / `UDP 버림: 등록되지 않은 송신자` / `잘못된 패킷 버림` ×2, 접속 중 클라 영향 없음
+  | 로비 | 클라 3개 닉네임 입장 → 세 창 같은 목록, R 준비가 모두에게 반영, 전원 준비 시 자동 시작, 퇴장 시 목록에서 빠짐, 4번째는 거절
+  | 발사·명중·처치 | 클릭 → 쏜 탱크 반동·포탄이 모든 창에 보임, 2발에 처치되어 모든 창에서 사라짐, 연타해도 0.3초 간격
+  | 삭제 후 부활 없음 | 서버 `x` → 모든 창에서 몬스터 삭제, `m` 키로 지운 ID 재등장 없음
+  | 피격·사망 | 몬스터 접촉 시 HP 바 감소, 1명 사망으로는 계속 진행, 전원 사망 시 실패 화면
+  | 보관함 | 클라 창을 2~3초 끌었다 놓아도 탱크·몬스터가 바로 현재 위치
+  | 혼자 하기 | 서버 없이 Space → 기존 로컬 게임 동작
+- 문제·메모
+  - 판 재시작 불가는 그대로 (`ReturnToLobby` 미구현) → 11/26 로비 복귀 일정. 시험은 판마다 서버 재시작
+  - 몬스터 상태는 몬스터 1마리 = UDP 패킷 1개(30Hz) → 몬스터가 많아지면 패킷 수가 크게 늘어남. 11/27 LAN 시험 전에 묶음 전송 검토 필요
+  - 점프는 아직 UDP INPUT 비트 (한 틱 안에 눌렀다 떼면 빠질 수 있음). 계획서대로 TCP 요청(`action_jump`)으로 옮길지 결정 필요
+  - 넉백·얼음 정지·스테이지 충돌은 서버 이동에 아직 없음 (보스 이식 11/23 때 함께)
+  - 다른 플레이어 탱크가 쓰러져도 모양은 그대로 (사망 표시는 11/24 부활 효과 일정 때)
+  - 팀원 코드에서 발견했지만 이번에 고치지 않은 것 (담당자 확인 필요)
+    - `RecentDataStorer.cpp/.h`(신승민): 빌드에 등록되지 않음, `MiniStor` 소멸자의 `for` 문이 반복자를 진행시키지 않고 `delete &clip` 을 반복 → 무한 루프·잘못된 해제. 최신값 보관함은 `LatestMailbox` 로 대체했으므로 삭제 또는 용도 재정의 필요
+    - `TcpCodec.cpp`(신승민): `msg_Particle` 인코딩에서 속도(`m_Vel`) 대신 위치를 두 번 기록, `msg_Delobj` 는 디코딩만 있고 인코딩 없음 (이번 작업은 `msg_CombatEvent` 의 Despawn 으로 대체)
+    - `TcpCodecTryDecode`: 시작에서 `new MsgGeneral` 을 만든 뒤 다른 객체로 바꿔 끼워 매번 메모리 누수
