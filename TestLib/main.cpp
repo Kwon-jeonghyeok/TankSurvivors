@@ -1,7 +1,10 @@
 //#include "Codec/TcpCodec.h"
+#include "Net/NetCommon.h"       // [11/15] winsock 계열을 먼저
 #include "Codec/UdpCodec.h"
+#include "SyncTests.h"
 #include <iostream>
-#pragma once
+#include <cstring>
+#include <cstdlib>
 /*
 void TestClass_Ping_Timecheck()
 {
@@ -182,10 +185,25 @@ void TestClass_SnapShot()
 	UdpCodecTryDecode(encoded, output);
 }
 
+// [11/15] 실행 방법
+//   TankSurvivorsTestLib.exe                       : 동기화 검증 자동 시험 (서버 필요 없음)
+//   TankSurvivorsTestLib.exe spoof [ip] [port]     : 실행 중인 서버에 잘못된 UDP 를 보내 버려지는지 확인
+//   TankSurvivorsTestLib.exe codec                 : 기존 코덱 시험 (신승민)
 int main(int argc, char* argv[])
 {
-	//TestClass_Input();
-	TestClass_SnapShot();
+	if (argc > 1 && std::strcmp(argv[1], "spoof") == 0)
+		return RunSpoofTest(argc > 2 ? argv[2] : "127.0.0.1", argc > 3 ? std::atoi(argv[3]) : 9000);
+
+	if (argc > 1 && std::strcmp(argv[1], "codec") == 0) {
+		//TestClass_Input();
+		TestClass_SnapShot();
+		return 0;
+	}
+
+	const int failed = RunSyncTests();
+	std::cout << "\n엔터를 누르면 종료합니다.";
+	std::cin.get();
+	return failed;
 }
 
 //cpp 파일이 빌드 대상에서 제외되어 있거나, 클래스명/네임스페이스/호출 규약 등이 일치하지 않음?

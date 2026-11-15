@@ -1,0 +1,211 @@
+﻿#include "Net/NetCommon.h"          // winsock 계열을 먼저
+#include "SyncTests.h"
+
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+#include "Net/NetInterface.h"       // NetQueue, LatestMailbox, UdpEvent
+#include "Net/UdpPacket.h"
+#include "Net/TcpFrame.h"
+#include "Net/NetControl.h"
+#include "Net/WinsockContext.h"
+#include "Codec/EventCodec.h"
+#include "Codec/Protocol.h"
+
+namespace
+{
+	int g_pass = 0;
+	int g_fail = 0;
+
+	void Check(bool ok, const char* what)
+	{
+		if (ok) { g_pass++; std::printf("  [통과] %s\n", what); }
+		else    { g_fail++; std::printf("  [실패] %s\n", what); }
+	}
+
+	// ---- 1. 최신값 보관함 ---------------------------------------------------------
+	void TestMailbox()
+	{
+		std::printf("\n[1] 최신값 보관함 (LatestMailbox)\n");
+		LatestMailbox<std::uint64_t, int> box;
+
+		box.Replace(1, 100, 10);
+		box.Replace(1, 101, 11);                       // 같은 키 → 덮어씀
+		box.Replace(2, 200, 5);                        // 다른 키 → 따로 보관
+		const bool oldRejected = !box.Replace(1, 99, 9);   // 늦게 온(seq 작은) 값 → 무시
+
+		std::vector<int> out;
+		const std::size_t n = box.TakeAll(out);
+		int v1 = 0, v2 = 0;
+		for (int v : out) { if (v >= 100 && v < 200) v1 = v; else v2 = v; }
+
+		Check(n == 2, "키 2개 → 칸 2개만 나옴 (값 4번 넣어도)");
+		Check(v1 == 101, "같은 키는 마지막 값(101)으로 덮어씀");
+		Check(oldRejected && v1 != 99, "seq 가 더 작은 늦은 값은 덮어쓰지 않음");
+		Check(v2 == 200, "다른 키 값은 그대로");
+
+		std::vector<int> again;
+		Check(box.TakeAll(again) == 0, "꺼낸 뒤에는 비어 있음 (같은 값을 두 번 처리하지 않음)");
+
+		// 메인이 멈춘 상황: 1000번 덮어써도 칸은 1개
+		for (std::uint32_t s = 1; s <= 1000; s++) box.Replace(7, static_cast<int>(s), s);
+		std::vector<int> burst;
+		box.TakeAll(burst);
+		Check(burst.size() == 1 && burst[0] == 1000, "1000번 받아도 최신 1개만 남음 (큐처럼 쌓이지 않음)");
+	}
+
+	// ---- 2. 큐 상한 -----------------------------------------------------------------
+	void TestQueue()
+	{
+		std::printf("\n[2] 제어 큐 (NetQueue)\n");
+		NetQueue<int> q(4);
+		bool allPushed = q.Push(1) && q.Push(2) && q.Push(3) && q.Push(4);
+		Check(allPushed, "용량(4)까지는 들어감");
+		Check(!q.Push(5), "가득 차면 넣기 실패 (메모리 무한 증가 없음)");
+
+		int a = 0, b = 0;
+		q.TryPop(a); q.TryPop(b);
+		Check(a == 1 && b == 2, "넣은 순서대로 나옴 (제어 패킷 순서 보장)");
+		int x = 0; q.TryPop(x); q.TryPop(x);
+		Check(!q.TryPop(x), "비면 기다리지 않고 false");
+	}
+
+	// ---- 3. UDP 헤더 (토큰·순번) ------------------------------------------------------
+	void TestUdpHeader()
+	{
+		std::printf("\n[3] UDP 헤더 (type·seq·token)\n");
+		char payload[4] = { 1, 2, 3, 4 };
+		char pkt[UDP_MAX_PACKET];
+		const std::uint64_t token = 0x1122334455667788ull;   // 상위 32비트도 있는 토큰
+		const int n = BuildUdpPacket(msg_UserInput, 0xABCDEF01u, token, payload, 4, pkt, sizeof(pkt));
+
+		UdpHeader h{};
+		const bool ok = ParseUdpPacket(pkt, n, h);
+		Check(n == UDP_HEADER + 4 && ok, "헤더 16바이트 + 본문 4바이트");
+		Check(h.type == msg_UserInput && h.seq == 0xABCDEF01u, "type·seq 그대로");
+		Check(h.token == token, "64비트 token 상·하위 모두 그대로 (htonl 2번)");
+		Check(std::memcmp(pkt + UDP_HEADER, payload, 4) == 0, "본문 그대로");
+
+		Check(!ParseUdpPacket(pkt, 10, h), "16바이트보다 짧은 패킷은 거절");
+		Check(!ParseUdpPacket(pkt, n - 1, h), "헤더의 본문 길이와 받은 크기가 다르면 거절");
+	}
+
+	// ---- 4. 제어 메시지 ------------------------------------------------------------
+	void TestControl()
+	{
+		std::printf("\n[4] 제어 메시지 (WELCOME·INPUT·POSE)\n");
+		char buf[64];
+		int pid = 0; std::uint64_t tok = 0;
+		int n = EncodeWelcome(3, 0xCAFEBABE12345678ull, buf);
+		Check(DecodeWelcome(buf, n, pid, tok) && pid == 3 && tok == 0xCAFEBABE12345678ull, "WELCOME playerId·token 왕복");
+		Check(!DecodeWelcome(buf, n - 1, pid, tok), "WELCOME 길이 틀리면 거절");
+
+		std::uint8_t bits = 0;
+		n = EncodeInput(INPUT_FORWARD | INPUT_JUMP, buf);
+		Check(DecodeInput(buf, n, bits) && bits == (INPUT_FORWARD | INPUT_JUMP), "INPUT 키 비트 왕복");
+		buf[0] = static_cast<char>(0x80);
+		Check(!DecodeInput(buf, 1, bits), "쓰지 않는 비트가 켜진 INPUT 은 거절");
+
+		PoseSnapshot snap;
+		snap.serverTick = 777; snap.count = 3;
+		for (int i = 0; i < 3; i++) {
+			snap.players[i].playerId = i + 1;
+			snap.players[i].pos[0] = 1.5f * i; snap.players[i].pos[1] = -2.0f; snap.players[i].pos[2] = 3.25f;
+			snap.players[i].yaw = 359.5f; snap.players[i].lastInputSeq = 1000u + i;
+		}
+		char pose[128];
+		n = EncodePose(snap, pose, sizeof(pose));
+		PoseSnapshot got;
+		const bool ok = DecodePose(pose, n, got);
+		Check(ok && got.count == 3 && got.serverTick == 777 && got.players[2].lastInputSeq == 1002u &&
+			got.players[1].pos[0] == 1.5f && got.players[0].yaw == 359.5f, "POSE 3명 왕복 (float 비트 그대로)");
+		Check(!DecodePose(pose, n - 1, got), "POSE 길이 틀리면 거절");
+	}
+
+	// ---- 5. 전투 사건 묶음 ----------------------------------------------------------
+	void TestCombatEvents()
+	{
+		std::printf("\n[5] 전투 사건 묶음 (msg_CombatEvent)\n");
+		CombatEvent e[COMBAT_EVENTS_PER_FRAME + 1];
+		for (int i = 0; i <= COMBAT_EVENTS_PER_FRAME; i++) {
+			e[i].kind = static_cast<CombatEventKind>(1 + i % 7);
+			e[i].targetType = static_cast<std::uint8_t>(EntityType::Monster);
+			e[i].serverTick = 500u + i; e[i].sourceId = 1; e[i].targetId = 9000u + i;
+			e[i].projectileId = 42; e[i].value = 0.5f * i;
+			e[i].pos[0] = -1.0f; e[i].pos[1] = 2.0f; e[i].pos[2] = 3.0f;
+		}
+		char buf[TCP_MAX_PAYLOAD];
+		const int n = EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME, buf, sizeof(buf));
+		std::vector<CombatEvent> out;
+		const bool ok = DecodeCombatEvents(buf, n, out);
+		bool same = ok && out.size() == static_cast<std::size_t>(COMBAT_EVENTS_PER_FRAME);
+		for (int i = 0; same && i < COMBAT_EVENTS_PER_FRAME; i++)
+			same = out[i].kind == e[i].kind && out[i].targetId == e[i].targetId && out[i].value == e[i].value;
+		Check(n > 0 && n <= TCP_MAX_PAYLOAD, "14개 묶음이 TCP 본문 최대(508바이트) 안에 들어감");
+		Check(same, "14개 왕복 (종류·대상·값)");
+		Check(EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME + 1, buf, sizeof(buf)) == -1, "15개는 인코딩 거절 (보내는 쪽이 나눠야 함)");
+
+		std::vector<CombatEvent> bad;
+		Check(!DecodeCombatEvents(buf, n - 1, bad) && bad.empty(), "길이가 1바이트라도 틀리면 거절하고 출력 안 건드림");
+		buf[1] = 99;   // 첫 사건 종류를 모르는 값으로
+		Check(!DecodeCombatEvents(buf, n, bad), "모르는 사건 종류는 거절");
+	}
+}
+
+int RunSyncTests()
+{
+	std::printf("===== 동기화 검증 시험 (TestLib) =====\n");
+	TestMailbox();
+	TestQueue();
+	TestUdpHeader();
+	TestControl();
+	TestCombatEvents();
+	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
+	return g_fail;
+}
+
+// =============================================================================
+// 실행 중인 서버에 잘못된 UDP 를 보낸다. 서버 콘솔에 아래 로그가 나오면 통과
+//   ① token 이 틀린 UDP_BIND     → "UDP_BIND 거절: 맞는 세션 없음"
+//   ② BIND 안 된 송신자의 INPUT  → "UDP 버림: 등록되지 않은 송신자"
+//   ③ 16바이트보다 짧은 패킷     → "잘못된 패킷 버림"
+//   ④ 본문 길이가 안 맞는 패킷   → "잘못된 패킷 버림"
+// =============================================================================
+int RunSpoofTest(const char* serverIp, int port)
+{
+	net::WinsockContext winsock;
+	if (!winsock.Ok()) return 1;
+
+	SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
+	if (sock == INVALID_SOCKET) return 1;
+
+	sockaddr_in to{};
+	to.sin_family = AF_INET;
+	to.sin_port = htons(static_cast<u_short>(port));
+	inet_pton(AF_INET, serverIp, &to.sin_addr);
+
+	auto sendRaw = [&](const char* data, int len, const char* what) {
+		sendto(sock, data, len, 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+		std::printf("  보냄: %s (%d바이트)\n", what, len);
+	};
+
+	char body[8], pkt[UDP_MAX_PACKET];
+	const std::uint64_t fakeToken = 0xDEADBEEFDEADBEEFull;
+
+	int len = EncodeUdpBind(1, body);
+	int n = BuildUdpPacket(msg_UdpBind, 1, fakeToken, body, len, pkt, sizeof(pkt));
+	sendRaw(pkt, n, "① 가짜 token 의 UDP_BIND (playerId=1)");
+
+	len = EncodeInput(INPUT_FORWARD, body);
+	n = BuildUdpPacket(msg_UserInput, 2, fakeToken, body, len, pkt, sizeof(pkt));
+	sendRaw(pkt, n, "② BIND 안 된 주소의 INPUT");
+	Sleep(50);   // 보관함 경로라 같은 키 덮어쓰기 없이 따로 보이도록
+
+	sendRaw(pkt, 10, "③ 헤더보다 짧은 패킷");
+	sendRaw(pkt, n + 3, "④ 본문 길이가 안 맞는 패킷");
+
+	closesocket(sock);
+	std::printf("\n서버 콘솔에서 위 4개가 모두 버려졌는지 확인하세요. 접속 중인 클라는 영향이 없어야 합니다.\n");
+	return 0;
+}
