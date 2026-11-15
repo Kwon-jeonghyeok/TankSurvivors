@@ -4,6 +4,7 @@
 #include "InputController.h"
 #include "CombatEffects.h"
 #include <vector>
+#include <string>
 
 // =============================================================================
 // ClientApp - 클라 프로그램 전체 흐름 (계획서: ClientApp)
@@ -18,6 +19,7 @@ class Tank;                     // 화면 탱크 (Tank.h 는 GL 헤더를 끌고 오므로 .c
 enum class SceneState
 {
 	Title,
+	Lobby,          // [11/15] 로비: 참가자·준비 상태 표시, 전원 준비 시 서버가 게임 시작
 	Play,
 	Failure,
 	Clear
@@ -61,11 +63,13 @@ private:
 
 	// ---- 씬별 처리 ----
 	void DrawTitle();
+	void DrawLobby();                           // [11/15]
 	void DrawFailure();
 	void DrawClear();
 	void DrawPlay();
 	bool HandleTestKeys(unsigned char key);     // [임시] t: HELLO, r: READY, p: ClientWorld 출력
 	void KeyTitle(unsigned char key);
+	void KeyLobby(unsigned char key);           // [11/15] R·Enter: 준비 전환
 	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
 	void KeyPlayDown(unsigned char key);
 	void KeyPlayUp(unsigned char key);
@@ -88,6 +92,10 @@ private:
 	ClientNet       m_net;
 	const char*     m_serverIp = "127.0.0.1";
 	int             m_serverPort = 9000;
+
+	// [11/15] 입장 화면 입력
+	std::string     m_nickname = "Player";      // 타이틀에서 입력 (영문·숫자·_-, 최대 15자). 실행 인자 2번째로도 지정 가능
+	std::string     m_statusText;               // 화면 아래 안내 (연결 실패 등)
 
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)

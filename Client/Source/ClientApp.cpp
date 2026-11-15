@@ -50,6 +50,7 @@ bool ClientApp::Init(int argc, char** argv)
 {
 	// 서버 주소: 실행 인자로 받고, 없으면 내 컴퓨터 (교재 TCPClient 와 같은 방식)
 	if (argc > 1) m_serverIp = argv[1];
+	if (argc > 2) m_nickname = std::string(argv[2]).substr(0, 15);   // [11/15] 닉네임 (없으면 타이틀에서 입력)
 
 	srand(static_cast<unsigned int>(time(NULL))); // 시드 초기화
 	//--- 윈도우 생성하기
@@ -131,7 +132,7 @@ void ClientApp::OnClose()
 // 사용자 등록 콜백
 void ClientApp::StartPlay()
 {
-	if (m_currentScene != SceneState::Title)
+	if (m_currentScene != SceneState::Title && m_currentScene != SceneState::Lobby)
 		return;
 
 	ResetGame();
@@ -155,6 +156,7 @@ void ClientApp::Display()
 {
 	switch (m_currentScene) {
 	case SceneState::Title:		DrawTitle();	return;
+	case SceneState::Lobby:		DrawLobby();	return;
 	case SceneState::Failure:	DrawFailure();	return;
 	case SceneState::Clear:		DrawClear();	return;
 	case SceneState::Play:		DrawPlay();		return;
@@ -170,6 +172,64 @@ void ClientApp::DrawTitle()
 	// 타이틀 그리기
 	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
 
+	// [11/15] 입장 패널: 서버 주소·연결 상태, 닉네임 입력
+	const bool blink = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
+	std::vector<UiLine> lines;
+	lines.push_back({ std::string("SERVER  ") + m_serverIp + ":" + std::to_string(m_serverPort) +
+		(m_net.IsConnected() ? "   [CONNECTED]" : "   [NOT CONNECTED]"),
+		m_net.IsConnected() ? glm::vec3(0.5f, 1.0f, 0.5f) : glm::vec3(1.0f, 0.5f, 0.4f) });
+	lines.push_back({ "NICKNAME  " + m_nickname + (blink ? "_" : " "), glm::vec3(1.0f, 1.0f, 0.6f) });
+	lines.push_back({ "Type nickname   ENTER: join lobby   SPACE: play alone   ESC: quit", glm::vec3(0.8f, 0.8f, 0.8f) });
+	if (!m_statusText.empty())
+		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
+	DrawTextPanel(SCR_WIDTH * 0.5f - 330.0f, SCR_HEIGHT - 230.0f, 660.0f, lines, SCR_WIDTH, SCR_HEIGHT);
+
+	glutSwapBuffers();
+}
+
+// [11/15] 로비 화면: 참가자 목록·준비 상태 (msg_LobbyState), 내 연결 단계
+void ClientApp::DrawLobby()
+{
+	if (!m_net.IsConnected()) {             // 입장 거절(인원 초과·버전)·서버 종료 → 타이틀로
+		m_currentScene = SceneState::Title;
+		m_statusText = "Disconnected from server (lobby full or server closed).";
+		return;
+	}
+
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
+
+	const glm::vec3 white(1.0f), gray(0.6f), green(0.5f, 1.0f, 0.5f), yellow(1.0f, 1.0f, 0.6f);
+	std::vector<UiLine> lines;
+	lines.push_back({ std::string("LOBBY   ") + m_serverIp + ":" + std::to_string(m_serverPort), yellow });
+
+	std::string me = "You: " + m_nickname;
+	if (!m_net.HasWelcome())      me += "   joining...";
+	else if (!m_net.IsUdpBound()) me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP connecting...";
+	else                          me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP OK";
+	lines.push_back({ me, white });
+	lines.push_back({ "", white });
+
+	const auto& lobby = m_world.GetLobby();
+	for (int slot = 0; slot < 3; slot++) {
+		if (slot < static_cast<int>(lobby.size())) {
+			const LobbyPlayerInfo& p = lobby[slot];
+			std::string line = "P" + std::to_string(p.playerId) + "   " + p.nickname;
+			if (static_cast<int>(p.playerId) == m_net.GetPlayerId()) line += "  (you)";
+			line += p.ready ? "   READY" : "   waiting";
+			lines.push_back({ line, p.ready ? green : white });
+		}
+		else {
+			lines.push_back({ "--   empty slot", gray });
+		}
+	}
+	lines.push_back({ "", white });
+	lines.push_back({ "R / ENTER: ready on/off    Game starts when 2-3 players are all ready    ESC: quit", gray });
+	if (!m_statusText.empty())
+		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
+
+	DrawTextPanel(SCR_WIDTH * 0.5f - 380.0f, SCR_HEIGHT * 0.5f - 160.0f, 760.0f, lines, SCR_WIDTH, SCR_HEIGHT);
 	glutSwapBuffers();
 }
 
@@ -362,10 +422,12 @@ void ClientApp::DrawPlay()
 // =============================================================================
 void ClientApp::Keyboard(unsigned char key)
 {
-	if (HandleTestKeys(key)) return;
+	// 시험 키(p·m)는 닉네임을 입력하는 타이틀 화면에서는 쓰지 않음
+	if (m_currentScene != SceneState::Title && HandleTestKeys(key)) return;
 
 	switch (m_currentScene) {
 	case SceneState::Title:	KeyTitle(key);    return;
+	case SceneState::Lobby:	KeyLobby(key);    return;
 	case SceneState::Failure:
 	case SceneState::Clear:	KeyResult(key);   return;
 	case SceneState::Play:	KeyPlayDown(key); return;
@@ -381,29 +443,7 @@ void ClientApp::KeyboardUp(unsigned char key)
 // [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
 bool ClientApp::HandleTestKeys(unsigned char key)
 {
-	if (key == 't') {                       // HELLO 전송
-		MsgEnterLobby hello;
-
-		std::memset(hello.nickname, 0, sizeof(hello.nickname));
-
-		const char* name = "Player1";
-		size_t nameLen = std::strlen(name);
-		if (nameLen >= sizeof(hello.nickname))
-			nameLen = sizeof(hello.nickname) - 1;
-
-		std::memcpy(hello.nickname, name, nameLen);
-
-		hello.protocolVersion = PROTOCOL_VERSION;
-
-		m_net.SendFrame(msg_Hello, &hello);
-		return true;
-	}
-	if (key == 'r') {                       // READY 전송
-		MsgReady message{};
-		message.ready = 1; // 준비 취소는 0
-		m_net.SendFrame(msg_Ready, &message);
-		return true;
-	}
+	// [11/15] t(HELLO)·r(READY) 시험 키는 로비 화면(Enter·R)으로 대체
 	if (key == 'p') {                       // ClientWorld 상태 출력 (POSE 수신 확인용)
 		m_world.LogPlayers();
 		return true;
@@ -416,19 +456,63 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 }
 
 // 타이틀 화면: 스페이스바 → 게임 시작
+// [11/15] 타이틀: 닉네임 입력 → Enter 로 로비 입장, Space 는 혼자 하기, Esc 종료
+//   (q 는 닉네임 글자로 쓰일 수 있어 종료 키를 Esc 로 바꿈)
 void ClientApp::KeyTitle(unsigned char key)
 {
-	if (key == ' ') {
-		/*m_currentScene = SceneState::Play;
-		gameStartTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-
-		ResetGame();
-
-		glutSetCursor(GLUT_CURSOR_NONE);*/
-		StartPlay();
-	}
-	if (key == 'q') {
+	if (key == 27) {                        // Esc
 		glutLeaveMainLoop();
+		return;
+	}
+	if (key == ' ') {                       // 혼자 하기 (서버 없이 기존 게임)
+		StartPlay();
+		return;
+	}
+	if (key == '\r' || key == '\n') {       // Enter: 로비 입장
+		if (!m_net.IsConnected()) {
+			m_statusText = "Not connected to server. Start the server, or press SPACE to play alone.";
+			return;
+		}
+		if (m_nickname.empty()) {
+			m_statusText = "Enter a nickname first.";
+			return;
+		}
+		if (!m_net.HasWelcome())
+			m_net.SendHello(m_nickname.c_str());
+		m_statusText.clear();
+		m_currentScene = SceneState::Lobby;
+		return;
+	}
+	if (key == 8) {                         // Backspace
+		if (!m_nickname.empty()) m_nickname.pop_back();
+		return;
+	}
+	const bool allowed = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
+		(key >= '0' && key <= '9') || key == '_' || key == '-';
+	if (allowed && m_nickname.size() < 15)
+		m_nickname.push_back(static_cast<char>(key));
+}
+
+// [11/15] 로비: R·Enter·Space 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
+void ClientApp::KeyLobby(unsigned char key)
+{
+	if (key == 27) {
+		glutLeaveMainLoop();
+		return;
+	}
+	if (key == 'r' || key == 'R' || key == '\r' || key == '\n' || key == ' ') {
+		if (!m_net.HasWelcome())
+			return;
+		bool myReady = false;
+		for (const LobbyPlayerInfo& p : m_world.GetLobby())
+			if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
+				myReady = p.ready;
+		if (!myReady && !m_net.IsUdpBound()) {
+			m_statusText = "UDP not ready yet. Wait a moment.";
+			return;
+		}
+		m_net.SendReady(!myReady);
+		m_statusText.clear();
 	}
 }
 

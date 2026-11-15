@@ -79,6 +79,7 @@ int GameServer::Run()
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
+				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
 				break;
 			}
 		}
@@ -543,6 +544,8 @@ void GameServer::HandleHelloMessage(NetEvent& ev)
 
 	if (frameLen > 0)
 		SendToClient(m_tcpChannel, ev.clientId, welcomeFrame, frameLen);
+
+	BroadcastLobbyState();                  // [11/15] 새 참가자 포함 목록을 전원에게
 }
 
 void GameServer::HandleReadyMessage(NetEvent& ev)
@@ -587,7 +590,7 @@ void GameServer::HandleReadyMessage(NetEvent& ev)
 		"준비 상태 변경: clientId=%d ready=%d",
 		ev.clientId, static_cast<int>(ready));
 
-	// TODO: 변경된 로비 상태를 참가자들에게 전송
+	BroadcastLobbyState();                  // [11/15] 변경된 로비 상태를 참가자들에게 전송
 
 	TryBeginBaseline();
 }
@@ -824,4 +827,25 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 		else if (e.kind == CombatEventKind::PlayerDead)
 			net::Log("GameServer", "사망: playerId=%u", e.targetId);
 	}
+}
+
+void GameServer::BroadcastLobbyState()
+{
+	std::vector<LobbyPlayerInfo> players;
+	m_sessionManager.GetLobbyEntries(players);
+
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = EncodeLobbyState(players, payload, sizeof(payload));
+	if (payloadLen < 0)
+		return;
+
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_LobbyState, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen <= 0)
+		return;
+
+	std::vector<int> clientIds;
+	m_sessionManager.GetLobbyClientIds(clientIds);
+	for (int clientId : clientIds)
+		SendToClient(m_tcpChannel, clientId, frame, frameLen);
 }

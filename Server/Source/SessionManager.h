@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "Session.h"
+#include "Codec/EventCodec.h"   // LobbyPlayerInfo
 
 #include <map>
 #include <vector>
@@ -57,6 +58,10 @@ public:
 	// BIND 이후의 UDP 패킷: token 과 보낸 주소가 모두 등록된 것과 같을 때만 clientId 를 돌려준다.
 	bool TryGetClientByUdp(std::uint64_t token, std::uint32_t ip, std::uint16_t port, int& outClientId) const;
 	bool AllReady() const; // 로비 참가자가 2~3명이고 전원이 READY·UDP 바인딩 완료
+
+	// [11/15] 로비 상태: HELLO 승인된 참가자(Lobby·InGame) 목록 (playerId 순)
+	void GetLobbyEntries(std::vector<LobbyPlayerInfo>& out) const;
+	void GetLobbyClientIds(std::vector<int>& out) const;   // 로비 상태를 받을 clientId
 
 	// 시작 조건을 만족하면 이번 판 참가자와 초기 상태 ID를 고정한다.
 	// 반환값은 초기 월드를 받을 clientId 목록이다. 시작할 수 없으면 빈 목록이다.

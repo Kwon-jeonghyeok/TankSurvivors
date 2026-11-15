@@ -190,6 +190,16 @@ void ClientNet::ProcessTcpEvents()
 				}
 				break;
 			}
+			if (ev.msgType == msg_LobbyState) {          // [11/15] 로비 참가자 목록
+				std::vector<LobbyPlayerInfo> players;
+				if (!DecodeLobbyState(ev.data, ev.len, players)) {
+					net::Log("ClientNet", "LOBBY_STATE 디코딩 실패: len=%d", ev.len);
+					break;
+				}
+				if (m_world)
+					m_world->SetLobby(players);
+				break;
+			}
 			if (ev.msgType == msg_ActionRequest) {       // [11/15] 발사 거절 (발사 간격 중·표적 없음·사망)
 				// 승인은 Fire 사건으로 오므로 여기로 오는 것은 거절뿐. 연타 시 자주 오므로 로그는 남기지 않는다
 				break;
@@ -416,4 +426,28 @@ bool ClientNet::RequestFire()
 		return false;
 	MsgActionRequest request(action_shoot, permit_request);
 	return SendFrame(msg_ActionRequest, &request);
+}
+
+// [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
+bool ClientNet::SendHello(const char* nickname)
+{
+	if (!m_connected || nickname == nullptr)
+		return false;
+	MsgEnterLobby hello;
+	std::memset(hello.nickname, 0, sizeof(hello.nickname));
+	size_t len = std::strlen(nickname);
+	if (len >= sizeof(hello.nickname))
+		len = sizeof(hello.nickname) - 1;
+	std::memcpy(hello.nickname, nickname, len);
+	hello.protocolVersion = PROTOCOL_VERSION;
+	return SendFrame(msg_Hello, &hello);
+}
+
+bool ClientNet::SendReady(bool ready)
+{
+	if (!m_connected || !m_hasWelcome)
+		return false;
+	MsgReady message{};
+	message.ready = ready ? 1 : 0;
+	return SendFrame(msg_Ready, &message);
 }

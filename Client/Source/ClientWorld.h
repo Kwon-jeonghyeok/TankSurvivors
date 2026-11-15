@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include "Monster.h"
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
+#include "Codec/EventCodec.h"    // LobbyPlayerInfo
 
 // =============================================================================
 // ClientWorld — 클라가 알고 있는 "이번 판" 상태 (메인 스레드 전용)
@@ -50,6 +51,10 @@ public:
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
 	void TakeCombatEvents(std::vector<CombatEvent>& out);   // ClientApp 이 매 프레임 꺼내 연출(포탄·반동·파티클)
+
+	// [11/15] 로비 참가자 목록 (msg_LobbyState). 판 진행 중에도 유지
+	void SetLobby(const std::vector<LobbyPlayerInfo>& players) { m_lobby = players; }
+	const std::vector<LobbyPlayerInfo>& GetLobby() const { return m_lobby; }
 	void Interpolate(std::uint64_t nowMs);                 // prev~latest 보간 → renderPos·renderYaw
 	void Clear();                                     // 연결 끊김·판 종료
 
@@ -75,6 +80,7 @@ private:
 	// [11/15] 삭제된 몬스터 ID. 삭제(TCP) 직전에 보낸 UDP 상태가 늦게 와도 다시 만들지 않기 위함 (판이 바뀌면 비움)
 	std::unordered_set<std::uint32_t> m_removedMonsterIds;
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
+	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 
 	Monster* CreateMonster(const MonsterPose& pose, std::uint64_t recvMs);   // 모델 로드 + 목록 추가
 };

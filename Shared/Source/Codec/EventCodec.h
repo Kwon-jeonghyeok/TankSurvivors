@@ -21,3 +21,21 @@ int  EncodeCombatEvents(const CombatEvent* events, int count, char* out, int out
 
 // 본문 전체를 읽어 out 에 덧붙인다. 길이·종류가 맞지 않으면 false (이때 out 은 바뀌지 않음)
 bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out);
+
+// =============================================================================
+// msg_LobbyState (TCP 서버→클라, 11/15) - 로비 참가자 목록
+//   본문: [u8 count] + count × [u32 playerId][u8 ready][char nickname[16]]  (1명 21바이트, 최대 3명)
+//   서버가 입장(WELCOME)·준비 변경·퇴장 때마다 전원에게 다시 보낸다 (목록 전체를 보내므로 순서 걱정 없음)
+// =============================================================================
+constexpr int LOBBY_ENTRY_SIZE = 21;
+constexpr int LOBBY_NAME_LEN = 16;          // 끝의 '\0' 포함 (MsgEnterLobby::nickname 과 같음)
+
+struct LobbyPlayerInfo
+{
+	std::uint32_t playerId = 0;
+	bool          ready = false;
+	char          nickname[LOBBY_NAME_LEN]{};
+};
+
+int  EncodeLobbyState(const std::vector<LobbyPlayerInfo>& players, char* out, int outCap);   // 실패 -1
+bool DecodeLobbyState(const char* in, int len, std::vector<LobbyPlayerInfo>& out);          // 실패 시 out 그대로

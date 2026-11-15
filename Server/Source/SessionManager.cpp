@@ -4,6 +4,7 @@
 #include "SessionManager.h"
 
 #include <algorithm>
+#include <cstring>
 #include "Net/NetError.h"
 #include "Codec/Protocol.h"
 
@@ -374,4 +375,36 @@ bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
         m_sessions.at(roundClientId).m_state = SessionState::InGame;
 
     return true;
+}
+
+// [11/15] 로비 상태 ------------------------------------------------------------
+void SessionManager::GetLobbyEntries(std::vector<LobbyPlayerInfo>& out) const
+{
+    out.clear();
+    for (const auto& [clientId, session] : m_sessions)      // m_sessions 는 clientId 순 (std::map)
+    {
+        if (!session.m_hasIdentity ||
+            (session.m_state != SessionState::Lobby && session.m_state != SessionState::InGame))
+            continue;
+
+        LobbyPlayerInfo info;
+        info.playerId = static_cast<std::uint32_t>(session.m_identity.playerId);
+        info.ready = session.m_ready;
+        const std::size_t n = std::min<std::size_t>(session.m_playerName.size(), LOBBY_NAME_LEN - 1);
+        std::memcpy(info.nickname, session.m_playerName.data(), n);
+        out.push_back(info);
+    }
+    std::sort(out.begin(), out.end(),
+        [](const LobbyPlayerInfo& a, const LobbyPlayerInfo& b) { return a.playerId < b.playerId; });
+}
+
+void SessionManager::GetLobbyClientIds(std::vector<int>& out) const
+{
+    out.clear();
+    for (const auto& [clientId, session] : m_sessions)
+    {
+        if (session.m_hasIdentity &&
+            (session.m_state == SessionState::Lobby || session.m_state == SessionState::InGame))
+            out.push_back(clientId);
+    }
 }

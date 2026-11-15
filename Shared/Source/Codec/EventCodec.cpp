@@ -2,6 +2,8 @@
 #include "Codec/EventCodec.h"
 #include "Net/ByteStream.h"
 
+#include <cstring>
+
 int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap)
 {
 	if (count < 0 || count > COMBAT_EVENTS_PER_FRAME)
@@ -61,5 +63,47 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 		return false;
 
 	out.insert(out.end(), decoded.begin(), decoded.end());
+	return true;
+}
+
+int EncodeLobbyState(const std::vector<LobbyPlayerInfo>& players, char* out, int outCap)
+{
+	if (players.size() > static_cast<std::size_t>(GAME_MAX_PLAYERS))
+		return -1;
+
+	ByteWriter w(out, outCap);
+	w.WriteU8(static_cast<std::uint8_t>(players.size()));
+	for (const LobbyPlayerInfo& p : players)
+	{
+		char name[LOBBY_NAME_LEN] = {};
+		std::memcpy(name, p.nickname, LOBBY_NAME_LEN - 1);     // 마지막 칸은 항상 '\0'
+		w.WriteU32(p.playerId);
+		w.WriteU8(p.ready ? 1 : 0);
+		w.WriteBytes(name, LOBBY_NAME_LEN);
+	}
+	return w.Ok() ? w.Size() : -1;
+}
+
+bool DecodeLobbyState(const char* in, int len, std::vector<LobbyPlayerInfo>& out)
+{
+	ByteReader r(in, len);
+	std::uint8_t count = 0;
+	if (!r.ReadU8(count) || count > GAME_MAX_PLAYERS || len != 1 + count * LOBBY_ENTRY_SIZE)
+		return false;
+
+	std::vector<LobbyPlayerInfo> decoded(count);
+	for (LobbyPlayerInfo& p : decoded)
+	{
+		std::uint8_t ready = 0;
+		r.ReadU32(p.playerId);
+		r.ReadU8(ready);
+		r.ReadBytes(p.nickname, LOBBY_NAME_LEN);
+		p.ready = (ready != 0);
+		p.nickname[LOBBY_NAME_LEN - 1] = '\0';
+	}
+	if (!r.Ok())
+		return false;
+
+	out = decoded;
 	return true;
 }

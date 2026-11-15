@@ -66,7 +66,8 @@ enum MessageType : std::uint16_t
 	msg_BaselineAck,					//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
 
 	// ---- 전투 이벤트 (권정혁, 11/15) ----
-	msg_CombatEvent					//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
+	msg_CombatEvent,					//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
+	msg_LobbyState					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 

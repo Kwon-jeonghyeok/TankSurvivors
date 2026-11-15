@@ -222,6 +222,7 @@ void ClientWorld::Clear()
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
 	m_pendingEffects.clear();
+	m_lobby.clear();
 	m_baselineId = 0;
 	m_lastServerTick = 0;
 	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다

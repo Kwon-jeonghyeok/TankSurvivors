@@ -151,6 +151,30 @@ namespace
 		buf[1] = 99;   // 첫 사건 종류를 모르는 값으로
 		Check(!DecodeCombatEvents(buf, n, bad), "모르는 사건 종류는 거절");
 	}
+
+	// ---- 6. 로비 상태 ----------------------------------------------------------------
+	void TestLobbyState()
+	{
+		std::printf("\n[6] 로비 상태 (msg_LobbyState)\n");
+		std::vector<LobbyPlayerInfo> in(3);
+		const char* names[3] = { "Aye", "ThisNameIsTooLongForLobby", "C" };
+		for (int i = 0; i < 3; i++) {
+			in[i].playerId = 10u + i;
+			in[i].ready = (i != 1);
+			std::strncpy(in[i].nickname, names[i], LOBBY_NAME_LEN);   // 16자 이상은 잘림
+		}
+		char buf[TCP_MAX_PAYLOAD];
+		const int n = EncodeLobbyState(in, buf, sizeof(buf));
+		std::vector<LobbyPlayerInfo> out;
+		const bool ok = DecodeLobbyState(buf, n, out);
+		Check(n == 1 + 3 * LOBBY_ENTRY_SIZE && ok && out.size() == 3, "3명 왕복 (1 + 3×21 바이트)");
+		Check(ok && out[0].playerId == 10u && out[0].ready && !out[1].ready && std::strcmp(out[0].nickname, "Aye") == 0, "ID·준비·닉네임 그대로");
+		Check(ok && std::strlen(out[1].nickname) == LOBBY_NAME_LEN - 1, "긴 닉네임은 15자로 잘리고 항상 '\\0' 로 끝남");
+
+		std::vector<LobbyPlayerInfo> four(4);
+		Check(EncodeLobbyState(four, buf, sizeof(buf)) == -1, "4명 이상은 인코딩 거절");
+		Check(!DecodeLobbyState(buf, n - 1, out), "길이 틀리면 거절");
+	}
 }
 
 int RunSyncTests()
@@ -161,6 +185,7 @@ int RunSyncTests()
 	TestUdpHeader();
 	TestControl();
 	TestCombatEvents();
+	TestLobbyState();
 	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
 	return g_fail;
 }
