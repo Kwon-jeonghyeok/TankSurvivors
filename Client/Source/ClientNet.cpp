@@ -211,13 +211,21 @@ void ClientNet::ProcessTcpEvents()
 // UDP 스레드가 받은 패킷 처리
 void ClientNet::ProcessUdpPackets()
 {
-	//  - 이번 프레임에 받은 POSE 중 가장 새 것 1개만 ClientWorld 로 (보관함 자리: 11/7 신승민)
-	UdpEvent uev;
-	int ucount = 0;
+	//  [11/15] 상태 패킷(POSE·몬스터)은 최신값 보관함에서 키별 최신 1개씩, 그 밖의 패킷은 큐에서 꺼낸다
+	std::vector<UdpEvent> received;
+	m_udp.stateBox.TakeAll(received);
+	{
+		UdpEvent q;
+		int qcount = 0;
+		while (qcount < 64 && m_udp.recvQueue.TryPop(q)) {
+			qcount++;
+			received.push_back(q);
+		}
+	}
+
 	PoseSnapshot newest;
 	bool hasNewest = false;
-	while (ucount < 64 && m_udp.recvQueue.TryPop(uev)) {
-		ucount++;
+	for (const UdpEvent& uev : received) {
 
 		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
 		if (uev.token != m_token || m_token == 0)
@@ -247,7 +255,7 @@ void ClientNet::ProcessUdpPackets()
 			}
 
 			void* decoded = nullptr;
-			const bool success = UdpCodecTryDecode(msg_MonsterState, uev.payload, decoded);
+			const bool success = UdpCodecTryDecode(msg_MonsterState, const_cast<char*>(uev.payload), decoded);
 
 			// 디코더가 생성한 객체를 자동으로 해제한다.
 			std::unique_ptr<MsgMonsterDisp> message(static_cast<MsgMonsterDisp*>(decoded));

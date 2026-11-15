@@ -87,11 +87,16 @@ int GameServer::Run()
 				// ---- (2-2) UDP 스레드가 보낸 패킷 처리 ----
 		UdpEvent uev;
 		int ucount = 0;
-		while (ucount < 64 && m_udpChannel.recvQueue.TryPop(uev))
+		while (ucount < 64 && m_udpChannel.recvQueue.TryPop(uev))   // 제어 패킷 (UDP_BIND)
 		{
 			ucount++;
 			HandleUdpPacket(uev);
 		}
+		// [11/15] INPUT 은 최신값 보관함에서 송신자별 최신 1개씩
+		std::vector<UdpEvent> latestInputs;
+		m_udpChannel.stateBox.TakeAll(latestInputs);
+		for (const UdpEvent& in : latestInputs)
+			HandleUdpPacket(in);
 
 		// ---- (3) 게임 갱신 자리 ----
 		UpdateGame(TICK_MS / 1000.0f);

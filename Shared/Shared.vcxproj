@@ -43,6 +43,7 @@
     <ClInclude Include="Source\Net\NetControl.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
+    <ClInclude Include="Source\Net\LatestMailbox.h" />
     <ClInclude Include="Source\Net\StopSignal.h" />
     <ClInclude Include="Source\Net\TcpFrame.h" />
     <ClInclude Include="Source\Net\UdpPacket.h" />
