@@ -23,6 +23,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="Source\Codec\UdpCodec.cpp" />
+    <ClCompile Include="Source\Codec\EventCodec.cpp" />
     <ClCompile Include="Source\Net\ByteStream.cpp" />
     <ClCompile Include="Source\Net\NetControl.cpp" />
     <ClCompile Include="Source\Net\NetError.cpp" />
@@ -35,6 +36,7 @@
     <ClInclude Include="Source\Codec\Protocol.h" />
     <ClInclude Include="Source\Codec\TcpCodec.h" />
     <ClInclude Include="Source\Codec\UdpCodec.h" />
+    <ClInclude Include="Source\Codec\EventCodec.h" />
     <ClInclude Include="Source\Game\GameTypes.h" />
     <ClInclude Include="Source\Net\ByteStream.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />

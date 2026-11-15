@@ -360,8 +360,9 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 		{
 			pOutput = new MsgActionRequest();
 			MsgActionRequest* downCastMain = dynamic_cast<MsgActionRequest*>(pOutput);
-			std::memcpy(&(downCastMain->permit), &InputStr[0], 1);
-			std::memcpy(&(downCastMain->m_Type), &InputStr[1], 1);
+			// [수정 11/15 권정혁] 인코딩 순서([0] 종류, [1] 허가 상태)와 맞춤 (기존: 두 바이트가 뒤바뀌어 디코딩됨)
+			std::memcpy(&(downCastMain->m_Type), &InputStr[0], 1);
+			std::memcpy(&(downCastMain->permit), &InputStr[1], 1);
 
 			return true;
 		}

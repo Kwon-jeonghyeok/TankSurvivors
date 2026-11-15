@@ -2,6 +2,8 @@
 #include <bcrypt.h>
 
 #include "SessionManager.h"
+
+#include <algorithm>
 #include "Net/NetError.h"
 #include "Codec/Protocol.h"
 

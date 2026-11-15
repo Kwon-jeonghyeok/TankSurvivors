@@ -1,0 +1,59 @@
+﻿#pragma once
+
+#include <cstdint>
+#include <vector>
+#include <unordered_map>
+
+#include "Game/GameTypes.h"
+#include "Projectile.h"
+
+class Tank;
+class Monster;
+
+// =============================================================================
+// CombatSystem - 발사·명중·피해 판정 (계획서 6장: TryFire / ResolveHits / ApplyDamage)
+//   - 자동 조준: 사거리 안에서 가장 가까운 살아 있는 몬스터를 표적으로 고른다
+//   - 클릭 발사: 클라의 발사 요청(msg_ActionRequest)마다 발사 간격을 검사하고 포탄 생성
+//   - 포탄은 표적을 따라가다 닿으면 피해 → 처치되면 MonsterKill
+//   - 몬스터는 Attack 상태에서 공격 간격마다 대상 탱크에 피해 → PlayerHit / PlayerDead
+//   - 판정 결과는 모두 CombatEvent 로 events 에 쌓는다 (GameServer 가 틱 끝에 TCP 로 전송)
+// =============================================================================
+class CombatSystem
+{
+public:
+    // 판정 수치 (기존 클라 게임 값 기준: 탱크 공격력 10, 포탄 속도 60, 몬스터 HP 20)
+    static constexpr float FIRE_INTERVAL_SECONDS = 0.3f;   // 발사 간격
+    static constexpr float FIRE_RANGE            = 80.0f;  // 자동 조준 사거리
+    static constexpr float PROJECTILE_SPEED      = 60.0f;
+    static constexpr float PROJECTILE_DAMAGE     = 10.0f;
+    static constexpr float PROJECTILE_LIFE       = 3.0f;   // 초
+    static constexpr float HIT_RADIUS            = 1.0f;   // 포탄 중심 ~ 몬스터 중심 명중 거리
+    static constexpr float MUZZLE_HEIGHT         = 1.0f;   // 탱크 바닥 기준 포탄 생성 높이
+    static constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
+
+    // 발사 요청 1회. 발사했으면 true (Fire 이벤트 추가), 거절이면 false
+    bool TryFire(Tank& shooter, const std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    // 한 틱: 쿨다운 감소, 포탄 이동·명중(ResolveHits), 몬스터 근접 공격
+    void Update(std::vector<Tank>& tanks, std::unordered_map<std::uint32_t, Monster>& monsters,
+        float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    void Reset();   // 새 판: 포탄·ID 초기화
+
+    std::size_t GetProjectileCount() const { return m_projectiles.size(); }
+
+private:
+    const Monster* SelectTarget(const Tank& shooter,
+        const std::unordered_map<std::uint32_t, Monster>& monsters) const;
+    void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    void UpdateMonsterAttacks(std::vector<Tank>& tanks,
+        std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    // 몬스터 피해. 이번 피해로 처치되면 true
+    bool ApplyDamage(Monster& monster, float damage);
+
+    std::vector<Projectile> m_projectiles;
+    std::uint32_t           m_nextProjectileId = 1;
+};

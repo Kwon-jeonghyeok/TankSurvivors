@@ -13,6 +13,8 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
 
     for (Tank& tank : tanks)
     {
+        if (!tank.IsAlive())
+            continue;                       // [11/15] 쓰러진 탱크는 움직이지 않음
         MoveTank(tank, terrain, deltaSeconds);
     }
 }

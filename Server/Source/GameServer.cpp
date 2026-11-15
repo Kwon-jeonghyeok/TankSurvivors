@@ -6,6 +6,7 @@
 #include "Codec/Protocol.h"
 #include "Codec/TcpCodec.h"
 #include "Codec/UdpCodec.h"
+#include "Codec/EventCodec.h"
 #include "Net/NetControl.h"
 
 int GameServer::Run()
@@ -14,7 +15,7 @@ int GameServer::Run()
 	if (!StartThreads())
 		return 1;
 
-	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험)  [q] 종료");
 
 	const DWORD TICK_MS = 1000 / 30;
 	m_lastClientId = 0;
@@ -46,6 +47,10 @@ int GameServer::Run()
 			else if (key == 'm' || key == 'M')
 			{
 				m_world.LogMonsters();
+			}
+			else if (key == 'x' || key == 'X')
+			{
+				m_world.DebugKillAllMonsters(m_serverTick);   // [테스트 11/15] 처치 사건 → 클라 삭제 확인용
 			}
 		}
 
@@ -111,9 +116,10 @@ void GameServer::UpdateGame(float dt)
 
 	++m_serverTick;
 
-	m_world.Tick(dt);
+	m_world.Tick(dt, m_serverTick);
 
-	// 결과 위치를 참가자 전원에게
+	// 사건(TCP)을 먼저 요청하고 위치(UDP)를 보낸다
+	BroadcastEvents(targets);
 	BroadcastPose(targets);
 	BroadcastMonsters(targets);
 }
@@ -347,6 +353,10 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 
 	case msg_BaselineAck:
 		HandleBaselineAckMessage(ev);
+		break;
+
+	case msg_ActionRequest:
+		HandleActionRequestMessage(ev);
 		break;
 
 	default:
@@ -725,5 +735,88 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	for (const auto& target : m_sessionManager.GetRoundUdpTargets())
 	{
 		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	}
+}
+
+// =============================================================================
+// [11/15] 전투: 발사 요청 · 사건 전송
+// =============================================================================
+void GameServer::HandleActionRequestMessage(NetEvent& ev)
+{
+	if (ev.len != 2)
+	{
+		net::Log("GameServer", "ACTION_REQUEST 길이 오류: clientId=%d, len=%d", ev.clientId, ev.len);
+		return;
+	}
+
+	MsgGeneral* decoded = nullptr;
+	const bool decodedOk = TcpCodecTryDecode(msg_ActionRequest, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+	const auto* request = dynamic_cast<const MsgActionRequest*>(message.get());
+	if (!decodedOk || request == nullptr || request->permit != permit_request)
+		return;
+
+	// 게임 중인 참가자만
+	SessionState state;
+	int playerId = 0;
+	if (!m_sessionManager.TryGetState(ev.clientId, state) || state != SessionState::InGame ||
+		!m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
+		return;
+
+	if (request->m_Type != action_shoot)
+		return;                                         // 점프·대시 요청은 이후 일정
+
+	if (m_world.TryFire(playerId, m_serverTick))
+		return;                                         // 승인: Fire 사건이 모두에게 간다 (따로 응답하지 않음)
+
+	// 거절 (발사 간격 중·표적 없음·사망): 요청한 사람에게만 알린다
+	MsgActionRequest deny(action_shoot, permit_deny);
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&deny, msg_ActionRequest, payload);
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_ActionRequest, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen > 0)
+		SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+}
+
+void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
+{
+	std::vector<CombatEvent> events;
+	m_world.TakeEvents(events);
+	if (events.empty())
+		return;
+
+	// 14개씩 나눠 프레임 하나씩 (TCP 본문 최대 508바이트)
+	for (std::size_t first = 0; first < events.size(); first += COMBAT_EVENTS_PER_FRAME)
+	{
+		const int count = static_cast<int>(
+			std::min<std::size_t>(COMBAT_EVENTS_PER_FRAME, events.size() - first));
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int payloadLen = EncodeCombatEvents(&events[first], count, payload, sizeof(payload));
+		if (payloadLen < 0)
+		{
+			net::Log("GameServer", "전투 사건 인코딩 실패 (%d개)", count);
+			continue;
+		}
+
+		char frame[TCP_MAX_FRAME];
+		const int frameLen = BuildTcpFrame(msg_CombatEvent, payload, payloadLen, frame, sizeof(frame));
+		if (frameLen <= 0)
+			continue;
+
+		for (const RoundUdpTarget& target : targets)
+			SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	}
+
+	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
+	for (const CombatEvent& e : events)
+	{
+		if (e.kind == CombatEventKind::MonsterKill)
+			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerHit)
+			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerDead)
+			net::Log("GameServer", "사망: playerId=%u", e.targetId);
 	}
 }
