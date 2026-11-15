@@ -326,21 +326,36 @@ void ClientApp::DrawPlay()
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
 
-	if (myTank && myTank->GetHP() <= 0.0f) {
+	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
+	const bool netRound = m_world.HasRound();
+	float myHp = myTank ? myTank->GetHP() : 0.0f;
+	if (netRound) {
+		const WorldPlayer* me = m_world.FindLocalPlayer();
+		myHp = me ? me->hp : 0.0f;
+	}
+
+	bool failed = false;
+	if (netRound) {
+		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
+		bool anyAlive = false;
+		for (const WorldPlayer& p : m_world.GetPlayers())
+			anyAlive = anyAlive || p.alive;
+		failed = !m_world.GetPlayers().empty() && !anyAlive;
+	}
+	else {
+		failed = (myTank && myTank->GetHP() <= 0.0f);
+	}
+	if (failed) {
 		m_currentScene = SceneState::Failure;
 		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 
 	// 3. 인게임 UI 그리기
 	if (myTank && !myBoss) {
-		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
-		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
-		DrawInGameUI(inGameTime,myTank->GetHP(),100.0f , 0, 0, SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, 100.0f, 0, 0, SCR_WIDTH, SCR_HEIGHT);
 	}
 	else if (myTank && myBoss) {
-		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
-		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
-		DrawInGameUI(inGameTime, myTank->GetHP(), 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
 	}
 	glutSwapBuffers();
 }
@@ -486,8 +501,11 @@ void ClientApp::Mouse(int button, int state)
 		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
 			SetMouseLocked(!m_mouseLocked);
 		}
-		else if (m_mouseLocked && myTank) {
-			myTank->attack();               // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+		else if (m_mouseLocked && myTank) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+			if (m_world.HasRound())
+				m_net.RequestFire();        // [11/15] 판 진행 중: 서버에 발사 요청 (판정·포탄은 서버)
+			else
+				myTank->attack();           // 서버 없이 혼자 시작: 기존 로컬 발사
 		}
 	}
 	glutPostRedisplay();

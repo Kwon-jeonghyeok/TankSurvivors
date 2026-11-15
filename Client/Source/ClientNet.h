@@ -27,6 +27,7 @@ public:
 
 	bool IsConnected() const { return m_connected; }
 	bool SendFrame(unsigned short type, void* message);                 // 메시지 객체 → 코덱 → TCP 프레임
+	bool RequestFire();                                                 // [11/15] 클릭 발사 요청 (msg_ActionRequest, TCP). 판정은 서버
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
 	void SetGameStartHandler(std::function<void()> handler);

@@ -8,6 +8,7 @@
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
 #include "Codec/UdpCodec.h"
+#include "Codec/EventCodec.h"
 #include "ClientUdpThread.h"
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
@@ -175,6 +176,22 @@ void ClientNet::ProcessTcpEvents()
 					}
 				}
 				
+				break;
+			}
+			if (ev.msgType == msg_CombatEvent) {         // [11/15] 전투·생성·삭제 사건 묶음
+				std::vector<CombatEvent> events;
+				if (!DecodeCombatEvents(ev.data, ev.len, events)) {
+					net::Log("ClientNet", "COMBAT_EVENT 디코딩 실패: len=%d", ev.len);
+					break;
+				}
+				if (m_world) {
+					for (const CombatEvent& e : events)
+						m_world->ApplyCombatEvent(e);
+				}
+				break;
+			}
+			if (ev.msgType == msg_ActionRequest) {       // [11/15] 발사 거절 (발사 간격 중·표적 없음·사망)
+				// 승인은 Fire 사건으로 오므로 여기로 오는 것은 거절뿐. 연타 시 자주 오므로 로그는 남기지 않는다
 				break;
 			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
@@ -382,4 +399,13 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 void ClientNet::SetGameStartHandler(std::function<void()> handler)
 {
 	m_gameStartHandler = std::move(handler);
+}
+
+// [11/15] 클릭 발사 요청. 서버가 발사 간격·표적을 판정해 Fire 사건(승인) 또는 거절을 돌려준다
+bool ClientNet::RequestFire()
+{
+	if (!m_connected)
+		return false;
+	MsgActionRequest request(action_shoot, permit_request);
+	return SendFrame(msg_ActionRequest, &request);
 }
