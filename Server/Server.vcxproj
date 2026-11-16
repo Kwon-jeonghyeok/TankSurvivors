@@ -163,6 +163,7 @@
     <ClInclude Include="Source\Projectile.h" />
     <ClInclude Include="Source\CombatSystem.h" />
     <ClInclude Include="Source\MovementSystem.h" />
+    <ClInclude Include="Source\RangedBullet.h" />
     <ClInclude Include="Source\ServerWorld.h" />
     <ClInclude Include="Source\Session.h" />
     <ClInclude Include="Source\SessionManager.h" />

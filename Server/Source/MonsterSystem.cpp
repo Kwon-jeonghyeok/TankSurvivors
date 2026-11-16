@@ -314,7 +314,10 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     }
 
     // 원거리·돌진 공격을 연결하기 전에는 사거리 안에서 대기한다.
-    const bool usesMeleeAttack = state.type == MonsterType::Melee ||
-        state.type == MonsterType::HeavyMelee;
-    state.behavior = usesMeleeAttack ? MonsterBehavior::Attack : MonsterBehavior::Idle;
+    const bool usesAttackState =
+        state.type == MonsterType::Melee ||
+        state.type == MonsterType::HeavyMelee ||
+        state.type == MonsterType::Ranged;
+
+    state.behavior = usesAttackState ? MonsterBehavior::Attack : MonsterBehavior::Idle;
 }

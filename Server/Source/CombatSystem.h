@@ -6,6 +6,7 @@
 
 #include "Game/GameTypes.h"
 #include "Projectile.h"
+#include "RangedBullet.h"
 
 class Tank;
 class Monster;
@@ -36,8 +37,11 @@ public:
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     // 한 틱: 쿨다운 감소, 포탄 이동·명중(ResolveHits), 몬스터 근접 공격
-    void Update(std::vector<Tank>& tanks, std::unordered_map<std::uint32_t, Monster>& monsters,
-        float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    void Update(std::vector<Tank>& tanks,
+        std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::vector<RangedBullet>& rangedBullets,
+        float deltaSeconds, std::uint32_t serverTick,
+        std::vector<CombatEvent>& events);
 
     void Reset();   // 새 판: 포탄·ID 초기화
 
@@ -46,11 +50,19 @@ public:
 private:
     const Monster* SelectTarget(const Tank& shooter,
         const std::unordered_map<std::uint32_t, Monster>& monsters) const;
+
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     void UpdateMonsterAttacks(std::vector<Tank>& tanks,
-        std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
-        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+        std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::vector<RangedBullet>& rangedBullets,
+        float deltaSeconds, std::uint32_t serverTick,
+        std::vector<CombatEvent>& events);
+
+    bool TryFireAttack(Monster& monster, const Tank& target,
+        std::vector<RangedBullet>& rangedBullets);
+
     // 몬스터 피해. 이번 피해로 처치되면 true
     bool ApplyDamage(Monster& monster, float damage);
 

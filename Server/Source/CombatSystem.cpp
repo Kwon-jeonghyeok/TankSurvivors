@@ -84,8 +84,11 @@ bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t
     return true;
 }
 
-void CombatSystem::Update(std::vector<Tank>& tanks, std::unordered_map<std::uint32_t, Monster>& monsters,
-    float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+void CombatSystem::Update(std::vector<Tank>& tanks,
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    std::vector<RangedBullet>& rangedBullets,
+    float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
 {
     if (deltaSeconds <= 0.0f)
         return;
@@ -95,7 +98,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks, std::unordered_map<std::uint
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
 
     ResolveHits(monsters, deltaSeconds, serverTick, events);
-    UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
+    UpdateMonsterAttacks(tanks, monsters, rangedBullets, deltaSeconds, serverTick, events);
 }
 
 void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
@@ -172,8 +175,10 @@ bool CombatSystem::ApplyDamage(Monster& monster, float damage)
 }
 
 void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
-    std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
-    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    std::vector<RangedBullet>& rangedBullets,
+    float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
 {
     for (auto& [id, monster] : monsters)
     {
@@ -191,8 +196,48 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
             continue;
 
         // 근접 공격 1회
-        target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
-        monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+        //target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
+        //monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+
+        // Monster type 에 따른 공격
+        switch (state.type)
+        {
+        case MonsterType::Melee:
+        case MonsterType::HeavyMelee:
+        {
+            target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
+            monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+
+            const auto playerId = static_cast<std::uint32_t>(target->GetPlayerId());
+            const auto& targetPos = target->GetState().pos;
+
+            CombatEvent hit = MakeEvent(
+                CombatEventKind::PlayerHit, EntityType::Player, serverTick,
+                state.monsterId, playerId, targetPos);
+            hit.value = target->GetHp();
+            events.push_back(hit);
+
+            if (!target->IsAlive())
+            {
+                events.push_back(MakeEvent(
+                    CombatEventKind::PlayerDead, EntityType::Player, serverTick,
+                    state.monsterId, playerId, targetPos));
+            }
+
+            break;
+        }
+
+        case MonsterType::Ranged:
+        {
+            if (TryFireAttack(monster, *target, rangedBullets))
+                monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+
+            break;
+        }
+
+        case MonsterType::Dash:
+            break;
+        }
 
         CombatEvent hit = MakeEvent(CombatEventKind::PlayerHit, EntityType::Player, serverTick,
             state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos);
@@ -205,6 +250,12 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
                 state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos));
         }
     }
+}
+
+bool CombatSystem::TryFireAttack(
+    Monster&, const Tank&, std::vector<RangedBullet>&)
+{
+    return false;
 }
 
 void CombatSystem::Reset()
