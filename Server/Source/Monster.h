@@ -13,6 +13,14 @@ enum class MonsterBehavior : std::uint8_t
     Dead
 };
 
+struct MonsterDashState
+{
+    DashPhase phase = DashPhase::None;
+    float phaseSecondsRemaining = 0.0f;
+    std::array<float, 2> directionXZ{};
+    float distanceRemaining = 0.0f;
+};
+
 struct MonsterState
 {
     std::uint32_t monsterId = 0;
@@ -22,6 +30,7 @@ struct MonsterState
     float hp = 0.0f;
     int targetPlayerId = 0; // 0 means no target.
     MonsterBehavior behavior = MonsterBehavior::Idle;
+    MonsterDashState dash{};
 };
 
 struct MonsterConfig

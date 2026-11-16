@@ -46,6 +46,14 @@ enum class MonsterType : std::uint8_t
 	Dash
 };
 
+enum class DashPhase : std::uint8_t
+{
+	None = 0,
+	Windup,
+	Dashing,
+	Recovery
+};
+
 struct MonsterPose
 {
 	std::uint32_t monsterId = 0;
