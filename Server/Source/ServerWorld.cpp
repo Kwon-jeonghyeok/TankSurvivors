@@ -14,6 +14,7 @@ void ServerWorld::PrepareRound(
 
     // [11/15] 이전 판의 몬스터·포탄·사건을 비운다 (몬스터 ID 도 1부터 다시)
     m_monsters.clear();
+    m_rangedBullets.clear();
     m_events.clear();
     m_monsterSystem.Reset();
     m_combatSystem.Reset();
