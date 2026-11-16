@@ -359,17 +359,6 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
         case MonsterType::Dash:
             break;
         }
-
-        CombatEvent hit = MakeEvent(CombatEventKind::PlayerHit, EntityType::Player, serverTick,
-            state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos);
-        hit.value = target->GetHp();
-        events.push_back(hit);
-
-        if (!target->IsAlive())
-        {
-            events.push_back(MakeEvent(CombatEventKind::PlayerDead, EntityType::Player, serverTick,
-                state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos));
-        }
     }
 }
 
