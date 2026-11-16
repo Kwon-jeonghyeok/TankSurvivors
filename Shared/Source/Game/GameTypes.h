@@ -42,6 +42,7 @@ enum class MonsterType : std::uint8_t
 {
 	Melee,
 	Ranged,
+	HeavyMelee,
 	Dash
 };
 

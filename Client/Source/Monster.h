@@ -35,6 +35,8 @@ public:
     void Draw(std::string camera) const;
 
 private:
+    void SetColor();
+
     struct Pose
     {
         glm::vec3 pos{ 0.0f };

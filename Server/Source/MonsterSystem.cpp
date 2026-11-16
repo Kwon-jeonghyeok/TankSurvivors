@@ -10,8 +10,7 @@
 #include "Codec/Protocol.h"   // EntityType
 
 //===========================================================================
-// 몬스터 유형에 따른 초기값
-// TODO: 몬스터 4종 구현 시 더 추가 예정, 현재는 근접 몬스터만
+// 몬스터 종류별 초기 설정. 기본 근접형 외 수치는 테스트용이다.
 constexpr MonsterConfig MELEE_CONFIG
 {
     20.0f, // 최대 체력
@@ -21,6 +20,39 @@ constexpr MonsterConfig MELEE_CONFIG
     1.0f,  // 공격 재사용 대기시간(초)
     1.0f,  // 충돌 너비
     1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig RANGED_CONFIG
+{
+    30.0f, // 최대 체력
+    20.0f, // 이동 속도
+    5.0f,  // 공격력
+    15.0f, // 공격 사거리
+    1.5f,  // 공격 재사용 대기시간(초)
+    1.0f,  // 충돌 너비
+    1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig HEAVY_MELEE_CONFIG
+{
+    60.0f, // 최대 체력
+    20.0f, // 이동 속도
+    5.0f,  // 공격력
+    1.5f,  // 공격 사거리
+    1.0f,  // 공격 재사용 대기시간(초)
+    1.0f,  // 충돌 너비
+    1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig DASH_CONFIG
+{
+    80.0f, // 최대 체력
+    20.0f, // 이동 속도
+    10.0f, // 공격력
+    8.0f,  // 돌진을 준비하는 거리
+    2.0f,  // 공격 재사용 대기시간(초)
+    1.5f,  // 충돌 너비
+    1.5f   // 충돌 깊이
 };
 //===========================================================================
 
@@ -34,11 +66,13 @@ struct SpawnRule
     MonsterConfig config;
 };
 
-// 해금 시간이 빠른 순서대로 배치한다.
+// 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
 static constexpr SpawnRule SPAWN_RULES[]
 {
-    { 0.0f, MonsterType::Melee, MELEE_CONFIG }
-    // TODO: 몬스터 4종 구현 시 더 추가 예정
+    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
+    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
+    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
+    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
 };
 //===========================================================================
 
@@ -273,7 +307,14 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const float distanceSquared = dx * dx + dy * dy + dz * dz;
     const float rangeSquared = config.attackRange * config.attackRange;
 
-    state.behavior = distanceSquared <= rangeSquared
-        ? MonsterBehavior::Attack
-        : MonsterBehavior::Chase;
+    if (distanceSquared > rangeSquared)
+    {
+        state.behavior = MonsterBehavior::Chase;
+        return;
+    }
+
+    // 원거리·돌진 공격을 연결하기 전에는 사거리 안에서 대기한다.
+    const bool usesMeleeAttack = state.type == MonsterType::Melee ||
+        state.type == MonsterType::HeavyMelee;
+    state.behavior = usesMeleeAttack ? MonsterBehavior::Attack : MonsterBehavior::Idle;
 }

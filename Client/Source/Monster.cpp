@@ -19,6 +19,8 @@ Monster::Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs)
       m_renderYawDeg(m_latest.yawDeg),
       m_model(model)
 {
+    SetColor();
+
     if (!m_model || !m_model->normals || m_model->normal_count == 0) {
         std::cerr << "ERROR: Monster model normals are not loaded!\n";
         return;
@@ -54,6 +56,26 @@ Monster::~Monster()
         if (m_model->normals)  free(m_model->normals);
         if (m_model->faces)    free(m_model->faces);
         delete m_model;
+    }
+}
+
+void Monster::SetColor()
+{
+    switch (static_cast<MonsterType>(m_type))
+    {
+    case MonsterType::Ranged:
+        uColor = { 0.2f, 0.7f, 1.0f };
+        break;
+    case MonsterType::HeavyMelee:
+        uColor = { 0.7f, 0.3f, 1.0f };
+        break;
+    case MonsterType::Dash:
+        uColor = { 0.8f, 0.8f, 0.8f };
+        break;
+    case MonsterType::Melee:
+    default:
+        uColor = { 1.0f, 1.0f, 0.0f };
+        break;
     }
 }
 
@@ -98,7 +120,11 @@ bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
         return false;
 
     m_lastServerTick = pose.serverTick;
-    m_type = pose.type;
+    if (m_type != pose.type)
+    {
+        m_type = pose.type;
+        SetColor();
+    }
     m_prev = m_latest;
     m_latest = {glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs};
 
