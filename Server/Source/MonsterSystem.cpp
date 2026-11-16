@@ -69,10 +69,10 @@ struct SpawnRule
 // 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
 static constexpr SpawnRule SPAWN_RULES[]
 {
-    //{  0.0f, MonsterType::Melee,      MELEE_CONFIG },
-    //{ 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
-    //{ 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
-    { 0.0f, MonsterType::Dash,       DASH_CONFIG }
+    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
+    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
+    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
+    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
 };
 //===========================================================================
 
@@ -398,7 +398,6 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
         return;
     }
 
-    // 원거리·돌진 공격을 연결하기 전에는 사거리 안에서 대기한다.
     const bool usesAttackState =
         state.type == MonsterType::Melee ||
         state.type == MonsterType::HeavyMelee ||
