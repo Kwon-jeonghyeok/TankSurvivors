@@ -9,3 +9,12 @@ Monster::Monster(std::uint32_t id, MonsterType type,
     m_state.pos = spawnPos;
     m_state.hp = config.maxHp;
 }
+
+void Monster::BeginDashRecovery()
+{
+    constexpr float DASH_RECOVERY_SECONDS = 0.4f;
+    m_state.dash.phase = DashPhase::Recovery;
+    m_state.dash.phaseSecondsRemaining = DASH_RECOVERY_SECONDS;
+    m_state.dash.distanceRemaining = 0.0f;
+    SetAttackCooldown(m_config.attackCooldownSeconds);
+}

@@ -220,6 +220,76 @@ const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vecto
 
     return closest;
 }
+
+namespace
+{
+    constexpr float DASH_WINDUP_SECONDS = 0.6f;
+    constexpr float DASH_SPEED = 40.0f;
+    constexpr float DASH_MAX_DISTANCE = 10.0f;
+
+    void UpdateDash(Monster& monster, const Terrain& terrain, float deltaSeconds)
+    {
+        MonsterState& state = monster.GetState();
+        MonsterDashState& dash = state.dash;
+
+        switch (dash.phase)
+        {
+        case DashPhase::Windup:
+            dash.phaseSecondsRemaining -= deltaSeconds;
+            if (dash.phaseSecondsRemaining <= 0.0f)
+            {
+                dash.phase = DashPhase::Dashing;
+                dash.phaseSecondsRemaining = 0.0f;
+            }
+            break;
+
+        case DashPhase::Dashing:
+        {
+            constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+            const float step = std::min(DASH_SPEED * deltaSeconds, dash.distanceRemaining);
+            const int sampleCount = std::max(
+                1, static_cast<int>(std::ceil(step / COLLISION_SAMPLE_STEP)));
+
+            const MonsterConfig& config = monster.GetConfig();
+            dash.moveStartPos = state.pos;
+            const auto& start = dash.moveStartPos;
+            float traveled = 0.0f;
+            for (int i = 1; i <= sampleCount; ++i)
+            {
+                const float distance = step * (static_cast<float>(i) / sampleCount);
+                const float nextX = start[0] + dash.directionXZ[0] * distance;
+                const float nextZ = start[2] + dash.directionXZ[1] * distance;
+
+                if (terrain.CheckCollision(nextX, nextZ, start[1],
+                    config.collisionWidth, config.collisionDepth))
+                {
+                    break;
+                }
+
+                state.pos[0] = nextX;
+                state.pos[2] = nextZ;
+                traveled = distance;
+            }
+
+            dash.movedThisTick = state.pos[0] != start[0] || state.pos[2] != start[2];
+            dash.distanceRemaining -= traveled;
+            if (traveled < step || dash.distanceRemaining <= 0.0f)
+                monster.BeginDashRecovery();
+            break;
+        }
+
+        case DashPhase::Recovery:
+            dash.phaseSecondsRemaining -= deltaSeconds;
+            if (dash.phaseSecondsRemaining <= 0.0f)
+                dash = {};
+            break;
+
+        case DashPhase::None:
+            break;
+        }
+    }
+}
+
 void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const Terrain& terrain, float deltaSeconds)
 {
@@ -231,9 +301,15 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const MonsterConfig& config = monster.GetConfig();
     auto& pos = state.pos;
 
-    bool blocked = false;
+    MonsterDashState& dash = state.dash;
+    dash.movedThisTick = false;
 
-    if (target)
+    bool blocked = false;
+    if (dash.phase != DashPhase::None)
+    {
+        UpdateDash(monster, terrain, deltaSeconds);
+    }
+    else if (target)
     {
         const auto& targetPos = target->GetState().pos;
         const float dx = targetPos[0] - pos[0];
@@ -250,10 +326,19 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
                 state.yaw += 360.0f;
         }
 
-        // 사거리 밖이면 대상 쪽으로 이동한다.
-        if (horizontalSquared > 0.0f &&
-            horizontalSquared + dy * dy > rangeSquared)
+        const float distanceSquared = horizontalSquared + dy * dy;
+        if (state.type == MonsterType::Dash && distanceSquared <= rangeSquared &&
+            monster.IsGrounded() && monster.GetAttackCooldown() <= 0.0f)
         {
+            const float headingRadians = state.yaw / RAD_TO_DEG;
+            dash.phase = DashPhase::Windup;
+            dash.phaseSecondsRemaining = DASH_WINDUP_SECONDS;
+            dash.directionXZ = { std::sin(headingRadians), std::cos(headingRadians) };
+            dash.distanceRemaining = DASH_MAX_DISTANCE;
+        }
+        else if (horizontalSquared > 0.0f && distanceSquared > rangeSquared)
+        {
+            // 사거리 밖이면 대상 쪽으로 이동한다.
             const float distance = std::sqrt(horizontalSquared);
             const float step = std::min(config.moveSpeed * deltaSeconds, distance);
             const float nextX = pos[0] + dx / distance * step;
@@ -293,7 +378,7 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     monster.SetVerticalSpeed(landed ? 0.0f : verticalSpeed);
     monster.SetGrounded(landed);
 
-    if (!target)
+    if (!target || dash.phase != DashPhase::None)
     {
         state.behavior = MonsterBehavior::Idle;
         return;

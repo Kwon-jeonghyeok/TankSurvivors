@@ -25,6 +25,27 @@ namespace
         e.pos[2] = pos[2];
         return e;
     }
+
+    void ApplyTankDamage(Tank& tank, float damage, std::uint32_t sourceId,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events,
+        std::uint32_t projectileId = 0)
+    {
+        tank.SetHp(tank.GetHp() - damage);
+
+        const auto playerId = static_cast<std::uint32_t>(tank.GetPlayerId());
+        const auto& pos = tank.GetState().pos;
+        CombatEvent hit = MakeEvent(CombatEventKind::PlayerHit, EntityType::Player,
+            serverTick, sourceId, playerId, pos);
+        hit.projectileId = projectileId;
+        hit.value = tank.GetHp();
+        events.push_back(hit);
+
+        if (!tank.IsAlive())
+        {
+            events.push_back(MakeEvent(CombatEventKind::PlayerDead, EntityType::Player,
+                serverTick, sourceId, playerId, pos));
+        }
+    }
 }
 
 const Monster* CombatSystem::SelectTarget(const Tank& shooter,
@@ -100,6 +121,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
 
     ResolveHits(monsters, deltaSeconds, serverTick, events);
     UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
+    ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
 }
 
@@ -258,24 +280,8 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
 
         if (hitTank)
         {
-            hitTank->SetHp(hitTank->GetHp() - bullet.damage);
-
-            const auto playerId = static_cast<std::uint32_t>(hitTank->GetPlayerId());
-            const auto& tankPos = hitTank->GetState().pos;
-
-            CombatEvent hit = MakeEvent(
-                CombatEventKind::PlayerHit, EntityType::Player, serverTick,
-                bullet.ownerMonsterId, playerId, tankPos);
-            hit.projectileId = bullet.projectileId;
-            hit.value = hitTank->GetHp();
-            events.push_back(hit);
-
-            if (!hitTank->IsAlive())
-            {
-                events.push_back(MakeEvent(
-                    CombatEventKind::PlayerDead, EntityType::Player, serverTick,
-                    bullet.ownerMonsterId, playerId, tankPos));
-            }
+            ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerMonsterId,
+                serverTick, events, bullet.projectileId);
         }
 
         // 지형 충돌, 탱크 명중, 사거리 도달 시 탄을 제거한다.
@@ -292,6 +298,73 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
         else
         {
             ++it;
+        }
+    }
+}
+
+void CombatSystem::ResolveDashHits(std::vector<Tank>& tanks,
+    std::unordered_map<std::uint32_t, Monster>& monsters, const Terrain& terrain,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    constexpr float DASH_HIT_RADIUS = 1.25f;
+    constexpr float TANK_CENTER_HEIGHT = 1.0f;
+    constexpr float MAX_CENTER_HEIGHT_DIFFERENCE = 1.0f;
+    constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+
+    for (auto& entry : monsters)
+    {
+        Monster& monster = entry.second;
+        MonsterState& state = monster.GetState();
+        MonsterDashState& dash = state.dash;
+        if (!monster.IsAlive() || !dash.movedThisTick)
+            continue;
+
+        dash.movedThisTick = false;
+        const auto& start = dash.moveStartPos;
+        const float dx = state.pos[0] - start[0];
+        const float dz = state.pos[2] - start[2];
+        const float distance = std::sqrt(dx * dx + dz * dz);
+        const int sampleCount = std::max(
+            1, static_cast<int>(std::ceil(distance / COLLISION_SAMPLE_STEP)));
+        const float monsterCenterY = start[1] + MONSTER_CENTER_HEIGHT;
+
+        for (int i = 0; i <= sampleCount; ++i)
+        {
+            const float t = static_cast<float>(i) / sampleCount;
+            const float x = start[0] + dx * t;
+            const float z = start[2] + dz * t;
+
+            const auto hitTank = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+            {
+                if (!tank.IsAlive())
+                    return false;
+
+                const auto& pos = tank.GetState().pos;
+                const float offsetX = x - pos[0];
+                const float offsetZ = z - pos[2];
+                const float offsetY = monsterCenterY - (pos[1] + TANK_CENTER_HEIGHT);
+                return offsetX * offsetX + offsetZ * offsetZ <= DASH_HIT_RADIUS * DASH_HIT_RADIUS &&
+                    std::abs(offsetY) <= MAX_CENTER_HEIGHT_DIFFERENCE;
+            });
+
+            if (hitTank == tanks.end())
+                continue;
+
+            state.pos[0] = x;
+            state.pos[2] = z;
+            const float groundY = terrain.GetHeight(x, z);
+            const bool landed = state.pos[1] <= groundY;
+            if (landed)
+            {
+                state.pos[1] = groundY;
+                monster.SetVerticalSpeed(0.0f);
+            }
+            monster.SetGrounded(landed);
+            monster.BeginDashRecovery();
+
+            ApplyTankDamage(*hitTank, monster.GetConfig().attackDamage,
+                state.monsterId, serverTick, events);
+            break;
         }
     }
 }
@@ -326,25 +399,9 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
         case MonsterType::Melee:
         case MonsterType::HeavyMelee:
         {
-            target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
+            ApplyTankDamage(*target, monster.GetConfig().attackDamage,
+                state.monsterId, serverTick, events);
             monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
-
-            const auto playerId = static_cast<std::uint32_t>(target->GetPlayerId());
-            const auto& targetPos = target->GetState().pos;
-
-            CombatEvent hit = MakeEvent(
-                CombatEventKind::PlayerHit, EntityType::Player, serverTick,
-                state.monsterId, playerId, targetPos);
-            hit.value = target->GetHp();
-            events.push_back(hit);
-
-            if (!target->IsAlive())
-            {
-                events.push_back(MakeEvent(
-                    CombatEventKind::PlayerDead, EntityType::Player, serverTick,
-                    state.monsterId, playerId, targetPos));
-            }
-
             break;
         }
 

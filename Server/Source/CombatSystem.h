@@ -62,6 +62,10 @@ private:
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
 
+    void ResolveDashHits(std::vector<Tank>& tanks,
+        std::unordered_map<std::uint32_t, Monster>& monsters, const Terrain& terrain,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     void UpdateMonsterAttacks(std::vector<Tank>& tanks,
         std::unordered_map<std::uint32_t, Monster>& monsters,
         float deltaSeconds, std::uint32_t serverTick,
