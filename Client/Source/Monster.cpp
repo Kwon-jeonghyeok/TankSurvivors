@@ -82,7 +82,10 @@ void Monster::Draw(std::string camera) const
         cameraPos = myMainCamera->GetEye();
 
     glUniform3fv(uViewPosLoc, 1, glm::value_ptr(cameraPos));
-    glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
+    // [11/15] 맞은 직후 잠깐 빨간색
+    const glm::vec3 hitColor{ 1.0f, 0.15f, 0.15f };
+    const bool flashing = (m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs);
+    glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
     glUniform1f(uAlphaLoc, uAlpha);
 
     glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
@@ -104,6 +107,7 @@ bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
 
 void Monster::Interpolate(std::uint64_t nowMs)
 {
+    m_nowMs = nowMs;
     float t = 1.0f;
 
     if (m_latest.recvMs > m_prev.recvMs && nowMs >= m_latest.recvMs)

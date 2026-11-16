@@ -16,6 +16,8 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
 	m_monsters.clear();
+	m_removedMonsterIds.clear();
+	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
 
@@ -77,9 +79,100 @@ bool ClientWorld::ApplyMonsterPose(
 	if (it != m_monsters.end())
 		return it->second.ApplyPose(pose, recvMs);
 
+	// [11/15] 이미 삭제(처치)된 몬스터의 늦은 UDP 상태 → 되살리지 않음
+	if (m_removedMonsterIds.count(pose.monsterId))
+		return false;
+
+	return CreateMonster(pose, recvMs) != nullptr;
+}
+
+Monster* ClientWorld::CreateMonster(const MonsterPose& pose, std::uint64_t recvMs)
+{
 	auto* model = new Model{};
 	read_obj_file("monster.obj", model);
-	return m_monsters.try_emplace(pose.monsterId, model, pose, recvMs).second;
+	auto result = m_monsters.try_emplace(pose.monsterId, model, pose, recvMs);
+	return result.second ? &result.first->second : nullptr;
+}
+
+const Monster* ClientWorld::FindMonster(std::uint32_t monsterId) const
+{
+	const auto it = m_monsters.find(monsterId);
+	return it != m_monsters.end() ? &it->second : nullptr;
+}
+
+// =============================================================================
+// [11/15] 전투·생성·삭제 사건
+//   - 서버가 판정한 결과만 반영한다 (클라는 HP 를 계산하지 않음)
+//   - 몬스터 생성은 UDP 상태로도 일어나므로 둘 중 먼저 온 쪽이 만든다
+// =============================================================================
+void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
+{
+	if (!HasRound())
+		return;
+
+	const std::uint64_t now = GetTickCount64();
+	const bool aboutMonster = (e.targetType == static_cast<std::uint8_t>(EntityType::Monster));
+	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
+
+	switch (e.kind)
+	{
+	case CombatEventKind::MonsterSpawn:
+		if (aboutMonster && !m_monsters.count(e.targetId) && !m_removedMonsterIds.count(e.targetId)) {
+			MonsterPose pose;
+			pose.monsterId = e.targetId;
+			pose.serverTick = e.serverTick;
+			pose.type = static_cast<std::uint8_t>(e.value);
+			for (int k = 0; k < 3; k++) pose.pos[k] = e.pos[k];
+			CreateMonster(pose, now);
+		}
+		break;
+
+	case CombatEventKind::MonsterHit:
+		if (aboutMonster) {
+			auto it = m_monsters.find(e.targetId);
+			if (it != m_monsters.end()) {
+				it->second.SetHp(e.value);
+				it->second.Flash(now + 120);           // 0.12초 피격 색
+			}
+		}
+		break;
+
+	case CombatEventKind::MonsterKill:
+	case CombatEventKind::Despawn:
+		if (aboutMonster) {
+			m_monsters.erase(e.targetId);               // Monster 소멸자가 모델·GL 자원 해제
+			m_removedMonsterIds.insert(e.targetId);
+		}
+		break;
+
+	case CombatEventKind::PlayerHit:
+	case CombatEventKind::PlayerDead:
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->hp = (e.kind == CombatEventKind::PlayerDead) ? 0.0f : e.value;
+				if (e.kind == CombatEventKind::PlayerDead || p->hp <= 0.0f)
+					p->alive = false;
+			}
+		}
+		break;
+
+	default:
+		break;   // Fire: 상태 변화 없음 (연출만)
+	}
+
+	m_pendingEffects.push_back(e);
+	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
+		e.kind == CombatEventKind::PlayerDead)
+	{
+		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
+			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);
+	}
+}
+
+void ClientWorld::TakeCombatEvents(std::vector<CombatEvent>& out)
+{
+	out.insert(out.end(), m_pendingEffects.begin(), m_pendingEffects.end());
+	m_pendingEffects.clear();
 }
 
 // a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
@@ -127,6 +220,9 @@ void ClientWorld::Clear()
 {
 	m_players.clear();
 	m_monsters.clear();
+	m_removedMonsterIds.clear();
+	m_pendingEffects.clear();
+	m_lobby.clear();
 	m_baselineId = 0;
 	m_lastServerTick = 0;
 	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다

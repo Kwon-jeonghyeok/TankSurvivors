@@ -252,3 +252,33 @@ void DrawInGameUI(float time, float currentHp, float maxHp,float boss_currentHp,
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_LIGHTING); // 조명 다시 켜주기
 }
+
+// [11/15] 로비·입장 화면 패널: (x, yTop) 왼쪽 위 기준, 줄 간격 30px
+void DrawTextPanel(float x, float yTop, float w, const std::vector<UiLine>& lines, int scrWidth, int scrHeight) {
+    glUseProgram(0);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, scrWidth, 0, scrHeight, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+
+    const float lineH = 30.0f;
+    const float pad = 16.0f;
+    const float h = lineH * lines.size() + pad * 2.0f;
+    const float yBottom = scrHeight - yTop - h;      // 화면 위쪽 기준 → OpenGL 아래쪽 기준
+    DrawRect(x, yBottom, w, h, glm::vec3(0.08f, 0.08f, 0.12f));
+
+    float y = scrHeight - yTop - pad - 20.0f;
+    for (const UiLine& line : lines) {
+        RenderText(x + pad, y, line.text, GLUT_BITMAP_HELVETICA_18, line.color);
+        y -= lineH;
+    }
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+}

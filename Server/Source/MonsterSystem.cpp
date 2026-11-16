@@ -7,6 +7,7 @@
 #include "Monster.h"
 #include "Tank.h"
 #include "Terrain.h"
+#include "Codec/Protocol.h"   // EntityType
 
 //===========================================================================
 // 몬스터 유형에 따른 초기값
@@ -41,14 +42,22 @@ static constexpr SpawnRule SPAWN_RULES[]
 };
 //===========================================================================
 
+void MonsterSystem::Reset()
+{
+    m_elapsedSeconds = 0.0f;
+    m_lastSpawnTimeSeconds = 0.0f;
+    m_nextMonsterId = 1;
+}
+
 void MonsterSystem::Update(std::unordered_map<std::uint32_t, Monster>& monsters,
-    const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds)
+    const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     if (deltaSeconds <= 0.0f)
         return;
 
     m_elapsedSeconds += deltaSeconds;
-    SpawnByTime(monsters, tanks, terrain);
+    SpawnByTime(monsters, tanks, terrain, serverTick, events);
 
     for (auto& entry : monsters)
     {
@@ -66,7 +75,8 @@ void MonsterSystem::Update(std::unordered_map<std::uint32_t, Monster>& monsters,
 }
 
 void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& monsters,
-    const std::vector<Tank>& tanks, const Terrain& terrain)
+    const std::vector<Tank>& tanks, const Terrain& terrain,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     constexpr float SPAWN_INTERVAL_SECONDS = 1.0f;
     constexpr int MAX_MONSTERS = 50;
@@ -138,6 +148,16 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
 
     monsters.try_emplace(id, id, selected.type, spawnPos, selected.config);
     ++m_nextMonsterId;
+
+    // [11/15] 생성 사건: 클라는 UDP 상태보다 먼저 몬스터를 만들 수 있고, 생성 효과를 표시한다
+    CombatEvent e;
+    e.kind = CombatEventKind::MonsterSpawn;
+    e.targetType = static_cast<std::uint8_t>(EntityType::Monster);
+    e.serverTick = serverTick;
+    e.targetId = id;
+    e.value = static_cast<float>(selected.type);
+    e.pos[0] = x; e.pos[1] = y; e.pos[2] = z;
+    events.push_back(e);
 }
 
 const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vector<Tank>& tanks) const

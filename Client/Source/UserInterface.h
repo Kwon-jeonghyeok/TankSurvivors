@@ -3,6 +3,7 @@
 #include <gl/freeglut.h>
 #include <gl/glm/glm.hpp>
 #include <string>
+#include <vector>
 
 // 2D 그리기 모드로 전환/복구하는 헬퍼 함수
 void Begin2D();
@@ -19,3 +20,11 @@ void DrawTitleScreen(GLuint texID, int scrWidth, int scrHeight);
 void DrawFailScreen(GLuint texID, int scrWidth, int scrHeight);
 void DrawClearScreen(GLuint texID, int scrWidth, int scrHeight);
 void DrawInGameUI(float time, float currentHp, float maxHp, float boss_currentHp, float boss_maxHp, int scrWidth, int scrHeight);
+
+// [11/15] 로비·입장 화면용 글자 패널 (어두운 사각형 + 여러 줄). GLUT 비트맵 글꼴이라 영문·숫자만 표시됨
+struct UiLine
+{
+	std::string text;
+	glm::vec3   color = glm::vec3(1, 1, 1);
+};
+void DrawTextPanel(float x, float yTop, float w, const std::vector<UiLine>& lines, int scrWidth, int scrHeight);

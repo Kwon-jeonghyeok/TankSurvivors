@@ -95,6 +95,7 @@
     <ClCompile Include="Source\ClientTcpThread.cpp" />
     <ClCompile Include="Source\ClientUdpThread.cpp" />
     <ClCompile Include="Source\ClientWorld.cpp" />
+    <ClCompile Include="Source\CombatEffects.cpp" />
     <ClCompile Include="Source\Ice.cpp" />
     <ClCompile Include="Source\LocalMonster.cpp" />
     <ClCompile Include="Source\ClientApp.cpp" />
@@ -116,6 +117,7 @@
     <ClInclude Include="Source\ClientTcpThread.h" />
     <ClInclude Include="Source\ClientUdpThread.h" />
     <ClInclude Include="Source\ClientWorld.h" />
+    <ClInclude Include="Source\CombatEffects.h" />
     <ClInclude Include="Source\Ice.h" />
     <ClInclude Include="Source\LocalMonster.h" />
     <ClInclude Include="Source\ClientApp.h" />

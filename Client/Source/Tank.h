@@ -42,6 +42,12 @@ public:
 	void attack();
 	LocalMonster* NearestMonster();
 	glm::vec3 GetBulletInitLoc();
+
+	// [11/15] 네트워크 전투 표시
+	void SetAimPoint(const glm::vec3& point);   // 포탑이 바라볼 지점 (서버 몬스터). 설정하면 LocalMonster 조준 대신 사용
+	void ClearAimPoint();
+	void PlayRecoil();                          // 발사 반동: 포신이 뒤로 밀렸다가 돌아옴
+	glm::vec3 GetCenter() const { return this->center; }
 	void TakeDamage(float attack);
 	float GetHP() { return this->hp; }
 
@@ -104,5 +110,11 @@ private:
 	bool netControlled;         // true: 서버 위치를 따라감 (SetNetTarget 이후)
 	glm::vec3 netPos;           // 서버 목표 위치
 	float netYaw;               // 서버 목표 방향 (도)
+
+	void ApplyRecoil(float currTime);
+	bool hasAimPoint;           // true: aimPoint 를 조준
+	glm::vec3 aimPoint;
+	float recoilStart;          // 반동 시작 시각 (초, <0 = 없음)
+	float recoilApplied;        // 지금 포신에 적용된 반동 거리
 };
 

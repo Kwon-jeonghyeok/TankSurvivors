@@ -23,6 +23,12 @@ public:
 
     int     GetPlayerId() const { return m_state.playerId; }
     float   GetHp() const { return m_state.hp; }
+    bool    IsAlive() const { return m_state.hp > 0.0f; }
+
+    // ---- 전투 (11/15) ----
+    void    SetHp(float hp) { m_state.hp = hp < 0.0f ? 0.0f : hp; }
+    float   GetFireCooldown() const { return m_fireCooldown; }       // 0 이하이면 발사 가능
+    void    SetFireCooldown(float seconds) { m_fireCooldown = seconds; }
 
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }
     std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }
@@ -50,4 +56,5 @@ private:
     float m_verticalSpeed = 0.0f;
     bool m_grounded = true;
     bool m_jumpWasDown = false;
+    float m_fireCooldown = 0.0f;    // 남은 발사 대기 시간(초). CombatSystem 이 줄인다
 };

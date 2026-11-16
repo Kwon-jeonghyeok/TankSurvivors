@@ -1,6 +1,8 @@
 #include "ClientUdpThread.h"
 #include "Net/NetError.h"
 #include "Net/UdpPacket.h"
+#include "Net/ByteStream.h"
+#include "Codec/Protocol.h"     // 메시지 종류 (보관함 키)
 #include <mstcpip.h>       // SIO_UDP_CONNRESET
 #include <cstring>
 
@@ -164,6 +166,23 @@ void ClientUdpNetwork::ReceivePackets()
 		ev.token = h.token;
 		ev.len = h.payloadLen;
 		memcpy(ev.payload, buf + UDP_HEADER, h.payloadLen);
+
+		// [11/15] 상태 패킷은 최신값 보관함에 덮어쓰기 (메인이 늦어도 쌓이지 않음)
+		//   POSE: 칸 1개 / 몬스터 상태: 몬스터 ID 별 칸 (본문 [u32 tick][u32 monsterId]...)
+		if (h.type == msg_PlayerPose) {
+			ch->stateBox.Replace(UdpStateKey(h.type, 0), ev, h.seq);
+			continue;
+		}
+		if (h.type == msg_MonsterState && h.payloadLen >= 8) {
+			uint32_t tick = 0, monsterId = 0;
+			ByteReader r(ev.payload, h.payloadLen);
+			r.ReadU32(tick);
+			r.ReadU32(monsterId);
+			ch->stateBox.Replace(UdpStateKey(h.type, monsterId), ev, h.seq);
+			continue;
+		}
+
+		// 그 밖의 패킷은 큐로 (하나도 버리지 않음)
 		if (!ch->recvQueue.Push(ev))
 			net::Log("UDP 클라", "수신 큐가 가득 참: 패킷 버림");
 	}

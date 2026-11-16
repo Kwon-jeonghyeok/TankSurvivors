@@ -63,7 +63,11 @@ enum MessageType : std::uint16_t
 	// ---- 연결 제어 (이재민, 11/9, 11/10) ----
 	msg_Ready,						//TCP 클라->서버: session.m_ready 변경 (모든 플레이어가 준비완료되면 게임 시작)
 	msg_Baseline,					//TCP 서버->클라: 월드의 초기 상태 전달 (맵 생성을 위한 시드, 플레이어 초기 위치.회전 정보 등)
-	msg_BaselineAck					//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
+	msg_BaselineAck,					//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
+
+	// ---- 전투 이벤트 (권정혁, 11/15) ----
+	msg_CombatEvent,					//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
+	msg_LobbyState					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 

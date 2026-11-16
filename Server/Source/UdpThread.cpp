@@ -2,6 +2,7 @@
 #include "Net/NetError.h"
 #include "Net/NetInterface.h"
 #include "Net/UdpPacket.h"
+#include "Codec/Protocol.h"     // 메시지 종류 (보관함 키)
 #include <cstdio>
 #include <cstring>
 
@@ -155,6 +156,15 @@ void UdpNetwork::ReceivePackets()
 		ev.token = h.token;
 		ev.len = h.payloadLen;
 		memcpy(ev.payload, buf + UDP_HEADER, h.payloadLen);
+
+		// [11/15] INPUT(지금 눌린 키 = 상태)은 송신자 주소별 최신값 보관함에 덮어쓰기
+		//   UDP_BIND 같은 제어 패킷은 하나도 빠지면 안 되므로 큐로
+		if (h.type == msg_UserInput)
+		{
+			const uint64_t sender = (static_cast<uint64_t>(clientaddr.sin_addr.s_addr) << 16) | clientaddr.sin_port;
+			ch->stateBox.Replace(UdpStateKey(h.type, sender), ev, h.seq);
+			continue;
+		}
 		if (!ch->recvQueue.Push(ev))
 			printf("[UDP 서버] 수신 큐가 가득 참: 패킷 버림\n");
 	}

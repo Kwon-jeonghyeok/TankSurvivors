@@ -22,9 +22,15 @@ public:
     std::uint8_t GetType() const { return m_type; }
     std::uint32_t GetLastServerTick() const { return m_lastServerTick; }
     const glm::vec3& GetLatestPosition() const { return m_latest.pos; }
+    const glm::vec3& GetRenderPosition() const { return m_renderPos; }   // [11/15] 보간된 화면 위치 (포탄 연출·포탑 조준용)
     float GetLatestYaw() const { return m_latest.yawDeg; }
 
     bool ApplyPose(const MonsterPose& pose, std::uint64_t recvMs);
+
+    // [11/15] 전투 표시: 서버가 알려 준 남은 HP, 맞으면 잠깐 빨갛게
+    void  SetHp(float hp) { m_hp = hp; }
+    float GetHp() const { return m_hp; }
+    void  Flash(std::uint64_t untilMs) { m_flashUntilMs = untilMs; }
     void Interpolate(std::uint64_t nowMs);
     void Draw(std::string camera) const;
 
@@ -63,4 +69,8 @@ private:
 
     glm::vec3 uColor{ 1.0f, 1.0f, 0.0f };
     float uAlpha = 1.0f;
+
+    float m_hp = 0.0f;                    // 0 = 아직 맞은 적 없음 (서버 최대 HP 를 모름)
+    std::uint64_t m_flashUntilMs = 0;     // 이 시각까지 피격 색으로 그림
+    std::uint64_t m_nowMs = 0;            // 마지막 Interpolate 시각 (Draw 에서 깜빡임 판단용)
 };

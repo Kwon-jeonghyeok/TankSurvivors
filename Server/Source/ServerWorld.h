@@ -24,7 +24,7 @@ public:
 
     void StartGame(const std::vector<PlayerId>& playerIds); // 게임 시작 시 준비된 참가자들의 ID로 탱크를 생성한다.
     void RemovePlayer(PlayerId playerId);                   // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.
-    void Tick(float deltaSeconds);                          // 한 틱만큼 이동·충돌·전투를 갱신한다.
+    void Tick(float deltaSeconds, std::uint32_t serverTick); // 한 틱만큼 이동·충돌·전투를 갱신한다. (serverTick: 사건 기록용)
     void Reset();                                           // 게임이 끝나면 플레이어·탄환 등 이번 판의 상태를 비운다.
     // 해당 탱크에 새 입력을 저장한다. 탱크가 없거나 최신 입력보다 순번이 이전 또는 같으면 false를 반환한다.
     bool SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq);
@@ -32,6 +32,14 @@ public:
     bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
 
     void LogMonsters() const; // 몬스터 목록을 로그로 찍는다.
+
+    // ---- 전투 (11/15) ----
+    // 클릭 발사 요청 1회. 발사 간격·표적 조건을 통과하면 true (Fire 사건이 쌓인다)
+    bool TryFire(PlayerId playerId, std::uint32_t serverTick);
+    // 이번 틱까지 쌓인 사건을 꺼낸다 (GameServer 가 TCP 로 전송). 꺼낸 뒤 내부 목록은 비워진다
+    void TakeEvents(std::vector<CombatEvent>& out);
+    // [테스트] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
+    void DebugKillAllMonsters(std::uint32_t serverTick);
 
 
 private:
@@ -45,5 +53,11 @@ private:
     // 시스템 ==============================
     MovementSystem  m_movementSystem;
     MonsterSystem   m_monsterSystem;
+    CombatSystem    m_combatSystem;
+
+    // 이번 틱에 일어난 사건 (생성·발사·명중·처치·피격·삭제). TakeEvents 로 비운다
+    std::vector<CombatEvent> m_events;
+
+    void RemoveDeadMonsters();      // 처치된 몬스터를 목록에서 지운다 (MonsterKill 사건은 이미 기록됨)
 };
 

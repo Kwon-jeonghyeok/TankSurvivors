@@ -1,5 +1,6 @@
 #include <iostream>
 #include <vector>
+#include <cmath>
 #include <gl/glew.h>
 #include <gl/freeglut.h>
 #include <gl/freeglut_ext.h>
@@ -72,6 +73,10 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->netControlled = false;
     this->netPos = this->center;
     this->netYaw = 0.0f;
+    this->hasAimPoint = false;
+    this->aimPoint = glm::vec3(0.0f);
+    this->recoilStart = -1.0f;
+    this->recoilApplied = 0.0f;
 
     // setting camera (myExtern) - 내 탱크만. 다른 플레이어 탱크가 카메라를 덮어쓰지 않게
     if (this->ownsCamera)
@@ -148,6 +153,45 @@ void Tank::Update() {
     SetRemaining();
     if (this->ownsCamera)                    // [네트워크] 다른 플레이어 탱크는 카메라를 건드리지 않음
         myMainCamera->SetModelMat(transformMat);
+
+    ApplyRecoil(currTime);                   // [11/15] 발사 반동 (포신만)
+}
+
+void Tank::SetAimPoint(const glm::vec3& point) {
+    this->hasAimPoint = true;
+    this->aimPoint = point;
+}
+
+void Tank::ClearAimPoint() {
+    this->hasAimPoint = false;
+}
+
+void Tank::PlayRecoil() {
+    this->recoilStart = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+}
+
+// 포신을 포탑 방향 반대로 잠깐 밀었다가 되돌린다.
+// 탱크 부품 행렬은 누적 방식이라 "이번 프레임 목표 거리 - 이미 적용한 거리" 만큼만 옮긴다
+void Tank::ApplyRecoil(float currTime) {
+    constexpr float RECOIL_DIST = 0.6f;       // 최대 밀림 거리
+    constexpr float RECOIL_TIME = 0.15f;      // 되돌아오는 시간 (초)
+
+    float kick = 0.0f;
+    if (this->recoilStart >= 0.0f) {
+        float t = currTime - this->recoilStart;
+        if (t < RECOIL_TIME) kick = RECOIL_DIST * (1.0f - t / RECOIL_TIME);
+        else this->recoilStart = -1.0f;
+    }
+
+    float delta = kick - this->recoilApplied;
+    if (std::fabs(delta) < 1e-5f) return;
+
+    glm::vec3 dir(this->viewPoint.x, 0.0f, this->viewPoint.z);
+    if (glm::length(dir) < 1e-4f) return;
+    dir = glm::normalize(dir);
+
+    this->barrel->SetModelMat(glm::translate(glm::mat4(1.0), -dir * delta));
+    this->recoilApplied = kick;
 }
 
 void Tank::SetTransMat() {
@@ -270,7 +314,12 @@ void Tank::SetNetTransMat() {
 void Tank::SetViewRotMat() {
     glm::vec3 targetVec = glm::vec3(0, 0, 0);
 
-    if (this->nearest == nullptr) {
+    if (this->hasAimPoint) {                 // [11/15] 서버 몬스터 조준 (네트워크 모드)
+        targetVec.x = this->aimPoint.x - this->center.x;
+        targetVec.y = 0.0f;
+        targetVec.z = this->aimPoint.z - this->center.z;
+    }
+    else if (this->nearest == nullptr) {
         if (myBoss == nullptr) {
             targetVec = this->frontVec;
         }

@@ -53,3 +53,30 @@ struct MonsterPose
 	float pos[3]{};
 	float yaw = 0.0f;
 };
+
+// ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------
+//   - 서버 ServerWorld 가 틱마다 모아서 TCP msg_CombatEvent 로 묶어 보낸다 (반드시 도착해야 하는 사건)
+//   - 위치처럼 계속 바뀌는 "상태"는 UDP, 한 번 일어나는 "사건"은 이 이벤트로 보낸다
+enum class CombatEventKind : std::uint8_t
+{
+	None = 0,
+	MonsterSpawn,    // target=몬스터 ID, pos=생성 위치, value=MonsterType
+	Fire,            // source=쏜 playerId, target=표적 몬스터 ID, projectileId, pos=발사 위치, value=포탄 속도
+	MonsterHit,      // source=쏜 playerId, target=몬스터 ID, projectileId, pos=명중 위치, value=남은 HP
+	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과
+	PlayerHit,       // source=공격한 몬스터 ID, target=playerId, pos=위치, value=남은 HP
+	PlayerDead,      // target=playerId, pos=위치
+	Despawn          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
+};
+
+struct CombatEvent
+{
+	CombatEventKind kind = CombatEventKind::None;
+	std::uint8_t    targetType = 0;      // 대상 분류: EntityType (Codec/Protocol.h) 값. 플레이어와 몬스터 ID 가 겹치므로 필요
+	std::uint32_t   serverTick = 0;      // 사건이 일어난 서버 틱
+	std::uint32_t   sourceId = 0;        // 일으킨 쪽 (playerId 또는 몬스터 ID, 없으면 0)
+	std::uint32_t   targetId = 0;        // 대상 ID
+	std::uint32_t   projectileId = 0;    // 포탄 사건이면 포탄 ID, 아니면 0
+	float           value = 0.0f;        // 종류별 값 (남은 HP, 속도, 몬스터 종류)
+	float           pos[3]{};            // 사건 위치
+};

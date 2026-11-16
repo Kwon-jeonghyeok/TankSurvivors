@@ -31,6 +31,8 @@ float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
 
+static constexpr float CombatEffectsAimRange = 80.0f;   // [11/15] 포탑 표시 조준 거리 (서버 CombatSystem::FIRE_RANGE 와 같게)
+
 ClientApp::ClientApp()
 {
 	s_instance = this;
@@ -48,6 +50,7 @@ bool ClientApp::Init(int argc, char** argv)
 {
 	// 서버 주소: 실행 인자로 받고, 없으면 내 컴퓨터 (교재 TCPClient 와 같은 방식)
 	if (argc > 1) m_serverIp = argv[1];
+	if (argc > 2) m_nickname = std::string(argv[2]).substr(0, 15);   // [11/15] 닉네임 (없으면 타이틀에서 입력)
 
 	srand(static_cast<unsigned int>(time(NULL))); // 시드 초기화
 	//--- 윈도우 생성하기
@@ -72,18 +75,9 @@ bool ClientApp::Init(int argc, char** argv)
 
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
-	//test
-	// // [테스트 11/12] 적 끄기 - 동기화 시험이 끝나면 되돌릴 것
-	//for (int i = 0; i < 10; i++) {
-	//	CreateMonster(glm::vec3(30, 0, 70), false);
-	//	CreateMonster(glm::vec3(50, 0, 0), false);
-	//	CreateMonster(glm::vec3(100, 0, 40), false);
-	//	CreateMonster(glm::vec3(200, 0, 40), false);
-	//	CreateMonster(glm::vec3(300, 0, 40), false);
-	//	CreateMonster(glm::vec3(0, 0, 400), false);
-	//	CreateMonster(glm::vec3(150, 0, 200), false);
-	//	CreateMonster(glm::vec3(0, 0, 40), false);
-	//}
+	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
+	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
+	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
 
 	glutSetCursor(GLUT_CURSOR_NONE); // 커서를 보이지 않게 함
 	glutDisplayFunc(OnDisplay); //--- 출력 콜백 함수
@@ -138,11 +132,14 @@ void ClientApp::OnClose()
 // 사용자 등록 콜백
 void ClientApp::StartPlay()
 {
-	if (m_currentScene != SceneState::Title)
+	if (m_currentScene != SceneState::Title && m_currentScene != SceneState::Lobby)
 		return;
 
 	ResetGame();
 	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
+	m_effects.Clear();
+	if (!m_world.HasRound())
+		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
@@ -159,6 +156,7 @@ void ClientApp::Display()
 {
 	switch (m_currentScene) {
 	case SceneState::Title:		DrawTitle();	return;
+	case SceneState::Lobby:		DrawLobby();	return;
 	case SceneState::Failure:	DrawFailure();	return;
 	case SceneState::Clear:		DrawClear();	return;
 	case SceneState::Play:		DrawPlay();		return;
@@ -174,6 +172,64 @@ void ClientApp::DrawTitle()
 	// 타이틀 그리기
 	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
 
+	// [11/15] 입장 패널: 서버 주소·연결 상태, 닉네임 입력
+	const bool blink = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
+	std::vector<UiLine> lines;
+	lines.push_back({ std::string("SERVER  ") + m_serverIp + ":" + std::to_string(m_serverPort) +
+		(m_net.IsConnected() ? "   [CONNECTED]" : "   [NOT CONNECTED]"),
+		m_net.IsConnected() ? glm::vec3(0.5f, 1.0f, 0.5f) : glm::vec3(1.0f, 0.5f, 0.4f) });
+	lines.push_back({ "NICKNAME  " + m_nickname + (blink ? "_" : " "), glm::vec3(1.0f, 1.0f, 0.6f) });
+	lines.push_back({ "Type nickname   ENTER: join lobby   SPACE: play alone   ESC: quit", glm::vec3(0.8f, 0.8f, 0.8f) });
+	if (!m_statusText.empty())
+		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
+	DrawTextPanel(SCR_WIDTH * 0.5f - 330.0f, SCR_HEIGHT - 230.0f, 660.0f, lines, SCR_WIDTH, SCR_HEIGHT);
+
+	glutSwapBuffers();
+}
+
+// [11/15] 로비 화면: 참가자 목록·준비 상태 (msg_LobbyState), 내 연결 단계
+void ClientApp::DrawLobby()
+{
+	if (!m_net.IsConnected()) {             // 입장 거절(인원 초과·버전)·서버 종료 → 타이틀로
+		m_currentScene = SceneState::Title;
+		m_statusText = "Disconnected from server (lobby full or server closed).";
+		return;
+	}
+
+	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
+
+	const glm::vec3 white(1.0f), gray(0.6f), green(0.5f, 1.0f, 0.5f), yellow(1.0f, 1.0f, 0.6f);
+	std::vector<UiLine> lines;
+	lines.push_back({ std::string("LOBBY   ") + m_serverIp + ":" + std::to_string(m_serverPort), yellow });
+
+	std::string me = "You: " + m_nickname;
+	if (!m_net.HasWelcome())      me += "   joining...";
+	else if (!m_net.IsUdpBound()) me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP connecting...";
+	else                          me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP OK";
+	lines.push_back({ me, white });
+	lines.push_back({ "", white });
+
+	const auto& lobby = m_world.GetLobby();
+	for (int slot = 0; slot < 3; slot++) {
+		if (slot < static_cast<int>(lobby.size())) {
+			const LobbyPlayerInfo& p = lobby[slot];
+			std::string line = "P" + std::to_string(p.playerId) + "   " + p.nickname;
+			if (static_cast<int>(p.playerId) == m_net.GetPlayerId()) line += "  (you)";
+			line += p.ready ? "   READY" : "   waiting";
+			lines.push_back({ line, p.ready ? green : white });
+		}
+		else {
+			lines.push_back({ "--   empty slot", gray });
+		}
+	}
+	lines.push_back({ "", white });
+	lines.push_back({ "R / ENTER: ready on/off    Game starts when 2-3 players are all ready    ESC: quit", gray });
+	if (!m_statusText.empty())
+		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
+
+	DrawTextPanel(SCR_WIDTH * 0.5f - 380.0f, SCR_HEIGHT * 0.5f - 160.0f, 760.0f, lines, SCR_WIDTH, SCR_HEIGHT);
 	glutSwapBuffers();
 }
 
@@ -288,14 +344,15 @@ void ClientApp::DrawPlay()
 			r->Draw("main");
 		}
 	}
-	//if (!myMonsters.empty()) {
-	//	for (auto r : myMonsters) {
-	//		r->Draw("main");
-	//	}
-	//}
-	for (const auto& entry : m_world.GetMonsters()) {
+	if (!m_world.HasRound()) {               // 혼자 시작: 로컬 몬스터
+		for (auto r : myMonsters) {
+			r->Draw("main");
+		}
+	}
+	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
 		entry.second.Draw("main");
 	}
+	m_effects.Draw();                        // [11/15] 포탄·파티클
 
 	if (myBoss) {
 		myBoss->Draw("main");
@@ -326,21 +383,36 @@ void ClientApp::DrawPlay()
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
 
-	if (myTank && myTank->GetHP() <= 0.0f) {
+	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
+	const bool netRound = m_world.HasRound();
+	float myHp = myTank ? myTank->GetHP() : 0.0f;
+	if (netRound) {
+		const WorldPlayer* me = m_world.FindLocalPlayer();
+		myHp = me ? me->hp : 0.0f;
+	}
+
+	bool failed = false;
+	if (netRound) {
+		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
+		bool anyAlive = false;
+		for (const WorldPlayer& p : m_world.GetPlayers())
+			anyAlive = anyAlive || p.alive;
+		failed = !m_world.GetPlayers().empty() && !anyAlive;
+	}
+	else {
+		failed = (myTank && myTank->GetHP() <= 0.0f);
+	}
+	if (failed) {
 		m_currentScene = SceneState::Failure;
 		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 
 	// 3. 인게임 UI 그리기
 	if (myTank && !myBoss) {
-		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
-		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
-		DrawInGameUI(inGameTime,myTank->GetHP(),100.0f , 0, 0, SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, 100.0f, 0, 0, SCR_WIDTH, SCR_HEIGHT);
 	}
 	else if (myTank && myBoss) {
-		// Tank 클래스에 Getter가 없으면 Tank.h에 float GetHp() { return hp; } 추가 필요
-		// 여기서는 임시로 hp에 접근한다고 가정하거나 getter 사용
-		DrawInGameUI(inGameTime, myTank->GetHP(), 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
 	}
 	glutSwapBuffers();
 }
@@ -350,10 +422,12 @@ void ClientApp::DrawPlay()
 // =============================================================================
 void ClientApp::Keyboard(unsigned char key)
 {
-	if (HandleTestKeys(key)) return;
+	// 시험 키(p·m)는 닉네임을 입력하는 타이틀 화면에서는 쓰지 않음
+	if (m_currentScene != SceneState::Title && HandleTestKeys(key)) return;
 
 	switch (m_currentScene) {
 	case SceneState::Title:	KeyTitle(key);    return;
+	case SceneState::Lobby:	KeyLobby(key);    return;
 	case SceneState::Failure:
 	case SceneState::Clear:	KeyResult(key);   return;
 	case SceneState::Play:	KeyPlayDown(key); return;
@@ -369,29 +443,7 @@ void ClientApp::KeyboardUp(unsigned char key)
 // [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
 bool ClientApp::HandleTestKeys(unsigned char key)
 {
-	if (key == 't') {                       // HELLO 전송
-		MsgEnterLobby hello;
-
-		std::memset(hello.nickname, 0, sizeof(hello.nickname));
-
-		const char* name = "Player1";
-		size_t nameLen = std::strlen(name);
-		if (nameLen >= sizeof(hello.nickname))
-			nameLen = sizeof(hello.nickname) - 1;
-
-		std::memcpy(hello.nickname, name, nameLen);
-
-		hello.protocolVersion = PROTOCOL_VERSION;
-
-		m_net.SendFrame(msg_Hello, &hello);
-		return true;
-	}
-	if (key == 'r') {                       // READY 전송
-		MsgReady message{};
-		message.ready = 1; // 준비 취소는 0
-		m_net.SendFrame(msg_Ready, &message);
-		return true;
-	}
+	// [11/15] t(HELLO)·r(READY) 시험 키는 로비 화면(Enter·R)으로 대체
 	if (key == 'p') {                       // ClientWorld 상태 출력 (POSE 수신 확인용)
 		m_world.LogPlayers();
 		return true;
@@ -404,19 +456,63 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 }
 
 // 타이틀 화면: 스페이스바 → 게임 시작
+// [11/15] 타이틀: 닉네임 입력 → Enter 로 로비 입장, Space 는 혼자 하기, Esc 종료
+//   (q 는 닉네임 글자로 쓰일 수 있어 종료 키를 Esc 로 바꿈)
 void ClientApp::KeyTitle(unsigned char key)
 {
-	if (key == ' ') {
-		/*m_currentScene = SceneState::Play;
-		gameStartTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-
-		ResetGame();
-
-		glutSetCursor(GLUT_CURSOR_NONE);*/
-		StartPlay();
-	}
-	if (key == 'q') {
+	if (key == 27) {                        // Esc
 		glutLeaveMainLoop();
+		return;
+	}
+	if (key == ' ') {                       // 혼자 하기 (서버 없이 기존 게임)
+		StartPlay();
+		return;
+	}
+	if (key == '\r' || key == '\n') {       // Enter: 로비 입장
+		if (!m_net.IsConnected()) {
+			m_statusText = "Not connected to server. Start the server, or press SPACE to play alone.";
+			return;
+		}
+		if (m_nickname.empty()) {
+			m_statusText = "Enter a nickname first.";
+			return;
+		}
+		if (!m_net.HasWelcome())
+			m_net.SendHello(m_nickname.c_str());
+		m_statusText.clear();
+		m_currentScene = SceneState::Lobby;
+		return;
+	}
+	if (key == 8) {                         // Backspace
+		if (!m_nickname.empty()) m_nickname.pop_back();
+		return;
+	}
+	const bool allowed = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
+		(key >= '0' && key <= '9') || key == '_' || key == '-';
+	if (allowed && m_nickname.size() < 15)
+		m_nickname.push_back(static_cast<char>(key));
+}
+
+// [11/15] 로비: R·Enter·Space 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
+void ClientApp::KeyLobby(unsigned char key)
+{
+	if (key == 27) {
+		glutLeaveMainLoop();
+		return;
+	}
+	if (key == 'r' || key == 'R' || key == '\r' || key == '\n' || key == ' ') {
+		if (!m_net.HasWelcome())
+			return;
+		bool myReady = false;
+		for (const LobbyPlayerInfo& p : m_world.GetLobby())
+			if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
+				myReady = p.ready;
+		if (!myReady && !m_net.IsUdpBound()) {
+			m_statusText = "UDP not ready yet. Wait a moment.";
+			return;
+		}
+		m_net.SendReady(!myReady);
+		m_statusText.clear();
 	}
 }
 
@@ -486,8 +582,11 @@ void ClientApp::Mouse(int button, int state)
 		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
 			SetMouseLocked(!m_mouseLocked);
 		}
-		else if (m_mouseLocked && myTank) {
-			myTank->attack();               // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+		else if (m_mouseLocked && myTank) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+			if (m_world.HasRound())
+				m_net.RequestFire();        // [11/15] 판 진행 중: 서버에 발사 요청 (판정·포탄은 서버)
+			else
+				myTank->attack();           // 서버 없이 혼자 시작: 기존 로컬 발사
 		}
 	}
 	glutPostRedisplay();
@@ -565,8 +664,10 @@ void ClientApp::UpdatePlay()
 		if (myTank)
 			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
 	}
+	UpdateTurretAims();                      // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
 	if (myTank) myTank->Update();
 	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
+	ProcessCombatEffects();                  // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Update();
@@ -578,8 +679,8 @@ void ClientApp::UpdatePlay()
 		}
 	}
 
-	// [테스트 11/12] 적 끄기
-	//ManageMonsterSpawning();
+	if (!m_world.HasRound())
+		ManageMonsterSpawning();             // 혼자 시작할 때만 로컬 몬스터 스폰 (판 진행 중이면 서버가 스폰)
 	if (myBoss) myBoss->Update();
 	if (myStage) {
 		float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
@@ -678,4 +779,92 @@ void ClientApp::DrawRemoteTanks()
 			continue;
 		rt.tank->DrawAllPart("main");
 	}
+}
+
+// =============================================================================
+// [11/15] 전투 표시: 포탑 조준 · 사건 연출
+// =============================================================================
+Tank* ClientApp::FindTankByPlayer(int playerId)
+{
+	if (playerId == m_world.GetLocalPlayerId())
+		return myTank;
+	for (RemoteTank& rt : m_remoteTanks)
+		if (rt.playerId == playerId)
+			return rt.tank;
+	return nullptr;
+}
+
+// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
+void ClientApp::UpdateTurretAims()
+{
+	if (!m_world.HasRound())
+		return;                              // 혼자 시작: 기존 LocalMonster 조준
+
+	for (const WorldPlayer& p : m_world.GetPlayers()) {
+		Tank* tank = FindTankByPlayer(p.playerId);
+		if (tank == nullptr)
+			continue;
+
+		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
+		const Monster* best = nullptr;
+		float bestSq = CombatEffectsAimRange * CombatEffectsAimRange;
+		for (const auto& entry : m_world.GetMonsters()) {
+			const glm::vec3 d = entry.second.GetRenderPosition() - me;
+			const float sq = glm::dot(d, d);
+			if (sq < bestSq) {
+				bestSq = sq;
+				best = &entry.second;
+			}
+		}
+		if (best)
+			tank->SetAimPoint(best->GetRenderPosition());
+		else
+			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
+	}
+}
+
+void ClientApp::ProcessCombatEffects()
+{
+	std::vector<CombatEvent> events;
+	m_world.TakeCombatEvents(events);
+
+	for (const CombatEvent& e : events) {
+		const glm::vec3 at(e.pos[0], e.pos[1], e.pos[2]);
+		switch (e.kind) {
+		case CombatEventKind::Fire: {
+			Tank* shooter = FindTankByPlayer(static_cast<int>(e.sourceId));
+			glm::vec3 muzzle = at;
+			if (shooter) {
+				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
+				shooter->PlayRecoil();                 // 포신 반동
+			}
+			m_effects.OnFire(e.projectileId, e.targetId, muzzle, e.value);
+			break;
+		}
+		case CombatEventKind::MonsterHit:
+			m_effects.OnProjectileEnd(e.projectileId);
+			m_effects.SpawnBurst(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
+			break;
+		case CombatEventKind::MonsterKill:
+			m_effects.SpawnBurst(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
+			break;
+		case CombatEventKind::MonsterSpawn:
+			m_effects.SpawnBurst(at, glm::vec3(0.7f, 0.3f, 1.0f), 10, 6.0f, 0.5f, 1.2f);     // 생성: 보라
+			break;
+		case CombatEventKind::PlayerHit:
+			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.1f, 0.1f), 6, 8.0f, 0.3f, 1.0f);   // 피격: 빨강
+			break;
+		case CombatEventKind::PlayerDead:
+			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(0.3f, 0.3f, 0.3f), 30, 12.0f, 1.0f, 2.0f); // 사망: 회색 연기
+			break;
+		case CombatEventKind::Despawn:
+			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
+				m_effects.OnProjectileEnd(e.targetId);
+			break;
+		default:
+			break;
+		}
+	}
+
+	m_effects.Update(gDeltaTime, m_world);
 }

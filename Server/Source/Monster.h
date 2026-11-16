@@ -51,6 +51,11 @@ public:
     bool    IsGrounded() const { return m_grounded; }
     void    SetGrounded(bool grounded) { m_grounded = grounded; }
 
+    // ---- 전투 (11/15) ----
+    bool    IsAlive() const { return m_state.hp > 0.0f && m_state.behavior != MonsterBehavior::Dead; }
+    float   GetAttackCooldown() const { return m_attackCooldown; }   // 0 이하이면 공격 가능
+    void    SetAttackCooldown(float seconds) { m_attackCooldown = seconds; }
+
 
 private:
 
@@ -59,4 +64,5 @@ private:
 
     float m_verticalSpeed = 0.0f;
     bool m_grounded = true;
+    float m_attackCooldown = 0.0f;  // 남은 공격 대기 시간(초)
 };

@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "NetCommon.h"
 #include "StopSignal.h"
+#include "LatestMailbox.h"
 #include <queue>
 #include <cstdint>
 
@@ -123,9 +124,19 @@ struct UdpSendRequest
 struct UdpChannel
 {
 	StopSignal               stop;        // 종료 신호
-	NetQueue<UdpEvent>       recvQueue;   // UDP 스레드 → 메인
+	NetQueue<UdpEvent>       recvQueue;   // UDP 스레드 → 메인: 하나도 빠지면 안 되는 제어 패킷 (UDP_BIND 등)
 	NetQueue<UdpSendRequest> sendQueue;   // 메인 → UDP 스레드
+
+	// [11/15] 최신값 보관함: UDP 스레드 → 메인. 상태 패킷(POSE·몬스터 상태·INPUT)은 키별 최신 1개만 보관
+	//   키는 UdpStateKey() 로 만든다 (종류 + 개체/송신자)
+	LatestMailbox<uint64_t, UdpEvent> stateBox;
 };
+
+// 보관함 키: 상위 16비트 = 메시지 종류, 하위 48비트 = 구분값 (몬스터 ID, 송신자 주소 등. 없으면 0)
+inline uint64_t UdpStateKey(uint16_t type, uint64_t discriminator)
+{
+	return (static_cast<uint64_t>(type) << 48) | (discriminator & 0xFFFFFFFFFFFFull);
+}
 
 // =============================================================================
 // NetChannels — 메인이 소유하는 통신 공유 공간 전체 (계획서: ServerChannels / ClientChannels)

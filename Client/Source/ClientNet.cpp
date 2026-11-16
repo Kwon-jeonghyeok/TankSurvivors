@@ -8,6 +8,7 @@
 #include "Net/TcpFrame.h"
 #include "Codec/TcpCodec.h"
 #include "Codec/UdpCodec.h"
+#include "Codec/EventCodec.h"
 #include "ClientUdpThread.h"
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
@@ -177,6 +178,32 @@ void ClientNet::ProcessTcpEvents()
 				
 				break;
 			}
+			if (ev.msgType == msg_CombatEvent) {         // [11/15] 전투·생성·삭제 사건 묶음
+				std::vector<CombatEvent> events;
+				if (!DecodeCombatEvents(ev.data, ev.len, events)) {
+					net::Log("ClientNet", "COMBAT_EVENT 디코딩 실패: len=%d", ev.len);
+					break;
+				}
+				if (m_world) {
+					for (const CombatEvent& e : events)
+						m_world->ApplyCombatEvent(e);
+				}
+				break;
+			}
+			if (ev.msgType == msg_LobbyState) {          // [11/15] 로비 참가자 목록
+				std::vector<LobbyPlayerInfo> players;
+				if (!DecodeLobbyState(ev.data, ev.len, players)) {
+					net::Log("ClientNet", "LOBBY_STATE 디코딩 실패: len=%d", ev.len);
+					break;
+				}
+				if (m_world)
+					m_world->SetLobby(players);
+				break;
+			}
+			if (ev.msgType == msg_ActionRequest) {       // [11/15] 발사 거절 (발사 간격 중·표적 없음·사망)
+				// 승인은 Fire 사건으로 오므로 여기로 오는 것은 거절뿐. 연타 시 자주 오므로 로그는 남기지 않는다
+				break;
+			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
@@ -194,13 +221,21 @@ void ClientNet::ProcessTcpEvents()
 // UDP 스레드가 받은 패킷 처리
 void ClientNet::ProcessUdpPackets()
 {
-	//  - 이번 프레임에 받은 POSE 중 가장 새 것 1개만 ClientWorld 로 (보관함 자리: 11/7 신승민)
-	UdpEvent uev;
-	int ucount = 0;
+	//  [11/15] 상태 패킷(POSE·몬스터)은 최신값 보관함에서 키별 최신 1개씩, 그 밖의 패킷은 큐에서 꺼낸다
+	std::vector<UdpEvent> received;
+	m_udp.stateBox.TakeAll(received);
+	{
+		UdpEvent q;
+		int qcount = 0;
+		while (qcount < 64 && m_udp.recvQueue.TryPop(q)) {
+			qcount++;
+			received.push_back(q);
+		}
+	}
+
 	PoseSnapshot newest;
 	bool hasNewest = false;
-	while (ucount < 64 && m_udp.recvQueue.TryPop(uev)) {
-		ucount++;
+	for (const UdpEvent& uev : received) {
 
 		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
 		if (uev.token != m_token || m_token == 0)
@@ -230,7 +265,7 @@ void ClientNet::ProcessUdpPackets()
 			}
 
 			void* decoded = nullptr;
-			const bool success = UdpCodecTryDecode(msg_MonsterState, uev.payload, decoded);
+			const bool success = UdpCodecTryDecode(msg_MonsterState, const_cast<char*>(uev.payload), decoded);
 
 			// 디코더가 생성한 객체를 자동으로 해제한다.
 			std::unique_ptr<MsgMonsterDisp> message(static_cast<MsgMonsterDisp*>(decoded));
@@ -382,4 +417,37 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 void ClientNet::SetGameStartHandler(std::function<void()> handler)
 {
 	m_gameStartHandler = std::move(handler);
+}
+
+// [11/15] 클릭 발사 요청. 서버가 발사 간격·표적을 판정해 Fire 사건(승인) 또는 거절을 돌려준다
+bool ClientNet::RequestFire()
+{
+	if (!m_connected)
+		return false;
+	MsgActionRequest request(action_shoot, permit_request);
+	return SendFrame(msg_ActionRequest, &request);
+}
+
+// [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
+bool ClientNet::SendHello(const char* nickname)
+{
+	if (!m_connected || nickname == nullptr)
+		return false;
+	MsgEnterLobby hello;
+	std::memset(hello.nickname, 0, sizeof(hello.nickname));
+	size_t len = std::strlen(nickname);
+	if (len >= sizeof(hello.nickname))
+		len = sizeof(hello.nickname) - 1;
+	std::memcpy(hello.nickname, nickname, len);
+	hello.protocolVersion = PROTOCOL_VERSION;
+	return SendFrame(msg_Hello, &hello);
+}
+
+bool ClientNet::SendReady(bool ready)
+{
+	if (!m_connected || !m_hasWelcome)
+		return false;
+	MsgReady message{};
+	message.ready = ready ? 1 : 0;
+	return SendFrame(msg_Ready, &message);
 }
