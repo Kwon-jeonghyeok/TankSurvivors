@@ -295,6 +295,24 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 
+		if (uev.type == msg_ProjectileState) {
+			if (!m_world || uev.len != 25)
+				continue;
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(
+				msg_ProjectileState, const_cast<char*>(uev.payload), decoded);
+			std::unique_ptr<MsgProjectileDisp> message(
+				static_cast<MsgProjectileDisp*>(decoded));
+
+			if (success && message) {
+				m_world->ApplyProjectilePose(message->m_Id, message->m_Time,
+					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] });
+			}
+
+			continue;
+		}
+
 		net::Log("ClientNet", "UDP 알 수 없는 종류: type=%u", uev.type);
 	}
 	if (hasNewest && m_world)

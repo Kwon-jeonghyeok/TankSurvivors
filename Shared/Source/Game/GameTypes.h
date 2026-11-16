@@ -67,7 +67,8 @@ enum class CombatEventKind : std::uint8_t
 	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과
 	PlayerHit,       // source=공격한 몬스터 ID, target=playerId, pos=위치, value=남은 HP
 	PlayerDead,      // target=playerId, pos=위치
-	Despawn          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
+	Despawn,          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
+	EnemyFire        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치
 };
 
 struct CombatEvent

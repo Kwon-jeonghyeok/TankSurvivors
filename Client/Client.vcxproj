@@ -103,6 +103,7 @@
     <ClCompile Include="Source\Monster.cpp" />
     <ClCompile Include="Source\MyExtern.cpp" />
     <ClCompile Include="Source\MyUtils.cpp" />
+    <ClCompile Include="Source\RangedBulletRenderer.cpp" />
     <ClCompile Include="Source\Stage.cpp" />
     <ClCompile Include="Source\Tank.cpp" />
     <ClCompile Include="Source\TankPart.cpp" />
@@ -126,6 +127,7 @@
     <ClInclude Include="Source\MyExtern.h" />
     <ClInclude Include="Source\MyStruct.h" />
     <ClInclude Include="Source\MyUtils.h" />
+    <ClInclude Include="Source\RangedBulletRenderer.h" />
     <ClInclude Include="Source\Stage.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TankPart.h" />

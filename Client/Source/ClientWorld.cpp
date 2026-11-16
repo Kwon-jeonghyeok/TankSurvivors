@@ -86,6 +86,17 @@ bool ClientWorld::ApplyMonsterPose(
 	return CreateMonster(pose, recvMs) != nullptr;
 }
 
+void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick, 
+	const std::array<float, 3>& pos)
+{
+	auto it = m_rangedBullets.find(projectileId);
+	if (it == m_rangedBullets.end() || serverTick <= it->second.lastServerTick)
+		return;
+
+	it->second.pos = pos;
+	it->second.lastServerTick = serverTick;
+}
+
 Monster* ClientWorld::CreateMonster(const MonsterPose& pose, std::uint64_t recvMs)
 {
 	auto* model = new Model{};
@@ -113,6 +124,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	const std::uint64_t now = GetTickCount64();
 	const bool aboutMonster = (e.targetType == static_cast<std::uint8_t>(EntityType::Monster));
 	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
+	const bool aboutProjectile = (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile));
 
 	switch (e.kind)
 	{
@@ -137,11 +149,23 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 
+	case CombatEventKind::EnemyFire:
+		if (aboutProjectile) {
+			m_rangedBullets.try_emplace(e.projectileId, RangedBullet{
+				e.serverTick,
+				{ e.pos[0], e.pos[1], e.pos[2] }
+			});
+		}
+		break;
+
 	case CombatEventKind::MonsterKill:
 	case CombatEventKind::Despawn:
 		if (aboutMonster) {
 			m_monsters.erase(e.targetId);               // Monster ¼Ò¸êÀÚ°¡ ¸ðµ¨¡¤GL ÀÚ¿ø ÇØÁ¦
 			m_removedMonsterIds.insert(e.targetId);
+		}
+		else if (e.kind == CombatEventKind::Despawn && aboutProjectile) {
+			m_rangedBullets.erase(e.targetId);
 		}
 		break;
 

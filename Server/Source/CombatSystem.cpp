@@ -350,7 +350,7 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
 
         case MonsterType::Ranged:
         {
-            if (TryFireRangedBullet(monster, *target))
+            if (TryFireRangedBullet(monster, *target, serverTick, events))
                 monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
 
             break;
@@ -373,10 +373,11 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
     }
 }
 
-bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target)
+bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    constexpr float BULLET_SPEED = 12.0f;          // 초당 이동 거리
-    constexpr float MAX_TRAVEL_DISTANCE = 20.0f;  // 발사 위치 기준 최대 거리
+    constexpr float BULLET_SPEED = 25.0f;         // 초당 이동 거리
+    constexpr float MAX_TRAVEL_DISTANCE = 40.0f;  // 발사 위치 기준 최대 거리
     constexpr float TANK_AIM_HEIGHT = 1.0f;       // 탱크 바닥에서 조준점까지의 높이
 
     const MonsterState& state = monster.GetState();
@@ -406,6 +407,11 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target)
     bullet.maxTravelDistance = MAX_TRAVEL_DISTANCE;
 
     m_rangedBullets.push_back(bullet);
+
+    CombatEvent fire = MakeEvent(CombatEventKind::EnemyFire, EntityType::Projectile, serverTick,
+        bullet.ownerMonsterId, bullet.projectileId, bullet.spawnPos);
+    fire.projectileId = bullet.projectileId;
+    events.push_back(fire);
     return true;
 }
 

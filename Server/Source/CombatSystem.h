@@ -48,6 +48,8 @@ public:
 
     std::size_t GetProjectileCount() const { return m_projectiles.size(); }
 
+    const std::vector<RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
+
 private:
     const Monster* SelectTarget(const Tank& shooter,
         const std::unordered_map<std::uint32_t, Monster>& monsters) const;
@@ -65,7 +67,8 @@ private:
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
 
-    bool TryFireRangedBullet(Monster& monster, const Tank& target);
+    bool TryFireRangedBullet(Monster& monster, const Tank& target,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     // 몬스터 피해. 이번 피해로 처치되면 true
     bool ApplyDamage(Monster& monster, float damage);

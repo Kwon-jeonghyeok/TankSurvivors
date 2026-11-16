@@ -76,6 +76,8 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
+	m_rangedBulletRenderer.Init("bullet.obj");
+
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
 
@@ -351,6 +353,10 @@ void ClientApp::DrawPlay()
 	}
 	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
 		entry.second.Draw("main");
+	}
+	for (const auto& entry : m_world.GetRangedBullets()) {
+		const auto& pos = entry.second.pos;
+		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
 	m_effects.Draw();                        // [11/15] 포탄·파티클
 
