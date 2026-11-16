@@ -9,7 +9,6 @@
 #include "Terrain.h"
 #include "Systems.h"
 #include "Monster.h"
-#include "RangedBullet.h"
 
 using PlayerId = int;
 
@@ -50,7 +49,6 @@ private:
     Terrain                 m_terrain;
     std::vector<Tank>       m_tanks;
     std::unordered_map<std::uint32_t, Monster> m_monsters;
-    std::vector<RangedBullet> m_rangedBullets;
 
     // ╫ц╫╨еш ==============================
     MovementSystem  m_movementSystem;

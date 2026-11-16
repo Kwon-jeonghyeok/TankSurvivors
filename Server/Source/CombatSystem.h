@@ -10,6 +10,7 @@
 
 class Tank;
 class Monster;
+class Terrain;
 
 // =============================================================================
 // CombatSystem - 발사·명중·피해 판정 (계획서 6장: TryFire / ResolveHits / ApplyDamage)
@@ -39,7 +40,7 @@ public:
     // 한 틱: 쿨다운 감소, 포탄 이동·명중(ResolveHits), 몬스터 근접 공격
     void Update(std::vector<Tank>& tanks,
         std::unordered_map<std::uint32_t, Monster>& monsters,
-        std::vector<RangedBullet>& rangedBullets,
+        const Terrain& terrain,
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
 
@@ -54,18 +55,22 @@ private:
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
-    void UpdateMonsterAttacks(std::vector<Tank>& tanks,
-        std::unordered_map<std::uint32_t, Monster>& monsters,
-        std::vector<RangedBullet>& rangedBullets,
+    void UpdateRangedBullets(std::vector<Tank>& tanks,
+        const Terrain& terrain,
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
 
-    bool TryFireAttack(Monster& monster, const Tank& target,
-        std::vector<RangedBullet>& rangedBullets);
+    void UpdateMonsterAttacks(std::vector<Tank>& tanks,
+        std::unordered_map<std::uint32_t, Monster>& monsters,
+        float deltaSeconds, std::uint32_t serverTick,
+        std::vector<CombatEvent>& events);
+
+    bool TryFireRangedBullet(Monster& monster, const Tank& target);
 
     // 몬스터 피해. 이번 피해로 처치되면 true
     bool ApplyDamage(Monster& monster, float damage);
 
     std::vector<Projectile> m_projectiles;
+    std::vector<RangedBullet> m_rangedBullets;
     std::uint32_t           m_nextProjectileId = 1;
 };
