@@ -61,6 +61,7 @@ struct MonsterPose
 	std::uint8_t type = 0;
 	float pos[3]{};
 	float yaw = 0.0f;
+	DashPhase dashPhase = DashPhase::None;
 };
 
 // ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------

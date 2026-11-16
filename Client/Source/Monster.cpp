@@ -5,7 +5,6 @@
 
 #include "CameraMain.h"
 #include "Monster.h"
-#include "Game/GameTypes.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 #include "MyExtern.h"
@@ -13,6 +12,7 @@
 Monster::Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs)
     : m_type(pose.type),
       m_lastServerTick(pose.serverTick),
+      m_dashPhase(pose.dashPhase),
       m_prev{glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs},
       m_latest(m_prev),
       m_renderPos(m_latest.pos),
@@ -70,7 +70,10 @@ void Monster::SetColor()
         uColor = { 0.7f, 0.3f, 1.0f };
         break;
     case MonsterType::Dash:
-        uColor = { 0.8f, 0.8f, 0.8f };
+        if (m_dashPhase == DashPhase::Windup || m_dashPhase == DashPhase::Dashing)
+            uColor = { 1.0f, 0.55f, 0.1f };
+        else
+            uColor = { 0.8f, 0.8f, 0.8f };
         break;
     case MonsterType::Melee:
     default:
@@ -106,7 +109,8 @@ void Monster::Draw(std::string camera) const
     glUniform3fv(uViewPosLoc, 1, glm::value_ptr(cameraPos));
     // [11/15] ¸ÂÀº Á÷ÈÄ Àá±ñ »¡°£»ö
     const glm::vec3 hitColor{ 1.0f, 0.15f, 0.15f };
-    const bool flashing = (m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs);
+    const bool dashWarning = m_dashPhase == DashPhase::Windup || m_dashPhase == DashPhase::Dashing;
+    const bool flashing = !dashWarning && m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs;
     glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
     glUniform1f(uAlphaLoc, uAlpha);
 
@@ -120,9 +124,10 @@ bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
         return false;
 
     m_lastServerTick = pose.serverTick;
-    if (m_type != pose.type)
+    if (m_type != pose.type || m_dashPhase != pose.dashPhase)
     {
         m_type = pose.type;
+        m_dashPhase = pose.dashPhase;
         SetColor();
     }
     m_prev = m_latest;

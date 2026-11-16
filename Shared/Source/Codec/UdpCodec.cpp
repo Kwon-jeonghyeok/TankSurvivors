@@ -202,7 +202,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			if (pDataDerived == nullptr)
 				return 0;
 
-			m_Size = 26;
+			m_Size = MONSTER_STATE_PAYLOAD_SIZE;
 			resultStr.resize(m_Size);
 			ByteWriter writer(&resultStr[0], m_Size);
 			writer.WriteU32(pDataDerived->m_Time);
@@ -212,6 +212,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			writer.WriteF32(pDataDerived->m_Rot);
 			writer.WriteU8(static_cast<std::uint8_t>(pDataDerived->m_Type));
 			writer.WriteU8(static_cast<std::uint8_t>(pDataDerived->m_MonsterType));
+			writer.WriteU8(static_cast<std::uint8_t>(pDataDerived->m_DashPhase));
 			if (!writer.Ok())
 				return 0;
 
@@ -297,7 +298,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 				return false;
 
 			MsgMonsterDisp decoded{};
-			ByteReader reader(pInput, 26);
+			ByteReader reader(pInput, MONSTER_STATE_PAYLOAD_SIZE);
 			reader.ReadU32(decoded.m_Time);
 			reader.ReadU32(decoded.m_Id);
 			for (int i = 0; i < 3; i++)
@@ -305,18 +306,27 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 			reader.ReadF32(decoded.m_Rot);
 			std::uint8_t entityType = 0;
 			std::uint8_t monsterType = 0;
+			std::uint8_t dashPhase = 0;
 			reader.ReadU8(entityType);
 			reader.ReadU8(monsterType);
+			reader.ReadU8(dashPhase);
 			if (!reader.Ok())
 				return false;
 
 			if (entityType != static_cast<std::uint8_t>(EntityType::Monster))
 				return false;
-			if (monsterType > static_cast<std::uint8_t>(MonsterType::Dash))
+			if (monsterType > static_cast<std::uint8_t>(MonsterType::Dash) ||
+				dashPhase > static_cast<std::uint8_t>(DashPhase::Recovery))
+			{
 				return false;
+			}
 
 			decoded.m_Type = static_cast<EntityType>(entityType);
 			decoded.m_MonsterType = static_cast<MonsterType>(monsterType);
+			decoded.m_DashPhase = static_cast<DashPhase>(dashPhase);
+
+			if (decoded.m_MonsterType != MonsterType::Dash && decoded.m_DashPhase != DashPhase::None)
+				return false;
 
 			pOutput = new MsgMonsterDisp(decoded);
 			return true;

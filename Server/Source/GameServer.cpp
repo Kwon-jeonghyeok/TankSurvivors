@@ -208,6 +208,7 @@ void GameServer::BroadcastMonsters(
 		message.m_Rot = state.yaw;
 		message.m_Type = EntityType::Monster;
 		message.m_MonsterType = state.type;
+		message.m_DashPhase = state.dash.phase;
 
 		// 몬스터 한 마리의 상태를 한 번 인코딩한다.
 		char* encoded = nullptr;

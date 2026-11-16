@@ -328,10 +328,13 @@ public:
 	//이외에 회전방패 강화 관련해서 방패의 회전 정도를 전송해야 할지도
 };
 
-class MsgMonsterDisp : public MsgEntityDisp					//현재 총 26byte 서버->클라
+constexpr int MONSTER_STATE_PAYLOAD_SIZE = 27;
+
+class MsgMonsterDisp : public MsgEntityDisp					//현재 총 27byte 서버->클라
 {
 public:
 	MonsterType m_MonsterType = MonsterType::Melee;
+	DashPhase m_DashPhase = DashPhase::None;
 };
 
 class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라

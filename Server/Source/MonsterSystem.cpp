@@ -69,10 +69,10 @@ struct SpawnRule
 // 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
 static constexpr SpawnRule SPAWN_RULES[]
 {
-    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
-    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
-    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
-    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
+    //{  0.0f, MonsterType::Melee,      MELEE_CONFIG },
+    //{ 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
+    //{ 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
+    { 0.0f, MonsterType::Dash,       DASH_CONFIG }
 };
 //===========================================================================
 
@@ -223,9 +223,9 @@ const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vecto
 
 namespace
 {
-    constexpr float DASH_WINDUP_SECONDS = 0.6f;
-    constexpr float DASH_SPEED = 40.0f;
-    constexpr float DASH_MAX_DISTANCE = 10.0f;
+    constexpr float DASH_WINDUP_SECONDS = 0.4f;
+    constexpr float DASH_SPEED = 60.0f;
+    constexpr float DASH_MAX_DISTANCE = 12.0f;
 
     void UpdateDash(Monster& monster, const Terrain& terrain, float deltaSeconds)
     {
