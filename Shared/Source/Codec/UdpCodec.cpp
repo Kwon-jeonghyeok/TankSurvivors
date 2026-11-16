@@ -219,6 +219,28 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			break;
 		}
+		case msg_ProjectileState:
+		{
+			const auto* projectile = static_cast<const MsgProjectileDisp*>(pData);
+			if (projectile == nullptr || projectile->m_Type != EntityType::Projectile)
+				return 0;
+
+			m_Size = 25;
+			resultStr.resize(m_Size);
+			ByteWriter writer(&resultStr[0], m_Size);
+			writer.WriteU32(projectile->m_Time);
+			writer.WriteU32(projectile->m_Id);
+			for (float pos : projectile->m_Pos)
+				writer.WriteF32(pos);
+			writer.WriteF32(projectile->m_Rot);
+			writer.WriteU8(static_cast<std::uint8_t>(projectile->m_Type));
+			if (!writer.Ok())
+				return 0;
+
+			pResult = new char[m_Size];
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			break;
+		}
 		default:
 		{
 			returnSize = 0;
@@ -274,7 +296,6 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 			if (pInput == nullptr)
 				return false;
 
-			// The caller must validate that the payload length is 26 bytes.
 			MsgMonsterDisp decoded{};
 			ByteReader reader(pInput, 26);
 			reader.ReadU32(decoded.m_Time);
@@ -298,6 +319,28 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 			decoded.m_MonsterType = static_cast<MonsterType>(monsterType);
 
 			pOutput = new MsgMonsterDisp(decoded);
+			return true;
+		}
+		case msg_ProjectileState:
+		{
+			if (pInput == nullptr)
+				return false;
+
+			MsgProjectileDisp decoded{};
+			ByteReader reader(pInput, 25);
+			reader.ReadU32(decoded.m_Time);
+			reader.ReadU32(decoded.m_Id);
+			for (float& pos : decoded.m_Pos)
+				reader.ReadF32(pos);
+			reader.ReadF32(decoded.m_Rot);
+			std::uint8_t entityType = 0;
+			reader.ReadU8(entityType);
+			if (!reader.Ok() ||
+				entityType != static_cast<std::uint8_t>(EntityType::Projectile))
+				return false;
+
+			decoded.m_Type = EntityType::Projectile;
+			pOutput = new MsgProjectileDisp(decoded);
 			return true;
 		}
 		default:
