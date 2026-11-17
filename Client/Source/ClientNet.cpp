@@ -256,7 +256,7 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 		if (uev.type == msg_MonsterState) {
-			if (uev.len != 26)
+			if (uev.len != MONSTER_STATE_PAYLOAD_SIZE)
 			{
 				net::Log("ClientNet",
 					"MONSTER_STATE invalid length: client=%d len=%d",
@@ -284,12 +284,31 @@ void ClientNet::ProcessUdpPackets()
 				pose.monsterId = message->m_Id;
 				pose.serverTick = message->m_Time;
 				pose.type = static_cast<std::uint8_t>(message->m_MonsterType);
+				pose.dashPhase = message->m_DashPhase;
 				pose.yaw = message->m_Rot;
 
 				for (int i = 0; i < 3; ++i)
 					pose.pos[i] = message->m_Pos[i];
 
 				m_world->ApplyMonsterPose(pose, GetTickCount64());
+			}
+
+			continue;
+		}
+
+		if (uev.type == msg_ProjectileState) {
+			if (!m_world || uev.len != 25)
+				continue;
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(
+				msg_ProjectileState, const_cast<char*>(uev.payload), decoded);
+			std::unique_ptr<MsgProjectileDisp> message(
+				static_cast<MsgProjectileDisp*>(decoded));
+
+			if (success && message) {
+				m_world->ApplyProjectilePose(message->m_Id, message->m_Time,
+					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] });
 			}
 
 			continue;

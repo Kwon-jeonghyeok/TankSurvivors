@@ -10,8 +10,7 @@
 #include "Codec/Protocol.h"   // EntityType
 
 //===========================================================================
-// 몬스터 유형에 따른 초기값
-// TODO: 몬스터 4종 구현 시 더 추가 예정, 현재는 근접 몬스터만
+// 몬스터 종류별 초기 설정. 기본 근접형 외 수치는 테스트용이다.
 constexpr MonsterConfig MELEE_CONFIG
 {
     20.0f, // 최대 체력
@@ -21,6 +20,39 @@ constexpr MonsterConfig MELEE_CONFIG
     1.0f,  // 공격 재사용 대기시간(초)
     1.0f,  // 충돌 너비
     1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig RANGED_CONFIG
+{
+    30.0f, // 최대 체력
+    20.0f, // 이동 속도
+    5.0f,  // 공격력
+    15.0f, // 공격 사거리
+    1.5f,  // 공격 재사용 대기시간(초)
+    1.0f,  // 충돌 너비
+    1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig HEAVY_MELEE_CONFIG
+{
+    60.0f, // 최대 체력
+    20.0f, // 이동 속도
+    5.0f,  // 공격력
+    1.5f,  // 공격 사거리
+    1.0f,  // 공격 재사용 대기시간(초)
+    1.0f,  // 충돌 너비
+    1.0f   // 충돌 깊이
+};
+
+constexpr MonsterConfig DASH_CONFIG
+{
+    80.0f, // 최대 체력
+    20.0f, // 이동 속도
+    10.0f, // 공격력
+    8.0f,  // 돌진을 준비하는 거리
+    2.0f,  // 공격 재사용 대기시간(초)
+    1.5f,  // 충돌 너비
+    1.5f   // 충돌 깊이
 };
 //===========================================================================
 
@@ -34,11 +66,13 @@ struct SpawnRule
     MonsterConfig config;
 };
 
-// 해금 시간이 빠른 순서대로 배치한다.
+// 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
 static constexpr SpawnRule SPAWN_RULES[]
 {
-    { 0.0f, MonsterType::Melee, MELEE_CONFIG }
-    // TODO: 몬스터 4종 구현 시 더 추가 예정
+    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
+    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
+    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
+    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
 };
 //===========================================================================
 
@@ -186,6 +220,76 @@ const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vecto
 
     return closest;
 }
+
+namespace
+{
+    constexpr float DASH_WINDUP_SECONDS = 0.4f;
+    constexpr float DASH_SPEED = 60.0f;
+    constexpr float DASH_MAX_DISTANCE = 12.0f;
+
+    void UpdateDash(Monster& monster, const Terrain& terrain, float deltaSeconds)
+    {
+        MonsterState& state = monster.GetState();
+        MonsterDashState& dash = state.dash;
+
+        switch (dash.phase)
+        {
+        case DashPhase::Windup:
+            dash.phaseSecondsRemaining -= deltaSeconds;
+            if (dash.phaseSecondsRemaining <= 0.0f)
+            {
+                dash.phase = DashPhase::Dashing;
+                dash.phaseSecondsRemaining = 0.0f;
+            }
+            break;
+
+        case DashPhase::Dashing:
+        {
+            constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+            const float step = std::min(DASH_SPEED * deltaSeconds, dash.distanceRemaining);
+            const int sampleCount = std::max(
+                1, static_cast<int>(std::ceil(step / COLLISION_SAMPLE_STEP)));
+
+            const MonsterConfig& config = monster.GetConfig();
+            dash.moveStartPos = state.pos;
+            const auto& start = dash.moveStartPos;
+            float traveled = 0.0f;
+            for (int i = 1; i <= sampleCount; ++i)
+            {
+                const float distance = step * (static_cast<float>(i) / sampleCount);
+                const float nextX = start[0] + dash.directionXZ[0] * distance;
+                const float nextZ = start[2] + dash.directionXZ[1] * distance;
+
+                if (terrain.CheckCollision(nextX, nextZ, start[1],
+                    config.collisionWidth, config.collisionDepth))
+                {
+                    break;
+                }
+
+                state.pos[0] = nextX;
+                state.pos[2] = nextZ;
+                traveled = distance;
+            }
+
+            dash.movedThisTick = state.pos[0] != start[0] || state.pos[2] != start[2];
+            dash.distanceRemaining -= traveled;
+            if (traveled < step || dash.distanceRemaining <= 0.0f)
+                monster.BeginDashRecovery();
+            break;
+        }
+
+        case DashPhase::Recovery:
+            dash.phaseSecondsRemaining -= deltaSeconds;
+            if (dash.phaseSecondsRemaining <= 0.0f)
+                dash = {};
+            break;
+
+        case DashPhase::None:
+            break;
+        }
+    }
+}
+
 void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const Terrain& terrain, float deltaSeconds)
 {
@@ -197,9 +301,15 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const MonsterConfig& config = monster.GetConfig();
     auto& pos = state.pos;
 
-    bool blocked = false;
+    MonsterDashState& dash = state.dash;
+    dash.movedThisTick = false;
 
-    if (target)
+    bool blocked = false;
+    if (dash.phase != DashPhase::None)
+    {
+        UpdateDash(monster, terrain, deltaSeconds);
+    }
+    else if (target)
     {
         const auto& targetPos = target->GetState().pos;
         const float dx = targetPos[0] - pos[0];
@@ -216,10 +326,19 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
                 state.yaw += 360.0f;
         }
 
-        // 사거리 밖이면 대상 쪽으로 이동한다.
-        if (horizontalSquared > 0.0f &&
-            horizontalSquared + dy * dy > rangeSquared)
+        const float distanceSquared = horizontalSquared + dy * dy;
+        if (state.type == MonsterType::Dash && distanceSquared <= rangeSquared &&
+            monster.IsGrounded() && monster.GetAttackCooldown() <= 0.0f)
         {
+            const float headingRadians = state.yaw / RAD_TO_DEG;
+            dash.phase = DashPhase::Windup;
+            dash.phaseSecondsRemaining = DASH_WINDUP_SECONDS;
+            dash.directionXZ = { std::sin(headingRadians), std::cos(headingRadians) };
+            dash.distanceRemaining = DASH_MAX_DISTANCE;
+        }
+        else if (horizontalSquared > 0.0f && distanceSquared > rangeSquared)
+        {
+            // 사거리 밖이면 대상 쪽으로 이동한다.
             const float distance = std::sqrt(horizontalSquared);
             const float step = std::min(config.moveSpeed * deltaSeconds, distance);
             const float nextX = pos[0] + dx / distance * step;
@@ -259,7 +378,7 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     monster.SetVerticalSpeed(landed ? 0.0f : verticalSpeed);
     monster.SetGrounded(landed);
 
-    if (!target)
+    if (!target || dash.phase != DashPhase::None)
     {
         state.behavior = MonsterBehavior::Idle;
         return;
@@ -273,7 +392,16 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
     const float distanceSquared = dx * dx + dy * dy + dz * dz;
     const float rangeSquared = config.attackRange * config.attackRange;
 
-    state.behavior = distanceSquared <= rangeSquared
-        ? MonsterBehavior::Attack
-        : MonsterBehavior::Chase;
+    if (distanceSquared > rangeSquared)
+    {
+        state.behavior = MonsterBehavior::Chase;
+        return;
+    }
+
+    const bool usesAttackState =
+        state.type == MonsterType::Melee ||
+        state.type == MonsterType::HeavyMelee ||
+        state.type == MonsterType::Ranged;
+
+    state.behavior = usesAttackState ? MonsterBehavior::Attack : MonsterBehavior::Idle;
 }

@@ -181,6 +181,17 @@ void ClientUdpNetwork::ReceivePackets()
 			ch->stateBox.Replace(UdpStateKey(h.type, monsterId), ev, h.seq);
 			continue;
 		}
+		if (h.type == msg_ProjectileState && h.payloadLen == 25)
+		{
+			std::uint32_t serverTick = 0;
+			std::uint32_t projectileId = 0;
+			ByteReader reader(ev.payload, h.payloadLen);
+
+			if (reader.ReadU32(serverTick) && reader.ReadU32(projectileId))
+				ch->stateBox.Replace(UdpStateKey(h.type, projectileId), ev, h.seq);
+
+			continue;
+		}
 
 		// 그 밖의 패킷은 큐로 (하나도 버리지 않음)
 		if (!ch->recvQueue.Push(ev))

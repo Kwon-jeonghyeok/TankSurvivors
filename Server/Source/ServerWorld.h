@@ -21,6 +21,7 @@ public:
     std::uint32_t GetTerrainSeed() const { return m_terrain.GetSeed(); }
     const std::vector<Tank>& GetTanks() const { return m_tanks; }
     const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
+    const std::vector<RangedBullet>& GetRangedBullets() const { return m_combatSystem.GetRangedBullets(); }
 
     void StartGame(const std::vector<PlayerId>& playerIds); // 게임 시작 시 준비된 참가자들의 ID로 탱크를 생성한다.
     void RemovePlayer(PlayerId playerId);                   // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.

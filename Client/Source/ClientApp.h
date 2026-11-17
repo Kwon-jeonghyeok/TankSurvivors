@@ -3,6 +3,7 @@
 #include "ClientWorld.h"
 #include "InputController.h"
 #include "CombatEffects.h"
+#include "RangedBulletRenderer.h"
 #include <vector>
 #include <string>
 
@@ -108,4 +109,5 @@ private:
 	std::vector<RemoteTank> m_remoteTanks;
 
 	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
+	RangedBulletRenderer m_rangedBulletRenderer;
 };

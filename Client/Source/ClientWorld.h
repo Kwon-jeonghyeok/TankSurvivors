@@ -3,6 +3,7 @@
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
+#include <array>
 #include "Monster.h"
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo
@@ -40,6 +41,12 @@ struct WorldPlayer
 	bool          alive = true;            // PlayerDead 사건으로 false
 };
 
+struct RangedBullet
+{
+	std::uint32_t lastServerTick = 0;
+	std::array<float, 3> pos{};
+};
+
 class ClientWorld
 {
 public:
@@ -47,6 +54,7 @@ public:
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
 	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
 	bool ApplyMonsterPose(const MonsterPose& pose, std::uint64_t recvMs);
+	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick, const std::array<float, 3>& pos);
 
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
@@ -64,6 +72,7 @@ public:
 	int GetLocalPlayerId() const { return m_localPlayerId; }
 	const Monster* FindMonster(std::uint32_t monsterId) const;
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
+	const std::unordered_map<std::uint32_t, RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
@@ -76,6 +85,7 @@ private:
 	std::uint32_t            m_lastServerTick = 0;  // 이보다 오래된 스냅샷은 무시
 	std::vector<WorldPlayer> m_players;             // 최대 3명
 	std::unordered_map<std::uint32_t, Monster> m_monsters;
+	std::unordered_map<std::uint32_t, RangedBullet> m_rangedBullets;
 
 	// [11/15] 삭제된 몬스터 ID. 삭제(TCP) 직전에 보낸 UDP 상태가 늦게 와도 다시 만들지 않기 위함 (판이 바뀌면 비움)
 	std::unordered_set<std::uint32_t> m_removedMonsterIds;

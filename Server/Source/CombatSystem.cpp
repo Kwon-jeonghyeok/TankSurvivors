@@ -5,6 +5,7 @@
 #include "Codec/Protocol.h"     // EntityType
 #include "Monster.h"
 #include "Tank.h"
+#include "Terrain.h"
 
 namespace
 {
@@ -23,6 +24,27 @@ namespace
         e.pos[1] = pos[1];
         e.pos[2] = pos[2];
         return e;
+    }
+
+    void ApplyTankDamage(Tank& tank, float damage, std::uint32_t sourceId,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events,
+        std::uint32_t projectileId = 0)
+    {
+        tank.SetHp(tank.GetHp() - damage);
+
+        const auto playerId = static_cast<std::uint32_t>(tank.GetPlayerId());
+        const auto& pos = tank.GetState().pos;
+        CombatEvent hit = MakeEvent(CombatEventKind::PlayerHit, EntityType::Player,
+            serverTick, sourceId, playerId, pos);
+        hit.projectileId = projectileId;
+        hit.value = tank.GetHp();
+        events.push_back(hit);
+
+        if (!tank.IsAlive())
+        {
+            events.push_back(MakeEvent(CombatEventKind::PlayerDead, EntityType::Player,
+                serverTick, sourceId, playerId, pos));
+        }
     }
 }
 
@@ -84,8 +106,11 @@ bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t
     return true;
 }
 
-void CombatSystem::Update(std::vector<Tank>& tanks, std::unordered_map<std::uint32_t, Monster>& monsters,
-    float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+void CombatSystem::Update(std::vector<Tank>& tanks,
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    const Terrain& terrain,
+    float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
 {
     if (deltaSeconds <= 0.0f)
         return;
@@ -95,6 +120,8 @@ void CombatSystem::Update(std::vector<Tank>& tanks, std::unordered_map<std::uint
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
 
     ResolveHits(monsters, deltaSeconds, serverTick, events);
+    UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
+    ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
 }
 
@@ -171,9 +198,181 @@ bool CombatSystem::ApplyDamage(Monster& monster, float damage)
     return false;
 }
 
-void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
-    std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
+void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
+    const Terrain& terrain,
+    float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
+{
+    constexpr float TANK_CENTER_HEIGHT = 1.0f;
+    constexpr float TANK_HIT_RADIUS = 1.0f;
+    constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+    constexpr float HALF_MAP_WIDTH =
+        Terrain::MAP_SIZE * Terrain::BLOCK_SIZE * 0.5f;
+
+    for (auto it = m_rangedBullets.begin(); it != m_rangedBullets.end();)
+    {
+        RangedBullet& bullet = *it;
+        const auto startPos = bullet.pos;
+        const auto& velocity = bullet.velocity;
+
+        // 발사 위치 기준으로 최대 사거리까지만 이동한다.
+        const float dx = startPos[0] - bullet.spawnPos[0];
+        const float dy = startPos[1] - bullet.spawnPos[1];
+        const float dz = startPos[2] - bullet.spawnPos[2];
+        const float traveled = std::sqrt(dx * dx + dy * dy + dz * dz);
+        const float remaining = std::max(0.0f, bullet.maxTravelDistance - traveled);
+
+        const float speed = std::sqrt(
+            velocity[0] * velocity[0] +
+            velocity[1] * velocity[1] +
+            velocity[2] * velocity[2]);
+        const float step = std::min(speed * deltaSeconds, remaining);
+        const float moveSeconds = speed > 0.0f ? step / speed : 0.0f;
+        const bool expired = step >= remaining || speed <= 0.0f;
+
+        // 이번 틱의 이동 경로를 발사 방향을 따라 순서대로 검사한다.
+        const int samples = std::max(
+            1, static_cast<int>(std::ceil(step / COLLISION_SAMPLE_STEP)));
+        bool hitTerrain = false;
+        Tank* hitTank = nullptr;
+
+        for (int i = 0; i <= samples; ++i)
+        {
+            const float t = moveSeconds * static_cast<float>(i) / samples;
+            bullet.pos = {
+                startPos[0] + velocity[0] * t,
+                startPos[1] + velocity[1] * t,
+                startPos[2] + velocity[2] * t
+            };
+
+            const auto& pos = bullet.pos;
+            const bool outsideMap =
+                pos[0] < -HALF_MAP_WIDTH || pos[0] >= HALF_MAP_WIDTH ||
+                pos[2] < -HALF_MAP_WIDTH || pos[2] >= HALF_MAP_WIDTH;
+
+            if (outsideMap || pos[1] <= terrain.GetHeight(pos[0], pos[2]))
+            {
+                hitTerrain = true;
+                break;
+            }
+
+            // 탄과 살아 있는 탱크의 몸통 중심 사이 거리를 검사한다.
+            for (Tank& tank : tanks)
+            {
+                if (!tank.IsAlive())
+                    continue;
+
+                const auto& tankPos = tank.GetState().pos;
+                const float dx = pos[0] - tankPos[0];
+                const float dy = pos[1] - (tankPos[1] + TANK_CENTER_HEIGHT);
+                const float dz = pos[2] - tankPos[2];
+
+                if (dx * dx + dy * dy + dz * dz <= TANK_HIT_RADIUS * TANK_HIT_RADIUS)
+                {
+                    hitTank = &tank;
+                    break;
+                }
+            }
+
+            if (hitTank)
+                break;
+        }
+
+        if (hitTank)
+        {
+            ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerMonsterId,
+                serverTick, events, bullet.projectileId);
+        }
+
+        // 지형 충돌, 탱크 명중, 사거리 도달 시 탄을 제거한다.
+        if (hitTerrain || hitTank || expired)
+        {
+            CombatEvent despawn = MakeEvent(
+                CombatEventKind::Despawn, EntityType::Projectile, serverTick,
+                bullet.ownerMonsterId, bullet.projectileId, bullet.pos);
+            despawn.projectileId = bullet.projectileId;
+            events.push_back(despawn);
+
+            it = m_rangedBullets.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+void CombatSystem::ResolveDashHits(std::vector<Tank>& tanks,
+    std::unordered_map<std::uint32_t, Monster>& monsters, const Terrain& terrain,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    constexpr float DASH_HIT_RADIUS = 1.25f;
+    constexpr float TANK_CENTER_HEIGHT = 1.0f;
+    constexpr float MAX_CENTER_HEIGHT_DIFFERENCE = 1.0f;
+    constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+
+    for (auto& entry : monsters)
+    {
+        Monster& monster = entry.second;
+        MonsterState& state = monster.GetState();
+        MonsterDashState& dash = state.dash;
+        if (!monster.IsAlive() || !dash.movedThisTick)
+            continue;
+
+        dash.movedThisTick = false;
+        const auto& start = dash.moveStartPos;
+        const float dx = state.pos[0] - start[0];
+        const float dz = state.pos[2] - start[2];
+        const float distance = std::sqrt(dx * dx + dz * dz);
+        const int sampleCount = std::max(
+            1, static_cast<int>(std::ceil(distance / COLLISION_SAMPLE_STEP)));
+        const float monsterCenterY = start[1] + MONSTER_CENTER_HEIGHT;
+
+        for (int i = 0; i <= sampleCount; ++i)
+        {
+            const float t = static_cast<float>(i) / sampleCount;
+            const float x = start[0] + dx * t;
+            const float z = start[2] + dz * t;
+
+            const auto hitTank = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+            {
+                if (!tank.IsAlive())
+                    return false;
+
+                const auto& pos = tank.GetState().pos;
+                const float offsetX = x - pos[0];
+                const float offsetZ = z - pos[2];
+                const float offsetY = monsterCenterY - (pos[1] + TANK_CENTER_HEIGHT);
+                return offsetX * offsetX + offsetZ * offsetZ <= DASH_HIT_RADIUS * DASH_HIT_RADIUS &&
+                    std::abs(offsetY) <= MAX_CENTER_HEIGHT_DIFFERENCE;
+            });
+
+            if (hitTank == tanks.end())
+                continue;
+
+            state.pos[0] = x;
+            state.pos[2] = z;
+            const float groundY = terrain.GetHeight(x, z);
+            const bool landed = state.pos[1] <= groundY;
+            if (landed)
+            {
+                state.pos[1] = groundY;
+                monster.SetVerticalSpeed(0.0f);
+            }
+            monster.SetGrounded(landed);
+            monster.BeginDashRecovery();
+
+            ApplyTankDamage(*hitTank, monster.GetConfig().attackDamage,
+                state.monsterId, serverTick, events);
+            break;
+        }
+    }
+}
+
+void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
 {
     for (auto& [id, monster] : monsters)
     {
@@ -191,24 +390,80 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
             continue;
 
         // 근접 공격 1회
-        target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
-        monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+        //target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
+        //monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
 
-        CombatEvent hit = MakeEvent(CombatEventKind::PlayerHit, EntityType::Player, serverTick,
-            state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos);
-        hit.value = target->GetHp();
-        events.push_back(hit);
-
-        if (!target->IsAlive())
+        // Monster type 에 따른 공격
+        switch (state.type)
         {
-            events.push_back(MakeEvent(CombatEventKind::PlayerDead, EntityType::Player, serverTick,
-                state.monsterId, static_cast<std::uint32_t>(target->GetPlayerId()), target->GetState().pos));
+        case MonsterType::Melee:
+        case MonsterType::HeavyMelee:
+        {
+            ApplyTankDamage(*target, monster.GetConfig().attackDamage,
+                state.monsterId, serverTick, events);
+            monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+            break;
+        }
+
+        case MonsterType::Ranged:
+        {
+            if (TryFireRangedBullet(monster, *target, serverTick, events))
+                monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
+
+            break;
+        }
+
+        case MonsterType::Dash:
+            break;
         }
     }
+}
+
+bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    constexpr float BULLET_SPEED = 25.0f;         // 초당 이동 거리
+    constexpr float MAX_TRAVEL_DISTANCE = 40.0f;  // 발사 위치 기준 최대 거리
+    constexpr float TANK_AIM_HEIGHT = 1.0f;       // 탱크 바닥에서 조준점까지의 높이
+
+    const MonsterState& state = monster.GetState();
+
+    RangedBullet bullet{};
+    bullet.spawnPos = state.pos;
+    bullet.spawnPos[1] += MONSTER_CENTER_HEIGHT;
+    bullet.pos = bullet.spawnPos;
+
+    // 발사하는 순간의 탱크 위치로 방향을 정한다.
+    const auto& targetPos = target.GetState().pos;
+    const float dx = targetPos[0] - bullet.spawnPos[0];
+    const float dy = targetPos[1] + TANK_AIM_HEIGHT - bullet.spawnPos[1];
+    const float dz = targetPos[2] - bullet.spawnPos[2];
+
+    const float distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared <= 0.000001f)
+        return false;
+
+    // 방향을 정규화하고 탄속을 곱한다.
+    const float scale = BULLET_SPEED / std::sqrt(distanceSquared);
+    bullet.velocity = { dx * scale, dy * scale, dz * scale };
+
+    bullet.projectileId = m_nextProjectileId++;
+    bullet.ownerMonsterId = state.monsterId;
+    bullet.damage = monster.GetConfig().attackDamage;
+    bullet.maxTravelDistance = MAX_TRAVEL_DISTANCE;
+
+    m_rangedBullets.push_back(bullet);
+
+    CombatEvent fire = MakeEvent(CombatEventKind::EnemyFire, EntityType::Projectile, serverTick,
+        bullet.ownerMonsterId, bullet.projectileId, bullet.spawnPos);
+    fire.projectileId = bullet.projectileId;
+    events.push_back(fire);
+    return true;
 }
 
 void CombatSystem::Reset()
 {
     m_projectiles.clear();
+    m_rangedBullets.clear();
     m_nextProjectileId = 1;
 }

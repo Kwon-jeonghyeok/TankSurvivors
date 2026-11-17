@@ -42,7 +42,16 @@ enum class MonsterType : std::uint8_t
 {
 	Melee,
 	Ranged,
+	HeavyMelee,
 	Dash
+};
+
+enum class DashPhase : std::uint8_t
+{
+	None = 0,
+	Windup,
+	Dashing,
+	Recovery
 };
 
 struct MonsterPose
@@ -52,6 +61,7 @@ struct MonsterPose
 	std::uint8_t type = 0;
 	float pos[3]{};
 	float yaw = 0.0f;
+	DashPhase dashPhase = DashPhase::None;
 };
 
 // ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------
@@ -66,7 +76,8 @@ enum class CombatEventKind : std::uint8_t
 	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과
 	PlayerHit,       // source=공격한 몬스터 ID, target=playerId, pos=위치, value=남은 HP
 	PlayerDead,      // target=playerId, pos=위치
-	Despawn          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
+	Despawn,          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
+	EnemyFire        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치
 };
 
 struct CombatEvent

@@ -13,6 +13,16 @@ enum class MonsterBehavior : std::uint8_t
     Dead
 };
 
+struct MonsterDashState
+{
+    DashPhase phase = DashPhase::None;
+    float phaseSecondsRemaining = 0.0f;
+    std::array<float, 2> directionXZ{};
+    float distanceRemaining = 0.0f;
+    std::array<float, 3> moveStartPos{};
+    bool movedThisTick = false;
+};
+
 struct MonsterState
 {
     std::uint32_t monsterId = 0;
@@ -22,6 +32,7 @@ struct MonsterState
     float hp = 0.0f;
     int targetPlayerId = 0; // 0 means no target.
     MonsterBehavior behavior = MonsterBehavior::Idle;
+    MonsterDashState dash{};
 };
 
 struct MonsterConfig
@@ -55,6 +66,7 @@ public:
     bool    IsAlive() const { return m_state.hp > 0.0f && m_state.behavior != MonsterBehavior::Dead; }
     float   GetAttackCooldown() const { return m_attackCooldown; }   // 0 이하이면 공격 가능
     void    SetAttackCooldown(float seconds) { m_attackCooldown = seconds; }
+    void    BeginDashRecovery();
 
 
 private:

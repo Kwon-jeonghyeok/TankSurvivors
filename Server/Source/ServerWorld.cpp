@@ -48,7 +48,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     // 계획서 4장 서버 틱 순서: 이동 → 몬스터(스폰·AI) → 전투(명중·피해) → 정리
     m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
     m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
-    m_combatSystem.Update(m_tanks, m_monsters, deltaSeconds, serverTick, m_events);
+    m_combatSystem.Update(m_tanks, m_monsters, m_terrain, deltaSeconds, serverTick, m_events);
     RemoveDeadMonsters();
 }
 

@@ -5,9 +5,9 @@
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 
-struct Model; // MyStruct.h에 정의된 타입
+#include "Game/GameTypes.h"
 
-struct MonsterPose;
+struct Model; // MyStruct.h에 정의된 타입
 
 class Monster
 {
@@ -35,6 +35,8 @@ public:
     void Draw(std::string camera) const;
 
 private:
+    void SetColor();
+
     struct Pose
     {
         glm::vec3 pos{ 0.0f };
@@ -44,6 +46,7 @@ private:
 
     std::uint8_t m_type;
     std::uint32_t m_lastServerTick;
+    DashPhase m_dashPhase;
 
     Pose m_prev;
     Pose m_latest;

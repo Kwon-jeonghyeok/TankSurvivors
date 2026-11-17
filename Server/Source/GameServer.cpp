@@ -128,6 +128,7 @@ void GameServer::UpdateGame(float dt)
 	BroadcastEvents(targets);
 	BroadcastPose(targets);
 	BroadcastMonsters(targets);
+	BroadcastRangedBullet(targets);
 }
 
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
@@ -182,6 +183,9 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 			m_serverTick, count, targets.size());
 }
 
+// ============================================================
+//  [Broadcast 함수] 
+// ============================================================
 void GameServer::BroadcastMonsters(
 	const std::vector<RoundUdpTarget>& targets)
 {
@@ -204,6 +208,7 @@ void GameServer::BroadcastMonsters(
 		message.m_Rot = state.yaw;
 		message.m_Type = EntityType::Monster;
 		message.m_MonsterType = state.type;
+		message.m_DashPhase = state.dash.phase;
 
 		// 몬스터 한 마리의 상태를 한 번 인코딩한다.
 		char* encoded = nullptr;
@@ -250,6 +255,117 @@ void GameServer::BroadcastMonsters(
 		}
 	}
 }
+
+void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
+{
+	std::vector<CombatEvent> events;
+	m_world.TakeEvents(events);
+	if (events.empty())
+		return;
+
+	// 14개씩 나눠 프레임 하나씩 (TCP 본문 최대 508바이트)
+	for (std::size_t first = 0; first < events.size(); first += COMBAT_EVENTS_PER_FRAME)
+	{
+		const int count = static_cast<int>(
+			std::min<std::size_t>(COMBAT_EVENTS_PER_FRAME, events.size() - first));
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int payloadLen = EncodeCombatEvents(&events[first], count, payload, sizeof(payload));
+		if (payloadLen < 0)
+		{
+			net::Log("GameServer", "전투 사건 인코딩 실패 (%d개)", count);
+			continue;
+		}
+
+		char frame[TCP_MAX_FRAME];
+		const int frameLen = BuildTcpFrame(msg_CombatEvent, payload, payloadLen, frame, sizeof(frame));
+		if (frameLen <= 0)
+			continue;
+
+		for (const RoundUdpTarget& target : targets)
+			SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	}
+
+	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
+	for (const CombatEvent& e : events)
+	{
+		if (e.kind == CombatEventKind::MonsterKill)
+			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerHit)
+			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerDead)
+			net::Log("GameServer", "사망: playerId=%u", e.targetId);
+	}
+}
+
+void GameServer::BroadcastLobbyState()
+{
+	std::vector<LobbyPlayerInfo> players;
+	m_sessionManager.GetLobbyEntries(players);
+
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = EncodeLobbyState(players, payload, sizeof(payload));
+	if (payloadLen < 0)
+		return;
+
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_LobbyState, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen <= 0)
+		return;
+
+	std::vector<int> clientIds;
+	m_sessionManager.GetLobbyClientIds(clientIds);
+	for (int clientId : clientIds)
+		SendToClient(m_tcpChannel, clientId, frame, frameLen);
+}
+
+void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& targets)
+{
+	for (const RangedBullet& bullet : m_world.GetRangedBullets())
+	{
+		MsgProjectileDisp message{};
+		message.m_Time = m_serverTick;
+		message.m_Id = bullet.projectileId;
+		std::copy(bullet.pos.begin(), bullet.pos.end(), message.m_Pos);
+		message.m_Rot = 0.0f;
+		message.m_Type = EntityType::Projectile;
+
+		char* encoded = nullptr;
+		const std::uint16_t payloadLen =
+			UdpCodecEncode(&message, msg_ProjectileState, encoded);
+		std::unique_ptr<char[]> payload(encoded);
+
+		if (payloadLen == 0 || !payload)
+		{
+			net::Log("GameServer", "Projectile encode failed: id=%u",
+				static_cast<unsigned int>(bullet.projectileId));
+			continue;
+		}
+
+		const std::uint32_t seq = ++m_projectileSeq;
+		for (const RoundUdpTarget& target : targets)
+		{
+			UdpSendRequest req{};
+			req.to.sin_family = AF_INET;
+			req.to.sin_addr.s_addr = target.ip;
+			req.to.sin_port = target.port;
+
+			req.len = BuildUdpPacket(
+				msg_ProjectileState, seq, target.token,
+				payload.get(), payloadLen, req.data, sizeof(req.data));
+
+			if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			{
+				net::Log("GameServer",
+					"Projectile send request failed: id=%u, clientId=%d",
+					static_cast<unsigned int>(bullet.projectileId),
+					target.clientId);
+			}
+		}
+	}
+}
+// ===========================================================
+
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
 static void WaitAndCloseThread(HANDLE& h, const char* name)
@@ -467,6 +583,10 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	net::Log("GameServer", "UDP 알 수 없는 종류: clientId=%d type=%u", clientId, uev.type);
 }
 
+
+// ============================================================
+//  [Message Handle 함수] 
+// ============================================================
 void GameServer::HandleHelloMessage(NetEvent& ev)
 {
 	if (ev.len != 17)
@@ -746,9 +866,7 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	}
 }
 
-// =============================================================================
 // [11/15] 전투: 발사 요청 · 사건 전송
-// =============================================================================
 void GameServer::HandleActionRequestMessage(NetEvent& ev)
 {
 	if (ev.len != 2)
@@ -786,66 +904,4 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 	if (frameLen > 0)
 		SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
 }
-
-void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
-{
-	std::vector<CombatEvent> events;
-	m_world.TakeEvents(events);
-	if (events.empty())
-		return;
-
-	// 14개씩 나눠 프레임 하나씩 (TCP 본문 최대 508바이트)
-	for (std::size_t first = 0; first < events.size(); first += COMBAT_EVENTS_PER_FRAME)
-	{
-		const int count = static_cast<int>(
-			std::min<std::size_t>(COMBAT_EVENTS_PER_FRAME, events.size() - first));
-
-		char payload[TCP_MAX_PAYLOAD];
-		const int payloadLen = EncodeCombatEvents(&events[first], count, payload, sizeof(payload));
-		if (payloadLen < 0)
-		{
-			net::Log("GameServer", "전투 사건 인코딩 실패 (%d개)", count);
-			continue;
-		}
-
-		char frame[TCP_MAX_FRAME];
-		const int frameLen = BuildTcpFrame(msg_CombatEvent, payload, payloadLen, frame, sizeof(frame));
-		if (frameLen <= 0)
-			continue;
-
-		for (const RoundUdpTarget& target : targets)
-			SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
-	}
-
-	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
-	for (const CombatEvent& e : events)
-	{
-		if (e.kind == CombatEventKind::MonsterKill)
-			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerHit)
-			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerDead)
-			net::Log("GameServer", "사망: playerId=%u", e.targetId);
-	}
-}
-
-void GameServer::BroadcastLobbyState()
-{
-	std::vector<LobbyPlayerInfo> players;
-	m_sessionManager.GetLobbyEntries(players);
-
-	char payload[TCP_MAX_PAYLOAD];
-	const int payloadLen = EncodeLobbyState(players, payload, sizeof(payload));
-	if (payloadLen < 0)
-		return;
-
-	char frame[TCP_MAX_FRAME];
-	const int frameLen = BuildTcpFrame(msg_LobbyState, payload, payloadLen, frame, sizeof(frame));
-	if (frameLen <= 0)
-		return;
-
-	std::vector<int> clientIds;
-	m_sessionManager.GetLobbyClientIds(clientIds);
-	for (int clientId : clientIds)
-		SendToClient(m_tcpChannel, clientId, frame, frameLen);
-}
+// ============================================================
