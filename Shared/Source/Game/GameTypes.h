@@ -77,7 +77,11 @@ enum class CombatEventKind : std::uint8_t
 	PlayerHit,       // source=공격한 몬스터 ID, target=playerId, pos=위치, value=남은 HP
 	PlayerDead,      // target=playerId, pos=위치
 	Despawn,          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
-	EnemyFire        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치
+	EnemyFire,        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치
+		// ---- 경험치 (11/17 권정혁) ----
+	DropSpawn,       // targetType=Drop, target=경험치구 ID, source=처치된 몬스터 ID, value=경험치량, pos=구슬 위치
+	DropPickup,      // targetType=Drop, target=경험치구 ID, source=획득한 playerId, value=경험치량 → 전 클라에서 구슬 삭제
+	PlayerXp         // targetType=Player, target=playerId, value=누적 경험치, source=레벨 (1~10)
 };
 
 struct CombatEvent
