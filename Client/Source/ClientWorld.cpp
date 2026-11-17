@@ -86,15 +86,14 @@ bool ClientWorld::ApplyMonsterPose(
 	return CreateMonster(pose, recvMs) != nullptr;
 }
 
-void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick, 
-	const std::array<float, 3>& pos)
+void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
+	const std::array<float, 3>& pos, std::uint64_t recvMs)
 {
 	auto it = m_rangedBullets.find(projectileId);
-	if (it == m_rangedBullets.end() || serverTick <= it->second.lastServerTick)
+	if (it == m_rangedBullets.end())
 		return;
 
-	it->second.pos = pos;
-	it->second.lastServerTick = serverTick;
+	it->second.ApplyPose(serverTick, pos, recvMs);
 }
 
 Monster* ClientWorld::CreateMonster(const MonsterPose& pose, std::uint64_t recvMs)
@@ -151,10 +150,8 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 
 	case CombatEventKind::EnemyFire:
 		if (aboutProjectile) {
-			m_rangedBullets.try_emplace(e.projectileId, RangedBullet{
-				e.serverTick,
-				{ e.pos[0], e.pos[1], e.pos[2] }
-			});
+			const std::array<float, 3> spawnPos{ e.pos[0], e.pos[1], e.pos[2] };
+			m_rangedBullets.try_emplace(e.projectileId, e.serverTick, spawnPos, now);
 		}
 		break;
 
@@ -235,6 +232,12 @@ void ClientWorld::Interpolate(std::uint64_t nowMs)
 
 	// Monster 위치 보간
 	for (auto& entry : m_monsters)
+	{
+		entry.second.Interpolate(nowMs);
+	}
+
+	// 원거리 Monster 의 bullet 위치 보간
+	for (auto& entry : m_rangedBullets)
 	{
 		entry.second.Interpolate(nowMs);
 	}

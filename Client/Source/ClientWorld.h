@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <array>
 #include "Monster.h"
+#include "RangedBullet.h"
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo
 
@@ -41,11 +42,6 @@ struct WorldPlayer
 	bool          alive = true;            // PlayerDead 사건으로 false
 };
 
-struct RangedBullet
-{
-	std::uint32_t lastServerTick = 0;
-	std::array<float, 3> pos{};
-};
 
 class ClientWorld
 {
@@ -54,7 +50,8 @@ public:
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
 	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
 	bool ApplyMonsterPose(const MonsterPose& pose, std::uint64_t recvMs);
-	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick, const std::array<float, 3>& pos);
+	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
+		const std::array<float, 3>& pos, std::uint64_t recvMs);
 
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);

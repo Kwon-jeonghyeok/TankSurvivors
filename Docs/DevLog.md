@@ -472,3 +472,11 @@
   - `RangedBullet`의 이동이 화면에서 끊겨 보이는 현상 존재
   - **[중요]** 추후 렌더러를 구현할 때 현재의 `RangedBulletRenderer`를 그 구조에 통합
   - 서버의 이동·충돌 등 벡터 연산에 GLM을 사용할지 팀 내 논의 필요
+
+## 2026-11-17 (화)
+### 이재민
+
+- 작업 — 클라이언트의 몬스터 원거리 탄 이동 보간
+  - `RangedBullet`을 클래스로 분리하고 이전·최신 서버 좌표와 수신 시각을 저장. 오래된 서버 틱의 좌표는 무시
+  - `ClientWorld::Interpolate()`에서 매 프레임 탄의 위치를 보간하고, `DrawPlay()`에서 보간된 좌표로 렌더링
+- 브랜치 / PR — `feature/jm-RangedBullet-interpolate` (커밋 `5e69718`, 관련 PR #21)
