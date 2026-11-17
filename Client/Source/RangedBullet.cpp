@@ -1,43 +1,28 @@
-#include <algorithm>
+﻿#include <algorithm>
 
 #include "RangedBullet.h"
 
 RangedBullet::RangedBullet(std::uint32_t serverTick,
-    const std::array<float, 3>& spawnPos, std::uint64_t recvMs)
-    : m_lastServerTick(serverTick),
-    m_prev{ spawnPos, recvMs },
-    m_latest(m_prev),
-    m_renderPos(spawnPos)
+    const std::array<float, 3>& spawnPos)
+    : m_renderPos(spawnPos)
 {
+    interp::Snap s;                     // 발사 사건(EnemyFire)의 위치·틱이 첫 값
+    s.tick = serverTick;
+    s.pos = spawnPos;
+    m_poses.Push(s);
 }
 
 bool RangedBullet::ApplyPose(std::uint32_t serverTick,
-    const std::array<float, 3>& pos, std::uint64_t recvMs)
+    const std::array<float, 3>& pos)
 {
-    if (serverTick <= m_lastServerTick)
-        return false;
-
-    m_lastServerTick = serverTick;
-    m_prev = m_latest;
-    m_latest = { pos, recvMs };
-    return true;
+    interp::Snap s;
+    s.tick = serverTick;
+    s.pos = pos;
+    return m_poses.Push(s);             // 이미 받은 틱 이하면 무시 (false)
 }
 
-void RangedBullet::Interpolate(std::uint64_t nowMs)
+void RangedBullet::Interpolate(double renderTick)
 {
-    float t = 1.0f;
-
-    if (m_latest.recvMs > m_prev.recvMs)
-    {
-        const auto intervalMs = m_latest.recvMs - m_prev.recvMs;
-        const auto elapsedMs =
-            nowMs >= m_latest.recvMs ? nowMs - m_latest.recvMs : 0;
-
-        t = std::clamp(
-            static_cast<float>(elapsedMs) / static_cast<float>(intervalMs),
-            0.0f, 1.0f);
-    }
-
-    for (std::size_t i = 0; i < m_renderPos.size(); ++i)
-        m_renderPos[i] = m_prev.pos[i] + (m_latest.pos[i] - m_prev.pos[i]) * t;
+    float yaw = 0.0f;                   // 탄은 방향 없음
+    m_poses.Sample(renderTick, m_renderPos, yaw);
 }

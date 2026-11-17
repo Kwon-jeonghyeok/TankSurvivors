@@ -110,6 +110,7 @@ struct UdpEvent
 	uint64_t    token;                 // 헤더의 토큰
 	char        payload[NET_MAX_DATA]; // 헤더를 뗀 본문
 	int         len;                   // 본문 길이
+	double      recvMs;                // [11/17] UDP 스레드가 받은 순간 (NetNowMs). 보간 시계 기준 (메인이 꺼낸 시각이 아님)
 };
 
 // ---- 메인 → UDP 스레드 : 이 주소로 이 패킷을 보내라 ------------------------------

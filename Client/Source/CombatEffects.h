@@ -36,6 +36,7 @@ public:
 	void Draw() const;
 
 	std::size_t GetShellCount() const { return m_shells.size(); }
+	std::size_t GetParticleCount() const { return m_particles.size(); }   // [11/17] 측정용
 
 private:
 	struct Shell

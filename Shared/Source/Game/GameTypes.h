@@ -9,6 +9,11 @@
 
 constexpr int GAME_MAX_PLAYERS = 3;
 
+// [11/17] 서버 틱 속도 (POSE·몬스터 상태 송신, 클라 입력 송신, 클라 보간 기준이 모두 이 값을 쓴다)
+//   계획서 30Hz. 올리려면 몬스터 상태 묶음 전송 이후에 측정하고 바꿀 것 (지금은 몬스터 1마리 = UDP 1패킷)
+constexpr int    GAME_TICK_HZ = 30;
+constexpr double GAME_TICK_MS = 1000.0 / GAME_TICK_HZ;
+
 // ---- 입력 (InputCmd) : 지금 눌려 있는 키 = 상태 (사건이 아님) -------------------------
 enum InputBit : uint8_t
 {
