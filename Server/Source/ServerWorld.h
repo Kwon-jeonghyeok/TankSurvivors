@@ -42,6 +42,13 @@ public:
     // [테스트] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
     void DebugKillAllMonsters(std::uint32_t serverTick);
 
+    // ---- 경험치 (11/17) ----
+    const std::vector<XpDrop>& GetDrops() const { return m_pickupSystem.GetDrops(); }
+    // [테스트] 서버 콘솔 o: 첫 두 탱크의 한가운데에 구슬 1개 → 둘이 동시에 다가가 획득 경합 확인
+    void DebugSpawnContestDrop(std::uint32_t serverTick);
+    // [테스트] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
+    void LogProgress() const;
+
 
 private:
 
@@ -55,10 +62,14 @@ private:
     MovementSystem  m_movementSystem;
     MonsterSystem   m_monsterSystem;
     CombatSystem    m_combatSystem;
+    PickupSystem        m_pickupSystem;         // [11/17] 경험치구 생성·획득 판정
+    ProgressionSystem   m_progressionSystem;    // [11/17] 경험치 지급·레벨
 
     // 이번 틱에 일어난 사건 (생성·발사·명중·처치·피격·삭제). TakeEvents 로 비운다
     std::vector<CombatEvent> m_events;
 
     void RemoveDeadMonsters();      // 처치된 몬스터를 목록에서 지운다 (MonsterKill 사건은 이미 기록됨)
+    // [11/17] m_events[firstEvent..] 중 MonsterKill 마다 그 자리에 경험치구 생성 (몬스터를 지우기 전에 호출: 종류 확인)
+    void SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serverTick);
 };
 

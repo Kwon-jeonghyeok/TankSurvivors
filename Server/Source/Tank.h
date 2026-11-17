@@ -11,6 +11,8 @@ struct PlayerState
     float hp = 100.0f;
     std::uint8_t inputBits = 0;
     std::uint32_t lastInputSeq = 0;
+    int xp = 0;         // [11/17] 누적 경험치 (ProgressionSystem 이 올린다)
+    int level = 1;      // [11/17] 1 ~ GAME_MAX_LEVEL (Shared/Game/Progression.h)
 };
 
 class Tank
@@ -29,6 +31,10 @@ public:
     void    SetHp(float hp) { m_state.hp = hp < 0.0f ? 0.0f : hp; }
     float   GetFireCooldown() const { return m_fireCooldown; }       // 0 이하이면 발사 가능
     void    SetFireCooldown(float seconds) { m_fireCooldown = seconds; }
+
+    // ---- 경험치 (11/17) ----
+    int     GetXp() const { return m_state.xp; }
+    int     GetLevel() const { return m_state.level; }
 
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }
     std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }

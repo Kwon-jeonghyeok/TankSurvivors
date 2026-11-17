@@ -40,6 +40,16 @@ struct WorldPlayer
 	std::uint32_t lastInputSeq = 0;    // 서버가 반영한 내 입력 (왕복 확인용)
 	float         hp = 0.0f;               // BASELINE 시작 HP → PlayerHit 사건으로 갱신
 	bool          alive = true;            // PlayerDead 사건으로 false
+	int           xp = 0;                  // [11/17] 누적 경험치 (PlayerXp 사건, 서버 값 그대로)
+	int           level = 1;               // [11/17] 1 ~ GAME_MAX_LEVEL
+};
+
+// [11/17] 경험치구 1개. 정적 드롭이라 생성 사건(DropSpawn)의 위치에 그대로 있다 (UDP 위치 없음)
+struct XpOrb
+{
+	std::array<float, 3> pos{};
+	int                  xp = 0;
+	std::uint64_t        spawnMs = 0;      // 생긴 시각 (둥둥 뜨는 위상을 구슬마다 다르게)
 };
 
 
@@ -71,6 +81,7 @@ public:
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
 	const std::unordered_map<std::uint32_t, RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
+	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 
@@ -86,6 +97,9 @@ private:
 
 	// [11/15] 삭제된 몬스터 ID. 삭제(TCP) 직전에 보낸 UDP 상태가 늦게 와도 다시 만들지 않기 위함 (판이 바뀌면 비움)
 	std::unordered_set<std::uint32_t> m_removedMonsterIds;
+	// [11/17] 경험치구 (dropId → 구슬)와 이미 주워진 구슬 ID (판이 바뀌면 비움)
+	std::unordered_map<std::uint32_t, XpOrb> m_xpOrbs;
+	std::unordered_set<std::uint32_t>        m_removedDropIds;
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 
