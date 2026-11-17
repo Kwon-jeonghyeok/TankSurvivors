@@ -13,6 +13,9 @@ public:
 
     bool Init(const char* modelPath);
     void Draw(const glm::vec3& pos, const std::string& camera) const;
+    // [11/17] 같은 모델을 색·크기·Y축 회전(도)을 바꿔 그린다 (경험치구도 이 모델을 같이 씀)
+    void DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale, float yawDeg,
+        const std::string& camera) const;
     void Release();
 
 private:

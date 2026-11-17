@@ -6,6 +6,7 @@
 #include "RangedBulletRenderer.h"
 #include <vector>
 #include <string>
+#include <unordered_map>
 
 // =============================================================================
 // ClientApp - 클라 프로그램 전체 흐름 (계획서: ClientApp)
@@ -110,4 +111,8 @@ private:
 
 	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
 	RangedBulletRenderer m_rangedBulletRenderer;
+
+	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
+	void  DrawXpOrbs() const;
+	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
 };

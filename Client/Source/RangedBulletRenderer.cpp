@@ -67,13 +67,19 @@ bool RangedBulletRenderer::Init(const char* modelPath)
 
 void RangedBulletRenderer::Draw(const glm::vec3& pos, const std::string& camera) const
 {
+    constexpr float BULLET_SCALE = 3.0f;
+    DrawMesh(pos, glm::vec3(0.2f, 0.7f, 1.0f), BULLET_SCALE, 0.0f, camera);
+}
+
+void RangedBulletRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale,
+    float yawDeg, const std::string& camera) const
+{
     if (m_indexCount == 0)
         return;
 
-    constexpr float BULLET_SCALE = 3.0f;
-    const glm::vec3 color(0.2f, 0.7f, 1.0f);
     const glm::mat4 model = glm::translate(glm::mat4(1.0f), pos) *
-        glm::scale(glm::mat4(1.0f), glm::vec3(BULLET_SCALE));
+        glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *
+        glm::scale(glm::mat4(1.0f), glm::vec3(scale));
 
     glm::vec3 cameraPos{ 0.0f };
     if (camera == "main" && myMainCamera)

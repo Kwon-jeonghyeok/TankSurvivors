@@ -2,6 +2,7 @@
 #include "UserInterface.h"
 #include "MyExtern.h"
 #include <cstdio>
+#include "Game/Progression.h"   // [11/17] GAME_MAX_LEVEL, GAME_LEVEL_XP_TOTAL
 
 void Begin2D() {
     glDisable(GL_DEPTH_TEST); // UI는 깊이 검사 끄기 (항상 위에 그림)
@@ -281,4 +282,46 @@ void DrawTextPanel(float x, float yTop, float w, const std::vector<UiLine>& line
     glPopMatrix();
     glMatrixMode(GL_MODELVIEW);
     glEnable(GL_DEPTH_TEST);
+}
+
+// [11/17] 경험치 바: 현재 레벨 구간에서 얼마나 찼는지 (표는 Shared/Game/Progression.h, 서버와 같음)
+void DrawXpBar(int level, int xp, int scrWidth, int scrHeight) {
+    if (level < 1) level = 1;
+    if (level > GAME_MAX_LEVEL) level = GAME_MAX_LEVEL;
+
+    float ratio = 1.0f;                       // 최대 레벨이면 가득
+    char  buf[64];
+    if (level < GAME_MAX_LEVEL) {
+        const int from = GAME_LEVEL_XP_TOTAL[level];
+        const int to = GAME_LEVEL_XP_TOTAL[level + 1];
+        ratio = (float)(xp - from) / (float)(to - from);
+        if (ratio < 0.0f) ratio = 0.0f;
+        if (ratio > 1.0f) ratio = 1.0f;
+        sprintf_s(buf, "Lv %d   XP %d / %d", level, xp, to);
+    }
+    else {
+        sprintf_s(buf, "Lv %d   MAX", level);
+    }
+
+    glUseProgram(0);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, scrWidth, 0, scrHeight, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+
+    // HP 바(x=20, y=20, 400x20) 바로 아래
+    const float barW = 400.0f, barH = 8.0f, barX = 20.0f, barY = 8.0f;
+    DrawRect(barX, barY, barW, barH, glm::vec3(0.15f, 0.15f, 0.2f));                 // 배경
+    DrawRect(barX, barY, barW * ratio, barH, glm::vec3(0.3f, 0.85f, 1.0f));          // 경험치 (하늘색)
+    RenderText(barX + barW + 15.0f, 22.0f, buf, GLUT_BITMAP_HELVETICA_18, glm::vec3(0.6f, 0.95f, 1.0f));
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
 }

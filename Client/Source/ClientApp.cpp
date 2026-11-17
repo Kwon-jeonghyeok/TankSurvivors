@@ -6,6 +6,7 @@
 #include <cstring>
 #include <ctime>
 #include <algorithm>
+#include <cmath>                // [11/17] std::sin (경험치구 둥둥)
 #include <gl/glew.h>
 #include <gl/freeglut.h>
 #include <gl/freeglut_ext.h>
@@ -140,6 +141,7 @@ void ClientApp::StartPlay()
 	ResetGame();
 	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
 	m_effects.Clear();
+	m_shownLevel.clear();                   // [11/17] 새 판은 모두 1레벨부터
 	if (!m_world.HasRound())
 		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
@@ -358,6 +360,7 @@ void ClientApp::DrawPlay()
 		const auto& pos = entry.second.GetRenderPosition();
 		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
+	DrawXpOrbs();                            // [11/17] 경험치구
 	m_effects.Draw();                        // [11/15] 포탄·파티클
 
 	if (myBoss) {
@@ -419,6 +422,10 @@ void ClientApp::DrawPlay()
 	}
 	else if (myTank && myBoss) {
 		DrawInGameUI(inGameTime, myHp, 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+	}
+	if (netRound && myTank) {                // [11/17] 내 경험치 바 (서버 값)
+		if (const WorldPlayer* me = m_world.FindLocalPlayer())
+			DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
 	}
 	glutSwapBuffers();
 }
@@ -867,10 +874,60 @@ void ClientApp::ProcessCombatEffects()
 			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
 				m_effects.OnProjectileEnd(e.targetId);
 			break;
+		// ---- [11/17] 경험치 ----
+		case CombatEventKind::DropPickup: {
+			// 구슬이 있던 자리에서 하늘색 조각. 내가 주웠으면 더 크게
+			const bool mine = (static_cast<int>(e.sourceId) == m_world.GetLocalPlayerId());
+			m_effects.SpawnBurst(at + glm::vec3(0, 0.8f, 0), glm::vec3(0.3f, 0.9f, 1.0f),
+				mine ? 14 : 6, mine ? 9.0f : 6.0f, 0.4f, mine ? 1.4f : 1.0f);
+			break;
+		}
+		case CombatEventKind::PlayerXp: {
+			// 레벨이 오른 순간에만 탱크 위에서 금색 효과 (경험치만 오를 때는 없음)
+			const int playerId = static_cast<int>(e.targetId);
+			const int level = static_cast<int>(e.sourceId);
+			auto it = m_shownLevel.try_emplace(playerId, 1).first;
+			if (level > it->second) {
+				glm::vec3 p = at;
+				if (Tank* tank = FindTankByPlayer(playerId))
+					p = tank->GetCenter();
+				m_effects.SpawnBurst(p + glm::vec3(0, 1.5f, 0), glm::vec3(1.0f, 0.85f, 0.2f), 30, 10.0f, 0.8f, 1.6f);
+				it->second = level;
+			}
+			break;
+		}
 		default:
 			break;
 		}
 	}
 
 	m_effects.Update(gDeltaTime, m_world);
+}
+
+// =============================================================================
+// [11/17] 경험치구: 서버가 정한 위치(바닥) 위에서 위아래로 둥둥 + 천천히 회전
+//   - 위치는 움직이지 않으므로(정적 드롭) 화면 효과만 클라가 계산한다. 판정에는 영향 없음
+// =============================================================================
+void ClientApp::DrawXpOrbs() const
+{
+	constexpr float BASE_HEIGHT = 0.8f;      // 바닥에서 띄우는 높이
+	constexpr float BOB_HEIGHT  = 0.3f;      // 위아래 폭 (+-)
+	constexpr float BOB_PERIOD  = 1.6f;      // 한 번 오르내리는 시간(초)
+	constexpr float SPIN_SPEED  = 90.0f;     // 초당 회전(도)
+	constexpr float TWO_PI = 6.2831853f;
+
+	const std::uint64_t nowMs = GetTickCount64();
+	for (const auto& entry : m_world.GetXpOrbs()) {
+		const XpOrb& orb = entry.second;
+		const float t = (float)(nowMs - orb.spawnMs) / 1000.0f;
+		const float phase = (float)(entry.first % 8) * (TWO_PI / 8.0f);   // 구슬마다 박자를 조금씩 다르게
+		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase);
+
+		// 경험치가 많은 구슬일수록 조금 크고 진한 색 (1 ~ 4)
+		const float scale = 5.0f + 1.0f * (float)(orb.xp > 4 ? 4 : orb.xp);
+		const glm::vec3 color = (orb.xp >= 3) ? glm::vec3(0.2f, 1.0f, 0.6f) : glm::vec3(0.4f, 0.95f, 1.0f);
+
+		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
+			color, scale, t * SPIN_SPEED, "main");
+	}
 }

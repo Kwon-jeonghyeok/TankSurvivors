@@ -17,6 +17,9 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
+	m_rangedBullets.clear();               // [11/17] 이전 판에 날아가던 원거리 탄
+	m_xpOrbs.clear();                      // [11/17] 이전 판 경험치구
+	m_removedDropIds.clear();
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
@@ -124,6 +127,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	const bool aboutMonster = (e.targetType == static_cast<std::uint8_t>(EntityType::Monster));
 	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
 	const bool aboutProjectile = (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile));
+	const bool aboutDrop = (e.targetType == static_cast<std::uint8_t>(EntityType::Drop));
 
 	switch (e.kind)
 	{
@@ -164,6 +168,37 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		else if (e.kind == CombatEventKind::Despawn && aboutProjectile) {
 			m_rangedBullets.erase(e.targetId);
 		}
+		else if (e.kind == CombatEventKind::Despawn && aboutDrop) {
+			m_xpOrbs.erase(e.targetId);
+			m_removedDropIds.insert(e.targetId);
+		}
+		break;
+
+	// ---- [11/17] 경험치 ----
+	case CombatEventKind::DropSpawn:
+		if (aboutDrop && !m_removedDropIds.count(e.targetId)) {
+			XpOrb orb;
+			for (int k = 0; k < 3; k++) orb.pos[k] = e.pos[k];
+			orb.xp = static_cast<int>(e.value);
+			orb.spawnMs = now;
+			m_xpOrbs.try_emplace(e.targetId, orb);
+		}
+		break;
+
+	case CombatEventKind::DropPickup:            // 누가 주웠든 모든 클라에서 구슬 삭제 (경험치는 PlayerXp 로 따로 옴)
+		if (aboutDrop) {
+			m_xpOrbs.erase(e.targetId);
+			m_removedDropIds.insert(e.targetId);
+		}
+		break;
+
+	case CombatEventKind::PlayerXp:              // value = 누적 경험치, sourceId = 레벨 (서버 값으로 덮어쓰기)
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->xp = static_cast<int>(e.value);
+				p->level = static_cast<int>(e.sourceId);
+			}
+		}
 		break;
 
 	case CombatEventKind::PlayerHit:
@@ -183,7 +218,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 
 	m_pendingEffects.push_back(e);
 	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
-		e.kind == CombatEventKind::PlayerDead)
+		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp)
 	{
 		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
 			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);
@@ -248,6 +283,9 @@ void ClientWorld::Clear()
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
+	m_rangedBullets.clear();               // [11/17]
+	m_xpOrbs.clear();                      // [11/17]
+	m_removedDropIds.clear();
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;
