@@ -308,7 +308,8 @@ void ClientNet::ProcessUdpPackets()
 
 			if (success && message) {
 				m_world->ApplyProjectilePose(message->m_Id, message->m_Time,
-					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] });
+					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] },
+					GetTickCount64());
 			}
 
 			continue;

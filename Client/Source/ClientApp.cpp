@@ -355,7 +355,7 @@ void ClientApp::DrawPlay()
 		entry.second.Draw("main");
 	}
 	for (const auto& entry : m_world.GetRangedBullets()) {
-		const auto& pos = entry.second.pos;
+		const auto& pos = entry.second.GetRenderPosition();
 		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
 	m_effects.Draw();                        // [11/15] Æ÷Åº¡¤ÆÄÆ¼Å¬
