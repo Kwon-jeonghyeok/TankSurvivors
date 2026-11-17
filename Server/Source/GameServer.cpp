@@ -15,7 +15,7 @@ int GameServer::Run()
 	if (!StartThreads())
 		return 1;
 
-	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험)  [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [q] 종료");
 
 	const DWORD TICK_MS = 1000 / 30;
 	m_lastClientId = 0;
@@ -51,6 +51,14 @@ int GameServer::Run()
 			else if (key == 'x' || key == 'X')
 			{
 				m_world.DebugKillAllMonsters(m_serverTick);   // [테스트 11/15] 처치 사건 → 클라 삭제 확인용
+			}
+			else if (key == 'o' || key == 'O')
+			{
+				m_world.DebugSpawnContestDrop(m_serverTick);  // [테스트 11/17] 두 탱크 사이 구슬 → 동시 획득 경합
+			}
+			else if (key == 'p' || key == 'P')
+			{
+				m_world.LogProgress();                        // [11/17] 레벨·경험치·구슬 현황
 			}
 		}
 
@@ -295,6 +303,10 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
 		else if (e.kind == CombatEventKind::PlayerDead)
 			net::Log("GameServer", "사망: playerId=%u", e.targetId);
+		else if (e.kind == CombatEventKind::DropPickup)
+			net::Log("GameServer", "획득: dropId=%u xp=%.0f by playerId=%u", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerXp)
+			net::Log("GameServer", "경험치: playerId=%u xp=%.0f Lv%u", e.targetId, e.value, e.sourceId);
 	}
 }
 

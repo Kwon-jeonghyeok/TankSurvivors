@@ -3,3 +3,5 @@
 #include "MovementSystem.h"
 #include "MonsterSystem.h"
 #include "CombatSystem.h"
+#include "PickupSystem.h"
+#include "ProgressionSystem.h"
