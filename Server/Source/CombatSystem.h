@@ -1,6 +1,5 @@
 ﻿#pragma once
 
-#include <array>
 #include <cstdint>
 #include <vector>
 #include <unordered_map>
@@ -50,6 +49,7 @@ public:
     std::size_t GetProjectileCount() const { return m_projectiles.size(); }
 
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
+    const ShieldSnapshot& GetShieldSnapshot() const { return m_shieldSnapshot; }
 
 private:
     const Monster* SelectTarget(const Tank& shooter,
@@ -101,14 +101,7 @@ private:
         int remainingShots;
     };
 
-    struct ShieldPose
-    {
-        int ownerPlayerId;
-        std::array<float, 3> pos;
-        float yaw; // 도 단위, 0도는 +Z 방향
-    };
-
-    std::vector<ShieldPose>     m_shieldPoses;
+    ShieldSnapshot              m_shieldSnapshot{};
     std::vector<PendingBurst>   m_pendingBursts;
     std::vector<Projectile>     m_projectiles;
     std::vector<RangedBullet>   m_rangedBullets;

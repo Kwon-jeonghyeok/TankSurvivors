@@ -192,6 +192,7 @@ void GameServer::UpdateGame(float dt)
 	// 사건(TCP)을 먼저 요청하고 위치(UDP)를 보낸다
 	BroadcastEvents(targets);
 	BroadcastPose(targets);
+	BroadcastShieldState(targets);
 	BroadcastMonsters(targets);
 	BroadcastRangedBullet(targets);
 }
@@ -386,6 +387,36 @@ void GameServer::BroadcastLobbyState()
 	m_sessionManager.GetLobbyClientIds(clientIds);
 	for (int clientId : clientIds)
 		SendToClient(m_tcpChannel, clientId, frame, frameLen);
+}
+
+void GameServer::BroadcastShieldState(const std::vector<RoundUdpTarget>& targets)
+{
+	static_assert(SHIELD_STATE_HEADER_SIZE + GAME_MAX_SHIELDS * SHIELD_STATE_ENTRY_SIZE <=
+		UDP_MAX_PAYLOAD);
+
+	// 방패가 0개인 스냅샷도 보내 클라이언트가 이전 방패를 지울 수 있게 한다.
+	ShieldSnapshot snapshot = m_world.GetShieldSnapshot();
+	char* encoded = nullptr;
+	const std::uint16_t payloadLen = UdpCodecEncode(&snapshot, msg_ShieldState, encoded);
+	std::unique_ptr<char[]> payload(encoded);
+	if (payloadLen == 0 || !payload)
+	{
+		net::Log("GameServer", "Shield state encode failed: tick=%u", snapshot.serverTick);
+		return;
+	}
+
+	for (const RoundUdpTarget& target : targets)
+	{
+		UdpSendRequest req{};
+		req.to.sin_family = AF_INET;
+		req.to.sin_addr.s_addr = target.ip;
+		req.to.sin_port = target.port;
+		req.len = BuildUdpPacket(msg_ShieldState, snapshot.serverTick, target.token,
+			payload.get(), payloadLen, req.data, sizeof(req.data));
+
+		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			net::Log("GameServer", "Shield state send request failed: clientId=%d", target.clientId);
+	}
 }
 
 void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& targets)

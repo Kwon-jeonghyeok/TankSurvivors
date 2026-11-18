@@ -1,4 +1,5 @@
 ﻿#include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "CombatSystem.h"
@@ -192,7 +193,8 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
     const float baseAngle = TWO_PI *
         static_cast<float>(serverTick % SHIELD_REVOLUTION_TICKS) / SHIELD_REVOLUTION_TICKS;
 
-    m_shieldPoses.clear();
+    m_shieldSnapshot.serverTick = serverTick;
+    m_shieldSnapshot.count = 0;
 
     for (const Tank& tank : tanks)
     {
@@ -205,7 +207,7 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
         const auto& tankPos = tank.GetState().pos;
 
         // 원 한 바퀴를 방패 수로 나눠 탱크 주위에 등간격으로 배치한다.
-        for (int i = 0; i < shieldCount; ++i)
+        for (int i = 0; i < shieldCount && m_shieldSnapshot.count < GAME_MAX_SHIELDS; ++i)
         {
             const float angle = baseAngle + angleStep * i;
             const float outwardX = std::cos(angle);
@@ -216,15 +218,13 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
             if (yaw < 0.0f)
                 yaw += 360.0f;
 
-            m_shieldPoses.push_back({
-                tank.GetPlayerId(),
-                {
-                    tankPos[0] + SHIELD_ORBIT_RADIUS * outwardX,
-                    tankPos[1] + SHIELD_CENTER_HEIGHT,
-                    tankPos[2] + SHIELD_ORBIT_RADIUS * outwardZ
-                },
-                yaw
-            });
+            ShieldPose& shield = m_shieldSnapshot.shields[m_shieldSnapshot.count++];
+            shield.ownerPlayerId = static_cast<std::uint32_t>(tank.GetPlayerId());
+            shield.shieldIndex = static_cast<std::uint8_t>(i);
+            shield.pos[0] = tankPos[0] + SHIELD_ORBIT_RADIUS * outwardX;
+            shield.pos[1] = tankPos[1] + SHIELD_CENTER_HEIGHT;
+            shield.pos[2] = tankPos[2] + SHIELD_ORBIT_RADIUS * outwardZ;
+            shield.yaw = yaw;
         }
     }
 }
@@ -567,7 +567,7 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
 
 void CombatSystem::Reset()
 {
-    m_shieldPoses.clear();
+    m_shieldSnapshot = {};
     m_pendingBursts.clear();
     m_projectiles.clear();
     m_rangedBullets.clear();
