@@ -32,6 +32,8 @@ void ServerWorld::PrepareRound(
         const float x = firstX + static_cast<float>(i) * SPAWN_SPACING;
         const float y = m_terrain.GetHeight(x, SPAWN_Z);
         m_tanks.emplace_back(playerIds[i], x, y, SPAWN_Z, INITIAL_YAW, INITIAL_HP);
+
+        m_tanks.back().SetMultishotLevel(3);    // [테스트] 임시로 생성되는 모든 Tank 의 Multishot level 을 3으로 지정
     }
 }
 

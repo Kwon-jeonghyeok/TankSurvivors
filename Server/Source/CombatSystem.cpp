@@ -84,10 +84,26 @@ bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t
         return false;
 
     // 3. 포탄 생성
-    Projectile shot;
+    SpawnPlayerProjectile(shooter, *target, serverTick, events);
+    const int remainingShots = shooter.GetMultishotLevel();
+    if (remainingShots > 0)
+    {
+        m_pendingBursts.push_back({
+            shooter.GetPlayerId(), target->GetState().monsterId, serverTick, remainingShots
+        });
+    }
+
+    shooter.SetFireCooldown(FIRE_INTERVAL_SECONDS);
+    return true;
+}
+
+void CombatSystem::SpawnPlayerProjectile(const Tank& shooter, const Monster& target,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    Projectile shot{};
     shot.projectileId = m_nextProjectileId++;
     shot.ownerPlayerId = shooter.GetPlayerId();
-    shot.targetMonsterId = target->GetState().monsterId;
+    shot.targetMonsterId = target.GetState().monsterId;
     shot.pos = shooter.GetState().pos;
     shot.pos[1] += MUZZLE_HEIGHT;
     shot.speed = PROJECTILE_SPEED;
@@ -95,15 +111,52 @@ bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t
     shot.lifeSeconds = PROJECTILE_LIFE;
     m_projectiles.push_back(shot);
 
-    shooter.SetFireCooldown(FIRE_INTERVAL_SECONDS);
-
-    // 4. 사건: 발사 (클라는 쏜 탱크의 포신 반동 + 포탄 연출)
     CombatEvent e = MakeEvent(CombatEventKind::Fire, EntityType::Monster, serverTick,
         static_cast<std::uint32_t>(shot.ownerPlayerId), shot.targetMonsterId, shot.pos);
     e.projectileId = shot.projectileId;
     e.value = shot.speed;
     events.push_back(e);
-    return true;
+}
+
+void CombatSystem::UpdatePendingBursts(const std::vector<Tank>& tanks,
+    const std::unordered_map<std::uint32_t, Monster>& monsters,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    constexpr std::uint32_t BURST_SHOT_INTERVAL_TICKS = 2;
+
+    for (auto it = m_pendingBursts.begin(); it != m_pendingBursts.end();)
+    {
+        const auto target = monsters.find(it->targetMonsterId);
+        const auto shooter = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+        {
+            return tank.GetPlayerId() == it->playerId;
+        });
+
+        if (target == monsters.end() || !target->second.IsAlive() ||
+            shooter == tanks.end() || !shooter->IsAlive())
+        {
+            it = m_pendingBursts.erase(it);
+            continue;
+        }
+
+        if (serverTick - it->lastFireTick < BURST_SHOT_INTERVAL_TICKS)
+        {
+            ++it;
+            continue;
+        }
+
+        SpawnPlayerProjectile(*shooter, target->second, serverTick, events);
+        --it->remainingShots;
+        if (it->remainingShots == 0)
+        {
+            it = m_pendingBursts.erase(it);
+        }
+        else
+        {
+            it->lastFireTick = serverTick;
+            ++it;
+        }
+    }
 }
 
 void CombatSystem::Update(std::vector<Tank>& tanks,
@@ -123,6 +176,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
     UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
     ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
+    UpdatePendingBursts(tanks, monsters, serverTick, events);
 }
 
 void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
@@ -463,6 +517,7 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
 
 void CombatSystem::Reset()
 {
+    m_pendingBursts.clear();
     m_projectiles.clear();
     m_rangedBullets.clear();
     m_nextProjectileId = 1;

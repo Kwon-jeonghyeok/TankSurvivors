@@ -54,6 +54,16 @@ private:
     const Monster* SelectTarget(const Tank& shooter,
         const std::unordered_map<std::uint32_t, Monster>& monsters) const;
 
+    // 플레이어 포탄 한 발을 생성해 고유 ID를 부여하고 Fire 이벤트를 등록한다.
+    void SpawnPlayerProjectile(const Tank& shooter, const Monster& target,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    // 매 틱 연발 예약을 확인해 2틱 간격으로 후속탄을 쏜다.
+    // 발사자나 표적이 죽거나 사라지면 남은 발사를 취소한다.
+    void UpdatePendingBursts(const std::vector<Tank>& tanks,
+        const std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
@@ -77,6 +87,17 @@ private:
     // 몬스터 피해. 이번 피해로 처치되면 true
     bool ApplyDamage(Monster& monster, float damage);
 
+    // 한 번의 다중공격에서 첫발을 쏜 뒤 남은 후속탄의 예약.
+    // 발사자와 표적은 후속탄을 처리할 때 ID로 다시 조회한다.
+    struct PendingBurst
+    {
+        int playerId;
+        std::uint32_t targetMonsterId;
+        std::uint32_t lastFireTick;
+        int remainingShots;
+    };
+
+    std::vector<PendingBurst> m_pendingBursts;
     std::vector<Projectile> m_projectiles;
     std::vector<RangedBullet> m_rangedBullets;
     std::uint32_t           m_nextProjectileId = 1;

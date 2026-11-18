@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -32,6 +33,9 @@ public:
     float   GetFireCooldown() const { return m_fireCooldown; }       // 0 이하이면 발사 가능
     void    SetFireCooldown(float seconds) { m_fireCooldown = seconds; }
 
+    int GetMultishotLevel() const { return m_multishotLevel; }
+    void SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
+
     // ---- 경험치 (11/17) ----
     int     GetXp() const { return m_state.xp; }
     int     GetLevel() const { return m_state.level; }
@@ -55,7 +59,10 @@ public:
     void    SetJumpDown(bool down) { m_jumpWasDown = down; }
 
 private:
+    static constexpr int MAX_MULTISHOT_LEVEL = 3;
+
     PlayerState m_state;
+    int m_multishotLevel = 0;
     bool m_hasInput = false;
 
     float m_forwardSpeed = 0.0f;
