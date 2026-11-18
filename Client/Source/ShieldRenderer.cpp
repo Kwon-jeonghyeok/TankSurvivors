@@ -70,7 +70,7 @@ void ShieldRenderer::Draw(const glm::vec3& pos, float yawDeg, const std::string&
     if (m_indexCount == 0)
         return;
 
-    constexpr float SHIELD_SCALE = 3.0f;
+    constexpr float SHIELD_SCALE = 3.3f;
     const glm::vec3 color{ 1.0f, 0.75f, 0.2f };
     const glm::mat4 model = glm::translate(glm::mat4(1.0f), pos) *
         glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *

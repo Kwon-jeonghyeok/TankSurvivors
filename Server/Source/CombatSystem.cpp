@@ -186,8 +186,8 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
     constexpr float TWO_PI = 6.28318530718f;
     constexpr float RAD_TO_DEG = 360.0f / TWO_PI;
     constexpr std::uint32_t SHIELD_REVOLUTION_TICKS = 2 * GAME_TICK_HZ;
-    constexpr float SHIELD_ORBIT_RADIUS = 2.0f;
-    constexpr float SHIELD_CENTER_HEIGHT = 1.0f;
+    constexpr float SHIELD_ORBIT_RADIUS = 3.9f;
+    constexpr float SHIELD_CENTER_HEIGHT = 0.65f;
 
     // 서버 틱으로 기준 각도를 정해 방패 수가 달라져도 회전 속도를 유지한다.
     const float baseAngle = TWO_PI *

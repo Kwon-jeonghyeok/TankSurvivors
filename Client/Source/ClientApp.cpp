@@ -83,7 +83,7 @@ bool ClientApp::Init(int argc, char** argv)
 	if (m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델
 		net::Log("ClientApp", "RangedBullet renderer initialization failed");
 		
-	if (!m_shieldRenderer.Init("bullet.obj"))		// 임시 모델
+	if (!m_shieldRenderer.Init("shield.obj"))
 		net::Log("ClientApp", "Shield renderer initialization failed");
 
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
