@@ -65,7 +65,7 @@ private:
         const std::unordered_map<std::uint32_t, Monster>& monsters,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
-    // 이번 틱의 탱크 위치를 기준으로 공전하는 방패 좌표를 갱신한다.
+    // 이번 틱의 탱크 위치를 기준으로 공전하는 방패의 위치와 방향을 갱신한다.
     void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
 
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
@@ -105,6 +105,7 @@ private:
     {
         int ownerPlayerId;
         std::array<float, 3> pos;
+        float yaw; // 도 단위, 0도는 +Z 방향
     };
 
     std::vector<ShieldPose>     m_shieldPoses;

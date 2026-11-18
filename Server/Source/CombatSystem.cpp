@@ -183,6 +183,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
 void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick)
 {
     constexpr float TWO_PI = 6.28318530718f;
+    constexpr float RAD_TO_DEG = 360.0f / TWO_PI;
     constexpr std::uint32_t SHIELD_REVOLUTION_TICKS = 2 * GAME_TICK_HZ;
     constexpr float SHIELD_ORBIT_RADIUS = 2.0f;
     constexpr float SHIELD_CENTER_HEIGHT = 1.0f;
@@ -207,13 +208,22 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
         for (int i = 0; i < shieldCount; ++i)
         {
             const float angle = baseAngle + angleStep * i;
+            const float outwardX = std::cos(angle);
+            const float outwardZ = std::sin(angle);
+
+            // 방패의 앞면이 탱크 중심에서 바깥쪽을 향하도록 회전한다.
+            float yaw = std::atan2(outwardX, outwardZ) * RAD_TO_DEG;
+            if (yaw < 0.0f)
+                yaw += 360.0f;
+
             m_shieldPoses.push_back({
                 tank.GetPlayerId(),
                 {
-                    tankPos[0] + SHIELD_ORBIT_RADIUS * std::cos(angle),
+                    tankPos[0] + SHIELD_ORBIT_RADIUS * outwardX,
                     tankPos[1] + SHIELD_CENTER_HEIGHT,
-                    tankPos[2] + SHIELD_ORBIT_RADIUS * std::sin(angle)
-                }
+                    tankPos[2] + SHIELD_ORBIT_RADIUS * outwardZ
+                },
+                yaw
             });
         }
     }
