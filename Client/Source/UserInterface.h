@@ -23,6 +23,17 @@ void DrawInGameUI(float time, float currentHp, float maxHp, float boss_currentHp
 // [11/17] 내 경험치 바 (HP 바 바로 아래) + 레벨 글자 (HP 바 오른쪽). xp 는 누적 경험치
 void DrawXpBar(int level, int xp, int scrWidth, int scrHeight);
 
+//[11-18] 선택지 출력 UI 추가.
+enum SelectionVisualState : int
+{
+	selanim_null,
+	selanim_idle,
+	selanim_select1,
+	selanim_select2,
+	selanim_select3
+};
+void DrawSelection(GLuint texID, int selection[3],int level, SelectionVisualState animstate, int scrWidth, int scrHeight);
+
 // [11/15] 로비·입장 화면용 글자 패널 (어두운 사각형 + 여러 줄). GLUT 비트맵 글꼴이라 영문·숫자만 표시됨
 struct UiLine
 {

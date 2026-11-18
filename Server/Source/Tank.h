@@ -13,6 +13,10 @@ struct PlayerState
     std::uint32_t lastInputSeq = 0;
     int xp = 0;         // [11/17] 누적 경험치 (ProgressionSystem 이 올린다)
     int level = 1;      // [11/17] 1 ~ GAME_MAX_LEVEL (Shared/Game/Progression.h)
+
+    int upgrades[6] = {0,};			//[11/18]업그레이드 목록. 순서는 공격력,이동속도,체력,멀티샷,대쉬,회전방패 순.
+    bool isPstared=false;           //[11/18]
+    float pstarTime=0;			    //[11/18]pstarTime은 현재로썬 남은 지속시간. 구현 과정에서 종료 시간으로써 사용해야 할지도.
 };
 
 class Tank

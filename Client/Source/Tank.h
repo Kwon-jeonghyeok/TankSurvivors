@@ -56,6 +56,8 @@ public:
 	bool CollisionWithStage(float x, float z);
 	void ApplyKnockback();
 	void Frozen();
+	bool SetUpgradeSelection(bool active,int selection[3]);
+	static int* GetUpgradeSelection();
 
 private:
 	bool isFront, isBack;
@@ -100,7 +102,11 @@ private:
 
 	float width;
 	float depth;
+	
+	int upgrades[6] = {0,};			//순서는 멀티샷,대쉬,회전방패,공격력 증가,이동속도 증가,체력 증가 순.
 
+	bool isPstared;
+	float pstarTime;			//pstarTime은 현재로썬 남은 지속시간. 구현 과정에서 종료 시간으로써 사용해야 할지도.
 	bool isFrozen;
 	float frozenTime;
 

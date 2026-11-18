@@ -325,3 +325,105 @@ void DrawXpBar(int level, int xp, int scrWidth, int scrHeight) {
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_LIGHTING);
 }
+
+
+void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualState animstate, int scrWidth, int scrHeight)
+{
+    //화면 오른쪽 중앙
+    const float SelW = 256, SelH = 36;  //높이는 32 + 사이 간격 4칸
+    const float SelX = scrWidth - (SelW + 4), SelY = (scrHeight) * 0.5;
+    glUseProgram(0);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, scrWidth, 0, scrHeight, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+
+    if (texID == 0) {
+        glColor3f(1.0f, 1.0f, 1.0f); // 이미지가 없으면 보라색
+    }
+    else {
+        glColor3f(1.0f, 1.0f, 1.0f);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texID);
+    }
+
+    float iconX = SelX +32, iconW = 64, iconH = 64;     //iconX, iconY는 아이콘의 정중앙의 좌표
+    for (int i = 0; i < 3; i++) if (animstate == selanim_idle || animstate == selanim_select1 + i)
+    {
+        float iconY = SelY + 68 - (i * 68);
+        int texnum = (selection[i]) * 2;
+        float texU = (float)(texnum % 4)*0.25,texV=(float)(3 - (texnum / 4)) * 0.25;
+        if (animstate == selanim_select1 + i) texU += 0.25;
+        glBegin(GL_QUADS);
+        glTexCoord2f(texU, texV); glVertex2f(iconX-(iconW/2), iconY - (iconH/2));
+        glTexCoord2f(texU + 0.25, texV); glVertex2f(iconX + (iconW / 2), iconY - (iconH / 2));
+        glTexCoord2f(texU+0.25, texV+0.25); glVertex2f(iconX + (iconW / 2), iconY + (iconH / 2));
+        glTexCoord2f(texU, texV+0.25); glVertex2f(iconX - (iconW / 2), iconY + (iconH / 2));
+        glEnd();
+    }
+    if (texID != 0) glDisable(GL_TEXTURE_2D);
+    glColor3f(1, 1, 1);
+    
+    std::string lvlmsg = "UPRGADE : LEVEL ";
+    lvlmsg += std::to_string(level);
+    if (animstate == selanim_idle) RenderText(SelX+7, SelY+116, lvlmsg, GLUT_BITMAP_HELVETICA_18, glm::vec3(1, 1, 0.8));
+
+    float barX = SelX + 152, barW = 160, barH = 64;     //barX, barY는 bar의 정중앙의 좌표
+    glm::vec3 color_barRim = glm::vec3(0.25, 0.25, 0.25);
+    glm::vec3 color_barFill = glm::vec3(0.5, 0.5, 0.5);
+    glm::vec3 color_text = glm::vec3(0, 0, 0);
+    std::string upgrText="Error";
+    for (int i = 0; i < 3; i++) if (animstate==selanim_idle || animstate == selanim_select1 + i)
+    {
+        switch (selection[i])
+        {
+        case 1: {
+            upgrText = "Multishot";
+            break;
+        }
+        case 2: {
+            upgrText = "Dash";
+            break;
+        }
+        case 3: {
+            upgrText = "Orbital Shield";
+            break;
+        }
+        case 4: {
+            upgrText = "Bullet Damage";
+            break;
+        }
+        case 5: {
+            upgrText = "Movement Speed";
+            break;
+        }
+        case 6: {
+            upgrText = "Max Health";
+            break;
+        }
+        default: { break; }
+        }
+        float barY = SelY + 36 - (i * 68);
+        if (animstate==selanim_select1+i)
+        {
+            color_barRim = glm::vec3(1, 0.7, 0.25);
+            color_barFill = glm::vec3(1, 1, 1);
+            color_text = glm::vec3(1, 0.67, 0);
+        }
+
+        //std::cout << barX - (barW / 2) << " , " << barY<<"\n";
+        DrawRect(barX-(barW/2), barY, barW, barH, color_barRim);                 // 테두리
+        DrawRect(barX - (barW / 2) + 2, barY + 2, barW - 4, barH - 4, color_barFill);          // 내부
+        if (animstate==selanim_idle||animstate==selanim_select1+i) RenderText(barX - 73.0f, barY + 39.0f, upgrText, GLUT_BITMAP_HELVETICA_18, color_text);
+    }
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}

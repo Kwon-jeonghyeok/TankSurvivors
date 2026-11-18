@@ -100,6 +100,12 @@ private:
 	// [11/17] 경험치구 (dropId → 구슬)와 이미 주워진 구슬 ID (판이 바뀌면 비움)
 	std::unordered_map<std::uint32_t, XpOrb> m_xpOrbs;
 	std::unordered_set<std::uint32_t>        m_removedDropIds;
+	
+	//[11/18] 업그레이드 관련 (판이 바뀌면 비움). 별개의 구조체로 바꿀지 고려 필요, 연속된 업그레이드 등으로 queue에 자료형이 쌓이는 일은 되도록 삼갈 것.
+	int m_lvlUpList[3];				//송신받은 증강 목록.
+	std::vector<int> m_lvlUpSend, m_lvlUpRecv;		//전송할 선택지/송신받은 선택지. 벡터의 크기는 10을 넘을 수 없음.
+	//효과 상태 추가 필요.
+
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 

@@ -115,4 +115,9 @@ private:
 	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
 	void  DrawXpOrbs() const;
 	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
+
+	// [11/18] 증강 선택지
+	bool m_uActive;			//증강 선택지 시각적 활성화 여부.
+	int m_uSelList[3];		//시각적인 증강 선택지. UI가 나타나기 직전 ClientWorld의 것에서 불러오고, UI가 사라질 때까지 유지.
+	int m_uVisualType;		//증강 선택지 시각적 state.
 };

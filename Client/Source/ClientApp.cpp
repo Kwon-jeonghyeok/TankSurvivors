@@ -427,6 +427,10 @@ void ClientApp::DrawPlay()
 		if (const WorldPlayer* me = m_world.FindLocalPlayer())
 			DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
 	}
+	if (m_uActive)
+	{
+		DrawSelection(uIconTexture, m_uSelList, 3, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
+	}
 	glutSwapBuffers();
 }
 
@@ -563,6 +567,14 @@ void ClientApp::KeyPlayDown(unsigned char key)
 	case 'q':
 		glutLeaveMainLoop();
 		break;
+
+	//[11-18] test¿ë.
+	case 'l':
+		m_uActive = true;
+		m_uSelList[0] = 1;
+		m_uSelList[1] = 2;
+		m_uSelList[2] = 3;
+		m_uVisualType = selanim_idle;
 	}
 	glutPostRedisplay();
 }
