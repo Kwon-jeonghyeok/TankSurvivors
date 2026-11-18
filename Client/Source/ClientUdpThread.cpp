@@ -171,7 +171,7 @@ void ClientUdpNetwork::ReceivePackets()
 
 		// [11/15] 상태 패킷은 최신값 보관함에 덮어쓰기 (메인이 늦어도 쌓이지 않음)
 		//   POSE: 칸 1개 / 몬스터 상태: 몬스터 ID 별 칸 (본문 [u32 tick][u32 monsterId]...)
-		if (h.type == msg_PlayerPose) {
+		if (h.type == msg_PlayerPose || h.type == msg_ShieldState) {
 			ch->stateBox.Replace(UdpStateKey(h.type, 0), ev, h.seq);
 			continue;
 		}

@@ -80,7 +80,11 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	m_rangedBulletRenderer.Init("bullet.obj");
+	if (m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델
+		net::Log("ClientApp", "RangedBullet renderer initialization failed");
+		
+	if (!m_shieldRenderer.Init("bullet.obj"))		// 임시 모델
+		net::Log("ClientApp", "Shield renderer initialization failed");
 
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
@@ -144,8 +148,10 @@ void ClientApp::OnTimer(int)
 
 void ClientApp::OnClose()
 {
-	if (s_instance)
+	if (s_instance) {
+		s_instance->m_shieldRenderer.Release();
 		s_instance->m_world.Clear();
+	}
 }
 
 // 사용자 등록 콜백
@@ -373,6 +379,11 @@ void ClientApp::DrawPlay()
 	if (myTank) {
 		myTank->DrawAllPart("main");
 		DrawRemoteTanks();
+	}
+	for (const auto& entry : m_world.GetShields()) {
+		const Shield& shield = entry.second;
+		const auto& pos = shield.GetRenderPosition();
+		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
 	}
 	lap(1);                                  // 탱크
 	if (!myBullets.empty()) {

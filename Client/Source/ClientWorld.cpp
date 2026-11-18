@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>                 // std::fmod
 
 #include "Net/NetError.h"        // net::Log (winsock 헤더를 먼저 오게)
@@ -18,6 +19,8 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
+	m_shields.clear();
+	m_lastShieldTick.reset();
 	m_rangedBullets.clear();               // [11/17] 이전 판에 날아가던 원거리 탄
 	m_xpOrbs.clear();                      // [11/17] 이전 판 경험치구
 	m_removedDropIds.clear();
@@ -110,6 +113,47 @@ void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t 
 		return;
 
 	it->second.ApplyPose(serverTick, pos);
+}
+
+void ClientWorld::ApplyShieldSnapshot(const ShieldSnapshot& snapshot)
+{
+	if (!HasRound() || (m_lastShieldTick && snapshot.serverTick <= *m_lastShieldTick) ||
+		snapshot.count < 0 || snapshot.count > GAME_MAX_SHIELDS)
+		return;
+
+	// 방패를 추가하거나 제거하기 전에 전체 목록을 검증한다.
+	std::array<std::uint64_t, GAME_MAX_SHIELDS> keys{};
+	for (int i = 0; i < snapshot.count; ++i)
+	{
+		const ShieldPose& pose = snapshot.shields[i];
+		const std::uint64_t key =
+			(static_cast<std::uint64_t>(pose.ownerPlayerId) << 8) | pose.shieldIndex;
+		const auto end = keys.begin() + i;
+		if (pose.shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER ||
+			std::find(keys.begin(), end, key) != end)
+			return;
+
+		keys[i] = key;
+	}
+
+	for (int i = 0; i < snapshot.count; ++i)
+	{
+		const ShieldPose& pose = snapshot.shields[i];
+		auto [it, inserted] = m_shields.try_emplace(keys[i], snapshot.serverTick, pose);
+		if (!inserted)
+			it->second.ApplyPose(snapshot.serverTick, pose);
+	}
+
+	const auto end = keys.begin() + snapshot.count;
+	for (auto it = m_shields.begin(); it != m_shields.end();)
+	{
+		if (std::find(keys.begin(), end, it->first) == end)
+			it = m_shields.erase(it);
+		else
+			++it;
+	}
+
+	m_lastShieldTick = snapshot.serverTick;
 }
 
 Monster* ClientWorld::CreateMonster(const MonsterPose& pose)
@@ -267,6 +311,9 @@ void ClientWorld::Interpolate()
 	for (auto& entry : m_rangedBullets)
 		entry.second.Interpolate(renderTick);
 
+	for (auto& entry : m_shields)
+		entry.second.Interpolate(renderTick);
+
 	if (HasRound() && m_clock.Valid())
 		OnFrameStats(nowMs, localStarved);
 }
@@ -331,6 +378,8 @@ void ClientWorld::Clear()
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
+	m_shields.clear();
+	m_lastShieldTick.reset();
 	m_rangedBullets.clear();               // [11/17]
 	m_xpOrbs.clear();                      // [11/17]
 	m_removedDropIds.clear();

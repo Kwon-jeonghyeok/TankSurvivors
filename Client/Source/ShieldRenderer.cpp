@@ -20,7 +20,7 @@ bool ShieldRenderer::Init(const char* modelPath)
     if (modelPath == nullptr || modelPath[0] == '\0')
         return false;
 
-    // The OBJ loader exits if the file cannot be opened.
+    // OBJ 로더는 파일을 열지 못하면 프로그램을 종료한다.
     std::FILE* file = nullptr;
     if (fopen_s(&file, modelPath, "r") != 0)
         return false;

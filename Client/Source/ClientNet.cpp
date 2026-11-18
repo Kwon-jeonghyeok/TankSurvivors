@@ -300,6 +300,39 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 
+		if (uev.type == msg_ShieldState) {
+			if (uev.len < SHIELD_STATE_HEADER_SIZE) {
+				net::Log("ClientNet", "SHIELD_STATE invalid header length: %d", uev.len);
+				continue;
+			}
+
+			const auto count = static_cast<std::uint8_t>(uev.payload[SHIELD_STATE_HEADER_SIZE - 1]);
+			if (count > GAME_MAX_SHIELDS ||
+				uev.len != SHIELD_STATE_HEADER_SIZE + count * SHIELD_STATE_ENTRY_SIZE) {
+				net::Log("ClientNet", "SHIELD_STATE invalid payload: length=%d count=%u",
+					uev.len, static_cast<unsigned int>(count));
+				continue;
+			}
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(
+				msg_ShieldState, const_cast<char*>(uev.payload), decoded);
+			const std::unique_ptr<ShieldSnapshot> snapshot(static_cast<ShieldSnapshot*>(decoded));
+			if (!success || !snapshot) {
+				net::Log("ClientNet", "SHIELD_STATE decode failed");
+				continue;
+			}
+
+			if (m_world)
+				m_world->ApplyShieldSnapshot(*snapshot);
+
+			if (snapshot->serverTick % GAME_TICK_HZ == 0)
+				net::Log("ClientNet", "SHIELD_STATE received: tick=%u count=%d",
+					snapshot->serverTick, snapshot->count);
+
+			continue;
+		}
+
 		if (uev.type == msg_ProjectileState) {
 			if (!m_world || uev.len != 25)
 				continue;

@@ -4,6 +4,7 @@
 #include "InputController.h"
 #include "CombatEffects.h"
 #include "RangedBulletRenderer.h"
+#include "ShieldRenderer.h"
 #include <vector>
 #include <string>
 #include <unordered_map>
@@ -111,6 +112,7 @@ private:
 
 	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
 	RangedBulletRenderer m_rangedBulletRenderer;
+	ShieldRenderer m_shieldRenderer;
 
 	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
 	void  DrawXpOrbs() const;
