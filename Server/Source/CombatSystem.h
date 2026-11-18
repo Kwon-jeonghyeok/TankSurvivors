@@ -107,9 +107,9 @@ private:
         std::array<float, 3> pos;
     };
 
-    std::vector<ShieldPose> m_shieldPoses;
-    std::vector<PendingBurst> m_pendingBursts;
-    std::vector<Projectile> m_projectiles;
-    std::vector<RangedBullet> m_rangedBullets;
-    std::uint32_t           m_nextProjectileId = 1;
+    std::vector<ShieldPose>     m_shieldPoses;
+    std::vector<PendingBurst>   m_pendingBursts;
+    std::vector<Projectile>     m_projectiles;
+    std::vector<RangedBullet>   m_rangedBullets;
+    std::uint32_t               m_nextProjectileId = 1;
 };

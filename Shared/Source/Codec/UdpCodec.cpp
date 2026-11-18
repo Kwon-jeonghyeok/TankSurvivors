@@ -242,6 +242,37 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			break;
 		}
+		case msg_ShieldState:
+		{
+			const auto* snapshot = static_cast<const ShieldSnapshot*>(pData);
+			if (snapshot == nullptr || snapshot->count < 0 || snapshot->count > GAME_MAX_SHIELDS)
+				return 0;
+
+			m_Size = static_cast<std::uint16_t>(
+				SHIELD_STATE_HEADER_SIZE + snapshot->count * SHIELD_STATE_ENTRY_SIZE);
+			resultStr.resize(m_Size);
+			ByteWriter writer(&resultStr[0], m_Size);
+			writer.WriteU32(snapshot->serverTick);
+			writer.WriteU8(static_cast<std::uint8_t>(snapshot->count));
+			for (int i = 0; i < snapshot->count; ++i)
+			{
+				const ShieldPose& shield = snapshot->shields[i];
+				if (shield.shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER)
+					return 0;
+
+				writer.WriteU32(shield.ownerPlayerId);
+				writer.WriteU8(shield.shieldIndex);
+				for (float pos : shield.pos)
+					writer.WriteF32(pos);
+				writer.WriteF32(shield.yaw);
+			}
+			if (!writer.Ok())
+				return 0;
+
+			pResult = new char[m_Size];
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			break;
+		}
 		default:
 		{
 			returnSize = 0;
@@ -259,7 +290,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 };
 
 
-bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//ÇöÀç msg_UserInput¿¡ ´ëÇÑ Ã³¸® ¾øÀ½
+bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)
 {
 	try
 	{
@@ -351,6 +382,38 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)		//Ç
 
 			decoded.m_Type = EntityType::Projectile;
 			pOutput = new MsgProjectileDisp(decoded);
+			return true;
+		}
+		case msg_ShieldState:
+		{
+			if (pInput == nullptr)
+				return false;
+
+			ShieldSnapshot decoded{};
+			ByteReader header(pInput, SHIELD_STATE_HEADER_SIZE);
+			std::uint8_t count = 0;
+			if (!header.ReadU32(decoded.serverTick) || !header.ReadU8(count) ||
+				count > GAME_MAX_SHIELDS)
+				return false;
+
+			// The caller has verified the received size against the count.
+			ByteReader reader(pInput + SHIELD_STATE_HEADER_SIZE, count * SHIELD_STATE_ENTRY_SIZE);
+			decoded.count = count;
+			for (int i = 0; i < decoded.count; ++i)
+			{
+				ShieldPose& shield = decoded.shields[i];
+				if (!reader.ReadU32(shield.ownerPlayerId) || !reader.ReadU8(shield.shieldIndex) ||
+					shield.shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER)
+					return false;
+
+				for (float& pos : shield.pos)
+					reader.ReadF32(pos);
+				reader.ReadF32(shield.yaw);
+			}
+			if (!reader.Ok())
+				return false;
+
+			pOutput = new ShieldSnapshot(decoded);
 			return true;
 		}
 		default:
