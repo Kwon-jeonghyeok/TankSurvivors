@@ -129,6 +129,7 @@
     <ClInclude Include="Source\MyStruct.h" />
     <ClInclude Include="Source\MyUtils.h" />
     <ClInclude Include="Source\RangedBullet.h" />
+    <ClInclude Include="Source\SnapshotBuffer.h" />
     <ClInclude Include="Source\RangedBulletRenderer.h" />
     <ClInclude Include="Source\Stage.h" />
     <ClInclude Include="Source\Tank.h" />

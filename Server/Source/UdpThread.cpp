@@ -70,10 +70,10 @@ int UdpNetwork::Run()
 		FD_ZERO(&rset);
 		FD_SET(sock, &rset);
 
-		// select() — 최대 10ms 대기
+		// select() — 최대 1ms 대기
 		timeval timeout;
 		timeout.tv_sec = 0;
-		timeout.tv_usec = 10 * 1000;
+		timeout.tv_usec = 1 * 1000;      // [11/17] 10ms → 1ms: 메인이 넣은 송신 요청을 늦게 보내지 않도록 (최대 10ms 지연 → 1ms)
 		retval = select(0, &rset, NULL, NULL, &timeout);
 		if (retval == SOCKET_ERROR)
 		{
@@ -82,7 +82,7 @@ int UdpNetwork::Run()
 			break;
 		}
 		if (retval == 0)
-			continue;                      // 10ms 동안 도착한 패킷 없음
+			continue;                      // 1ms 동안 도착한 패킷 없음
 
 		if (FD_ISSET(sock, &rset))
 			ReceivePackets();

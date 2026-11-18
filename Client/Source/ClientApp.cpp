@@ -1,4 +1,6 @@
 #include "ClientApp.h"          // winsock 계열을 먼저 (ClientNet.h → NetInterface.h)
+#include "Net/NetClock.h"       // [11/17] NetNowMs (프레임 예약)
+#include "Net/NetError.h"       // net::Log
 #include <iostream>
 #include <vector>
 #include <string>
@@ -65,6 +67,7 @@ bool ClientApp::Init(int argc, char** argv)
 	//--- GLEW 초기화하기
 	glewExperimental = GL_TRUE;
 	glewInit();
+	SetupFramePacing();                     // [11/17] 수직 동기화가 되면 모니터 박자로, 안 되면 60fps 타이머로
 	//--- 세이더 읽어와서 세이더 프로그램 만들기: 사용자 정의함수 호출
 	make_vertexShaders(); //--- 버텍스 세이더 만들기
 	make_fragmentShaders(); //--- 프래그먼트 세이더 만들기
@@ -91,6 +94,7 @@ bool ClientApp::Init(int argc, char** argv)
 	glutSpecialUpFunc(OnSpecialKeyUp);
 	glutMouseFunc(OnMouse);
 	glutPassiveMotionFunc(OnPassiveMotion);
+	glutMotionFunc(OnPassiveMotion);        // [11/17] 버튼을 누른 채 움직일 때도 같은 처리 (없으면 클릭 중엔 중앙 고정이 안 돼 커서가 창 밖으로 나감)
 	glutCloseFunc(OnClose);
 	glutTimerFunc(0, OnTimer, 0);
 	return true;
@@ -116,7 +120,13 @@ int ClientApp::Run()
 // =============================================================================
 // GLUT 콜백 진입점
 // =============================================================================
-void ClientApp::OnDisplay()                                   { if (s_instance) s_instance->Display(); }
+void ClientApp::OnDisplay()
+{
+	if (!s_instance) return;
+	const double t0 = NetNowMs();
+	s_instance->Display();                  // 그리기 + glutSwapBuffers
+	s_instance->m_world.NoteFrameCost(0.0, NetNowMs() - t0);   // [11/17] 측정
+}
 void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
 void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
 void ClientApp::OnKeyboardUp(unsigned char key, int, int)     { if (s_instance) s_instance->KeyboardUp(key); }
@@ -124,7 +134,13 @@ void ClientApp::OnSpecialKey(int, int, int)                   { glutPostRedispla
 void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedisplay(); }
 void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
-void ClientApp::OnTimer(int)                                  { if (s_instance) s_instance->Timer(); }
+void ClientApp::OnTimer(int)
+{
+	if (!s_instance) return;
+	const double t0 = NetNowMs();
+	s_instance->Timer();                    // 네트워크 처리 + 게임 갱신
+	s_instance->m_world.NoteFrameCost(NetNowMs() - t0, 0.0);   // [11/17] 측정
+}
 
 void ClientApp::OnClose()
 {
@@ -309,6 +325,10 @@ void ClientApp::DrawPlay()
 		SetProjMatMain();
 	}
 
+	// [11/17] 구간별 그리기 시간 측정 (끊김 원인 찾기용, 5초마다 [그리기] 로그)
+	double secT = NetNowMs();
+	auto lap = [&](int i) { const double t = NetNowMs(); NoteDrawSection(i, t - secT); secT = t; };
+
 	// 1. 지형 및 객체 렌더링
 	glUseProgram(mainShader);
 	glUniformMatrix4fv(glGetUniformLocation(mainShader, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
@@ -318,13 +338,22 @@ void ClientApp::DrawPlay()
 	glUniform3fv(glGetUniformLocation(mainShader, "viewPos"), 1, glm::value_ptr(cameraPos));
 	glUniform3fv(glGetUniformLocation(mainShader, "lightColor"), 1, glm::value_ptr(lightColor));
 
-	glBindVertexArray(cubeVAO);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, grassTexture);
 
 	GLint modelLoc = glGetUniformLocation(mainShader, "model");
 	GLint uvScaleLoc = glGetUniformLocation(mainShader, "uvScale");
 
+	if (terrainVertexCount > 0) {
+		// [11/17] 합친 지형 메시: 위치·UV 가 정점에 이미 적용돼 있어 모델 행렬·uvScale 은 기본값으로 한 번만 그림
+		const glm::mat4 identity(1.0f);
+		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
+		glUniform2f(uvScaleLoc, 1.0f, 1.0f);
+		glBindVertexArray(terrainVAO);
+		glDrawArrays(GL_TRIANGLES, 0, terrainVertexCount);
+	}
+	else {
+	glBindVertexArray(cubeVAO);
 	for (const auto& chunk : renderList) {
 		glm::mat4 model = glm::mat4(1.0f);
 		float h = (float)chunk.height;
@@ -338,11 +367,14 @@ void ClientApp::DrawPlay()
 		glUniform2f(uvScaleLoc, chunk.w * 0.5f, chunk.d * 0.5f);
 		glDrawArrays(GL_TRIANGLES, 0, 36);
 	}
+	}
+	lap(0);                                  // 지형
 
 	if (myTank) {
 		myTank->DrawAllPart("main");
 		DrawRemoteTanks();
 	}
+	lap(1);                                  // 탱크
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Draw("main");
@@ -356,12 +388,15 @@ void ClientApp::DrawPlay()
 	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
 		entry.second.Draw("main");
 	}
+	lap(2);                                  // 몬스터
 	for (const auto& entry : m_world.GetRangedBullets()) {
 		const auto& pos = entry.second.GetRenderPosition();
 		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
 	DrawXpOrbs();                            // [11/17] 경험치구
+	lap(3);                                  // 원거리 탄·구슬
 	m_effects.Draw();                        // [11/15] 포탄·파티클
+	lap(4);                                  // 포탄·파티클
 
 	if (myBoss) {
 		myBoss->Draw("main");
@@ -374,6 +409,8 @@ void ClientApp::DrawPlay()
 			r->Draw("main");
 		}
 	}
+
+	lap(5);                                  // 보스·스테이지·얼음
 
 	// 2. 스카이박스 렌더링
 	glDepthFunc(GL_LEQUAL);
@@ -391,6 +428,8 @@ void ClientApp::DrawPlay()
 	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
+
+	lap(6);                                  // 하늘
 
 	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
 	const bool netRound = m_world.HasRound();
@@ -427,7 +466,12 @@ void ClientApp::DrawPlay()
 		if (const WorldPlayer* me = m_world.FindLocalPlayer())
 			DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
 	}
-	glutSwapBuffers();
+	lap(7);                                  // UI (글자·바)
+	{
+		const double tSwap = NetNowMs();      // [11/17] 화면 교체 시간 (길면 GPU 가 그리기를 못 따라가는 것)
+		glutSwapBuffers();
+		m_world.NoteSwapCost(NetNowMs() - tSwap);
+	}
 }
 
 // =============================================================================
@@ -659,19 +703,57 @@ void ClientApp::Timer()
 
 	if (m_currentScene != SceneState::Play) {
 		glutPostRedisplay();
-		glutTimerFunc(16, OnTimer, 0);
+		ScheduleNextFrame();
 		return;
 	}
 	if (gIsRunning) {                       // 기존과 같이 gIsRunning 이 꺼지면 타이머를 다시 걸지 않음
 		UpdatePlay();
 		glutPostRedisplay();
-		glutTimerFunc(16, OnTimer, 0);
+		ScheduleNextFrame();
 	}
+}
+
+// [11/17] 다음 프레임 예약: "다음 프레임 예정 시각" 까지 남은 시간만큼만 기다린다
+//   예전: glutTimerFunc(16) → 한 프레임 = 갱신·그리기 시간 + 16ms (약 22~26ms)
+//         → 수직 동기화(60Hz)에 걸리면 16.7ms·33.3ms 프레임이 섞여 평균 27ms, 화면이 들쭉날쭉 (측정: 25ms 넘은 프레임 87/186)
+//   지금: 예정 시각을 16.7ms 씩 더해 가므로 처리 시간과 관계없이 평균 60fps (서버 고정 틱과 같은 방식)
+void ClientApp::ScheduleNextFrame()
+{
+	constexpr double FRAME_MS = 1000.0 / 60.0;
+	const double now = NetNowMs();
+
+	// 수직 동기화 중이면 화면 교체(glutSwapBuffers)가 모니터 박자에 맞춰 기다려 주므로 바로 다음 프레임.
+	//   타이머로 따로 쉬면 타이머와 모니터 두 박자가 어긋나 가끔 한 프레임씩 밀린다
+	//   (측정: 타이머 방식에서 그리기 7.5ms 인데도 25ms 넘은 프레임 47/301, 그중 화면 교체 대기 6.8ms)
+	if (m_vsync) {
+		// 드라이버 설정으로 실제로는 수직 동기화가 안 걸리면 프레임이 아주 짧아진다 → 타이머 방식으로 전환
+		if (m_lastScheduleMs > 0.0 && now - m_lastScheduleMs < 3.0) {
+			if (++m_shortFrames > 60) {
+				m_vsync = false;
+				net::Log("ClientApp", "수직 동기화가 동작하지 않음 (드라이버 설정) → 60fps 타이머로 전환");
+			}
+		}
+		else if (m_shortFrames > 0) {
+			--m_shortFrames;
+		}
+		m_lastScheduleMs = now;
+		if (m_vsync) {
+			glutTimerFunc(0, OnTimer, 0);
+			return;
+		}
+	}
+
+	if (m_nextFrameMs == 0.0 || now - m_nextFrameMs > FRAME_MS * 3)
+		m_nextFrameMs = now;                // 처음이거나 크게 밀렸으면(창 이동 등) 지금부터 다시
+	m_nextFrameMs += FRAME_MS;
+
+	const double wait = m_nextFrameMs - now;
+	glutTimerFunc(wait > 1.0 ? static_cast<unsigned int>(wait) : 0, OnTimer, 0);
 }
 
 void ClientApp::UpdatePlay()
 {
-	m_world.Interpolate(GetTickCount64());   // 서버 위치 → 이번 프레임에 그릴 위치
+	m_world.Interpolate();                   // 서버 위치 → 이번 프레임에 그릴 위치 ([11/17] 서버 틱 기준)
 	// 내 탱크: 서버 위치를 따라감 (판이 없으면 = 서버 없이 혼자 시작하면 기존처럼 로컬 이동)
 	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
 		if (myTank)
@@ -930,4 +1012,40 @@ void ClientApp::DrawXpOrbs() const
 		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
 			color, scale, t * SPIN_SPEED, "main");
 	}
+}
+
+// [11/17] 프레임 박자 정하기: 수직 동기화(wglSwapIntervalEXT(1))가 되면 모니터 주사율에 맞춰 그리고,
+//   안 되면 ScheduleNextFrame 의 60fps 타이머로 맞춘다
+//   (지형이 느릴 때(46ms) 켰다가 더 나빠져 껐었으나, 지형 메시 합치기 뒤에는 그리기가 7ms 안쪽이라 다시 켬)
+void ClientApp::SetupFramePacing()
+{
+	typedef BOOL(WINAPI* SwapIntervalFn)(int);
+	SwapIntervalFn swapInterval = reinterpret_cast<SwapIntervalFn>(wglGetProcAddress("wglSwapIntervalEXT"));
+	m_vsync = (swapInterval != nullptr) && swapInterval(1);
+	net::Log("ClientApp", "화면 프레임: %s", m_vsync ? "수직 동기화 (모니터 주사율)" : "60fps 타이머");
+}
+
+// [11/17] 구간별 그리기 시간: 5초 동안 구간마다 최대값을 모아 한 줄로 출력
+void ClientApp::NoteDrawSection(int index, double ms)
+{
+	if (index < 0 || index >= DRAW_SECTION_COUNT)
+		return;
+	if (ms > m_drawSectionMax[index])
+		m_drawSectionMax[index] = ms;
+	if (index != DRAW_SECTION_COUNT - 1)
+		return;
+
+	const double now = NetNowMs();
+	if (m_drawSectionLogMs == 0.0)
+		m_drawSectionLogMs = now;
+	if (now - m_drawSectionLogMs < 5000.0)
+		return;
+
+	const double* m = m_drawSectionMax;
+	net::Log("ClientApp", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 포탄 %zu, 파티클 %zu",
+		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
+		m_world.GetMonsters().size(), m_world.GetRangedBullets().size(), m_world.GetXpOrbs().size(),
+		m_effects.GetShellCount(), m_effects.GetParticleCount());
+	for (int i = 0; i < DRAW_SECTION_COUNT; ++i) m_drawSectionMax[i] = 0.0;
+	m_drawSectionLogMs = now;
 }

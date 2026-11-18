@@ -5,6 +5,7 @@
 #include "Codec/Protocol.h"      // MsgBaseline
 #include "MyStruct.h"
 #include "MyUtils.h"
+#include "Net/NetClock.h"       // [11/17] NetNowMs
 
 void ClientWorld::SetLocalPlayerId(int playerId)
 {
@@ -23,6 +24,8 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
+	m_clock.Reset();                       // [11/17] 새 판: 서버 틱이 다시 시작될 수 있음
+	m_stats = InterpStats{};
 
 	for (int i = 0; i < baseline.m_playerCount; i++)
 	{
@@ -34,7 +37,10 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		p.hp = src.hp;
 		for (int k = 0; k < 3; k++) p.latest.pos[k] = src.pos[k];   // 시작 위치를 첫 POSE 로 취급
 		p.latest.yaw = src.yaw;
-		p.prev = p.latest;
+		interp::Snap seed;
+		for (int k = 0; k < 3; k++) seed.pos[k] = src.pos[k];
+		seed.yawDeg = src.yaw;
+		p.poses.Seed(seed);                  // 첫 POSE 가 오면 버려지는 임시 값
 		for (int k = 0; k < 3; k++) p.renderPos[k] = p.latest.pos[k];
 		p.renderYaw = p.latest.yaw;
 
@@ -46,7 +52,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		m_baselineId, m_players.size(), m_localPlayerId);
 }
 
-bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
+bool ClientWorld::ApplyPose(const PoseSnapshot& snap, double recvMs)
 {
 	if (m_baselineId == 0)
 		return false;                        // BASELINE(TCP)보다 POSE(UDP)가 먼저 온 경우
@@ -54,6 +60,8 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 		return false;                        // 이미 반영한 시점보다 과거
 
 	m_lastServerTick = snap.serverTick;
+	m_clock.OnSample(snap.serverTick, recvMs);   // [11/17] 서버 틱 ↔ 내 시계
+	OnPoseArrivalStats(snap.serverTick, recvMs);
 
 	for (int i = 0; i < snap.count; i++)
 	{
@@ -62,48 +70,52 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs)
 		if (p == nullptr)
 			continue;                        // 이번 판 목록에 없는 ID (무시)
 
-		p->prev = p->latest;                 // 한 칸씩 밀기: prev ← latest ← 새 값
 		p->latest.serverTick = snap.serverTick;
 		for (int k = 0; k < 3; k++) p->latest.pos[k] = e.pos[k];
 		p->latest.yaw = e.yaw;
-		p->latest.recvMs = recvMs;           // 보간 진행률 계산용
+		p->latest.recvMs = recvMs;
+
+		interp::Snap s;                      // [11/17] 버퍼에 쌓기 (틱 오름차순, 오래된 것부터 밀려남)
+		s.tick = snap.serverTick;
+		for (int k = 0; k < 3; k++) s.pos[k] = e.pos[k];
+		s.yawDeg = e.yaw;
+		p->poses.Push(s);
 		p->lastInputSeq = e.lastInputSeq;
 	}
 	return true;
 }
 
 bool ClientWorld::ApplyMonsterPose(
-	const MonsterPose& pose, std::uint64_t recvMs)
+	const MonsterPose& pose)
 {
 	if (!HasRound())
 		return false;
 
 	const auto it = m_monsters.find(pose.monsterId);
 	if (it != m_monsters.end())
-		return it->second.ApplyPose(pose, recvMs);
+		return it->second.ApplyPose(pose);
 
 	// [11/15] 이미 삭제(처치)된 몬스터의 늦은 UDP 상태 → 되살리지 않음
 	if (m_removedMonsterIds.count(pose.monsterId))
 		return false;
 
-	return CreateMonster(pose, recvMs) != nullptr;
+	return CreateMonster(pose) != nullptr;
 }
 
 void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
-	const std::array<float, 3>& pos, std::uint64_t recvMs)
+	const std::array<float, 3>& pos)
 {
 	auto it = m_rangedBullets.find(projectileId);
 	if (it == m_rangedBullets.end())
 		return;
 
-	it->second.ApplyPose(serverTick, pos, recvMs);
+	it->second.ApplyPose(serverTick, pos);
 }
 
-Monster* ClientWorld::CreateMonster(const MonsterPose& pose, std::uint64_t recvMs)
+Monster* ClientWorld::CreateMonster(const MonsterPose& pose)
 {
-	auto* model = new Model{};
-	read_obj_file("monster.obj", model);
-	auto result = m_monsters.try_emplace(pose.monsterId, model, pose, recvMs);
+	// [11/17] 모델은 Monster 가 공유 메시로 한 번만 읽는다 (예전: 생성마다 monster.obj 읽기 + 이미 있는 ID 면 Model 누수)
+	auto result = m_monsters.try_emplace(pose.monsterId, pose);
 	return result.second ? &result.first->second : nullptr;
 }
 
@@ -138,7 +150,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 			pose.serverTick = e.serverTick;
 			pose.type = static_cast<std::uint8_t>(e.value);
 			for (int k = 0; k < 3; k++) pose.pos[k] = e.pos[k];
-			CreateMonster(pose, now);
+			CreateMonster(pose);
 		}
 		break;
 
@@ -155,7 +167,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	case CombatEventKind::EnemyFire:
 		if (aboutProjectile) {
 			const std::array<float, 3> spawnPos{ e.pos[0], e.pos[1], e.pos[2] };
-			m_rangedBullets.try_emplace(e.projectileId, e.serverTick, spawnPos, now);
+			m_rangedBullets.try_emplace(e.projectileId, e.serverTick, spawnPos);
 		}
 		break;
 
@@ -231,51 +243,87 @@ void ClientWorld::TakeCombatEvents(std::vector<CombatEvent>& out)
 	m_pendingEffects.clear();
 }
 
-// a → b 로 t(0~1) 만큼 회전한 각도. 각도는 도(0~360)이고 짧은 쪽으로 돈다
-static float LerpAngleDeg(float a, float b, float t)
+void ClientWorld::Interpolate()
 {
-	float diff = std::fmod(b - a, 360.0f);   // -360 ~ 360
-	if (diff > 180.0f)  diff -= 360.0f;      // 예: 1 - 359 = -358 → +2
-	if (diff < -180.0f) diff += 360.0f;
+	// [11/17] RENDER_DELAY_MS 만큼 과거의 서버 틱을 그린다 (아직 패킷이 없으면 가장 새 값)
+	const double nowMs = NetNowMs();
+	const double renderTick = m_clock.Valid() ? m_clock.RenderTick(nowMs) : 1e12;
+	const std::uint64_t flashNowMs = GetTickCount64();     // 피격 깜빡임은 기존 시계 그대로
 
-	float r = a + diff * t;
-	if (r < 0.0f)    r += 360.0f;             // 다시 0~360 으로
-	if (r >= 360.0f) r -= 360.0f;
-	return r;
-}
-
-void ClientWorld::Interpolate(std::uint64_t nowMs)
-{
+	bool localStarved = false;
 	for (WorldPlayer& p : m_players)
 	{
-		const PoseSample& a = p.prev;
-		const PoseSample& b = p.latest;
-
-		// t: prev → latest 사이 진행률. 기본은 1 (= latest 그대로)
-		float t = 1.0f;
-		if (a.recvMs != 0 && b.recvMs > a.recvMs && nowMs >= b.recvMs)
-		{
-			const float interval = (float)(b.recvMs - a.recvMs);   // 두 POSE 가 도착한 간격
-			t = (float)(nowMs - b.recvMs) / interval;              // latest 도착 후 지난 비율
-			if (t > 1.0f) t = 1.0f;                                // 다음 POSE 가 늦어도 latest 에서 멈춤
-		}
-
-		for (int k = 0; k < 3; k++)
-			p.renderPos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * t;
-		p.renderYaw = LerpAngleDeg(a.yaw, b.yaw, t);
+		std::array<float, 3> pos{ p.renderPos[0], p.renderPos[1], p.renderPos[2] };
+		float yaw = p.renderYaw;
+		const bool ok = p.poses.Sample(renderTick, pos, yaw);
+		for (int k = 0; k < 3; k++) p.renderPos[k] = pos[k];
+		p.renderYaw = yaw;
+		if (p.isLocal && !ok) localStarved = true;
 	}
 
-	// Monster 위치 보간
 	for (auto& entry : m_monsters)
-	{
-		entry.second.Interpolate(nowMs);
-	}
+		entry.second.Interpolate(renderTick, flashNowMs);
 
-	// 원거리 Monster 의 bullet 위치 보간
 	for (auto& entry : m_rangedBullets)
+		entry.second.Interpolate(renderTick);
+
+	if (HasRound() && m_clock.Valid())
+		OnFrameStats(nowMs, localStarved);
+}
+
+// [11/17] 측정: POSE 도착 간격 (UDP 스레드가 받은 순간 기준)
+void ClientWorld::OnPoseArrivalStats(std::uint32_t serverTick, double recvMs)
+{
+	InterpStats& s = m_stats;
+	if (s.lastPoseRecvMs > 0.0)
 	{
-		entry.second.Interpolate(nowMs);
+		const double gap = recvMs - s.lastPoseRecvMs;
+		s.sumGap += gap;
+		if (gap < s.minGap) s.minGap = gap;
+		if (gap > s.maxGap) s.maxGap = gap;
+		++s.poseCount;
+		const std::uint32_t tickGap = serverTick - s.lastPoseTick;
+		if (tickGap > s.maxTickGap) s.maxTickGap = tickGap;   // 2 이상 = 중간 POSE 손실
 	}
+	s.lastPoseRecvMs = recvMs;
+	s.lastPoseTick = serverTick;
+}
+
+// [11/17] 측정: 5초마다 로그. "버퍼 부족" 이 0 에 가까우면 끊김 없음
+void ClientWorld::OnFrameStats(double nowMs, bool starved)
+{
+	InterpStats& s = m_stats;
+	if (s.windowStartMs == 0.0) s.windowStartMs = nowMs;
+	++s.frames;
+	if (starved) ++s.starvedFrames;
+	if (s.lastFrameMs > 0.0)
+	{
+		const double frameGap = nowMs - s.lastFrameMs;
+		s.sumFrame += frameGap;
+		if (frameGap > s.maxFrame) s.maxFrame = frameGap;
+		if (frameGap > 25.0) ++s.longFrames;
+	}
+	s.lastFrameMs = nowMs;
+
+	if (nowMs - s.windowStartMs < 5000.0)
+		return;
+
+	if (s.poseCount > 0)
+		net::Log("ClientWorld", "[보간] POSE 도착 간격 평균 %.1f / 최소 %.1f / 최대 %.1f ms (%d개, 최대 틱 간격 %u) | 버퍼 부족 %d / %d 프레임 (지연 %.0fms)",
+			s.sumGap / s.poseCount, s.minGap, s.maxGap, s.poseCount, s.maxTickGap,
+			s.starvedFrames, s.frames, interp::RENDER_DELAY_MS);
+	if (s.frames > 1)
+		net::Log("ClientWorld", "[프레임] 간격 평균 %.1f / 최대 %.1f ms, 25ms 넘은 프레임 %d개 | 갱신 최대 %.1f ms, 그리기 최대 %.1f ms (그중 화면 교체 %.1f ms)",
+			s.sumFrame / (s.frames - 1), s.maxFrame, s.longFrames, s.maxUpdateMs, s.maxDrawMs, s.maxSwapMs);
+
+	const double lastRecv = s.lastPoseRecvMs;
+	const std::uint32_t lastTick = s.lastPoseTick;
+	const double lastFrame = s.lastFrameMs;
+	s = InterpStats{};
+	s.lastPoseRecvMs = lastRecv;           // 간격 측정은 이어서
+	s.lastPoseTick = lastTick;
+	s.lastFrameMs = lastFrame;
+	s.windowStartMs = nowMs;
 }
 
 void ClientWorld::Clear()
@@ -290,6 +338,8 @@ void ClientWorld::Clear()
 	m_lobby.clear();
 	m_baselineId = 0;
 	m_lastServerTick = 0;
+	m_clock.Reset();                       // [11/17]
+	m_stats = InterpStats{};
 	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다
 }
 

@@ -454,8 +454,7 @@ GLuint CreateShaderProgram(const char* vsFile, const char* fsFile) {
 	glDeleteShader(vs); glDeleteShader(fs);
 	return program;
 }
-void SetupObjects() {
-	float cubeVertices[] = {
+static const float kCubeVertices[] = {   // [11/17] 지형 메시 합치기에서도 쓰려고 함수 밖으로 (내용 그대로)
 		// Pos                 // Normal           // TexCoords
 		-0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 0.0f, 0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 0.0f, 0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 1.0f,
 		0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 1.0f, -0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 1.0f, -0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 0.0f,
@@ -470,9 +469,11 @@ void SetupObjects() {
 		-0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 1.0f, 0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 1.0f, 0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 0.0f,
 		 0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 0.0f, -0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 0.0f, -0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 1.0f
 	};
+
+void SetupObjects() {
 	glGenVertexArrays(1, &cubeVAO); glGenBuffers(1, &cubeVBO);
 	glBindVertexArray(cubeVAO); glBindBuffer(GL_ARRAY_BUFFER, cubeVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVertices), cubeVertices, GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(kCubeVertices), kCubeVertices, GL_STATIC_DRAW);
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0); glEnableVertexAttribArray(0);
 	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float))); glEnableVertexAttribArray(1);
 	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float))); glEnableVertexAttribArray(2);
@@ -542,6 +543,61 @@ void BuildRenderList() {
 		}
 	}
 	std::cout << "Map optimized! Render chunks: " << renderList.size() << std::endl;
+	BuildTerrainMesh();                     // [11/17] 덩어리들을 큰 메시 하나로 합침
+}
+
+// =============================================================================
+// [11/17] 지형 메시 합치기
+//   예전: renderList 의 덩어리(약 3만 개)마다 행렬·UV 를 올리고 glDrawArrays 를 한 번씩 → 매 프레임 그리기 명령 3만 번
+//         (측정: 지형 그리기만 최대 46ms → 화면이 30fps 아래로 떨어지고 끊김)
+//   지금: 맵을 만들 때 덩어리마다 정육면체 정점을 미리 옮기고 키워(모델 행렬·uvScale 을 정점에 미리 적용)
+//         VBO 하나에 담아 두고, 매 프레임 glDrawArrays 한 번으로 그린다. 모양·텍스처는 예전과 같음
+//   - 정육면체의 아랫면(y=-1, 땅 밑이라 보이지 않음)은 넣지 않아 정점 수를 줄임 (덩어리당 30개)
+//   - 판마다 새 지형이면 이전 버퍼를 지우고 다시 만든다
+// =============================================================================
+GLuint  terrainVAO = 0, terrainVBO = 0;
+GLsizei terrainVertexCount = 0;
+
+void BuildTerrainMesh() {
+	if (terrainVBO) { glDeleteBuffers(1, &terrainVBO); terrainVBO = 0; }
+	if (terrainVAO) { glDeleteVertexArrays(1, &terrainVAO); terrainVAO = 0; }
+	terrainVertexCount = 0;
+
+	constexpr int FLOATS = 8;                       // 위치3 + 노말3 + UV2 (kCubeVertices 와 같은 배치)
+	constexpr int CUBE_VERTS = 36;
+	std::vector<float> data;
+	data.reserve(renderList.size() * 30 * FLOATS);
+
+	for (const auto& chunk : renderList) {
+		// DrawPlay 의 예전 모델 행렬과 같은 값
+		const float h = (float)chunk.height;
+		const float totalH = h + 1.0f;
+		const float centerY = (h / 2.0f) - 0.5f;
+		const float sx = chunk.w * BLOCK_SIZE, sy = totalH, sz = chunk.d * BLOCK_SIZE;
+		const float uvx = chunk.w * 0.5f, uvy = chunk.d * 0.5f;    // 예전 uvScale
+
+		for (int v = 0; v < CUBE_VERTS; ++v) {
+			const float* c = &kCubeVertices[v * FLOATS];
+			if (c[4] < -0.5f) continue;                // 아랫면 (노말 y = -1) 은 넣지 않음
+			data.push_back(chunk.x + c[0] * sx);
+			data.push_back(centerY + c[1] * sy);
+			data.push_back(chunk.z + c[2] * sz);
+			data.push_back(c[3]); data.push_back(c[4]); data.push_back(c[5]);   // 축 방향 노말은 늘려도 방향 그대로
+			data.push_back(c[6] * uvx);
+			data.push_back(c[7] * uvy);
+		}
+	}
+
+	glGenVertexArrays(1, &terrainVAO); glGenBuffers(1, &terrainVBO);
+	glBindVertexArray(terrainVAO); glBindBuffer(GL_ARRAY_BUFFER, terrainVBO);
+	glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(float), data.data(), GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)0); glEnableVertexAttribArray(0);
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)(3 * sizeof(float))); glEnableVertexAttribArray(1);
+	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)(6 * sizeof(float))); glEnableVertexAttribArray(2);
+	glBindVertexArray(0);
+
+	terrainVertexCount = (GLsizei)(data.size() / FLOATS);
+	std::cout << "Terrain mesh: " << terrainVertexCount << " vertices (1 draw call)" << std::endl;
 }
 void InitMap(std::uint32_t seed) {
 	for (auto& row : mapHeight) {
