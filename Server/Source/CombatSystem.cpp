@@ -177,6 +177,46 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
     ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
     UpdatePendingBursts(tanks, monsters, serverTick, events);
+    UpdateShieldPoses(tanks, serverTick);
+}
+
+void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick)
+{
+    constexpr float TWO_PI = 6.28318530718f;
+    constexpr std::uint32_t SHIELD_REVOLUTION_TICKS = 2 * GAME_TICK_HZ;
+    constexpr float SHIELD_ORBIT_RADIUS = 2.0f;
+    constexpr float SHIELD_CENTER_HEIGHT = 1.0f;
+
+    // 서버 틱으로 기준 각도를 정해 방패 수가 달라져도 회전 속도를 유지한다.
+    const float baseAngle = TWO_PI *
+        static_cast<float>(serverTick % SHIELD_REVOLUTION_TICKS) / SHIELD_REVOLUTION_TICKS;
+
+    m_shieldPoses.clear();
+
+    for (const Tank& tank : tanks)
+    {
+        const int level = tank.GetShieldLevel();
+        if (!tank.IsAlive() || level == 0)
+            continue;
+
+        const int shieldCount = level + 1;
+        const float angleStep = TWO_PI / shieldCount;
+        const auto& tankPos = tank.GetState().pos;
+
+        // 원 한 바퀴를 방패 수로 나눠 탱크 주위에 등간격으로 배치한다.
+        for (int i = 0; i < shieldCount; ++i)
+        {
+            const float angle = baseAngle + angleStep * i;
+            m_shieldPoses.push_back({
+                tank.GetPlayerId(),
+                {
+                    tankPos[0] + SHIELD_ORBIT_RADIUS * std::cos(angle),
+                    tankPos[1] + SHIELD_CENTER_HEIGHT,
+                    tankPos[2] + SHIELD_ORBIT_RADIUS * std::sin(angle)
+                }
+            });
+        }
+    }
 }
 
 void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
@@ -517,6 +557,7 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
 
 void CombatSystem::Reset()
 {
+    m_shieldPoses.clear();
     m_pendingBursts.clear();
     m_projectiles.clear();
     m_rangedBullets.clear();

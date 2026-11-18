@@ -36,6 +36,9 @@ public:
     int GetMultishotLevel() const { return m_multishotLevel; }
     void SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
 
+    int GetShieldLevel() const { return m_shieldLevel; }
+    void SetShieldLevel(int level) { m_shieldLevel = std::clamp(level, 0, MAX_SHIELD_LEVEL); }
+
     // ---- 경험치 (11/17) ----
     int     GetXp() const { return m_state.xp; }
     int     GetLevel() const { return m_state.level; }
@@ -43,7 +46,7 @@ public:
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }
     std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }
 
-    PlayerState&        GetState() { return m_state; }
+    PlayerState&        GetState() { return m_state; }  
     const PlayerState&  GetState() const { return m_state; }
 
     float   GetForwardSpeed() const { return m_forwardSpeed; }
@@ -60,9 +63,11 @@ public:
 
 private:
     static constexpr int MAX_MULTISHOT_LEVEL = 3;
+    static constexpr int MAX_SHIELD_LEVEL = 3;
 
     PlayerState m_state;
     int m_multishotLevel = 0;
+    int m_shieldLevel = 0;
     bool m_hasInput = false;
 
     float m_forwardSpeed = 0.0f;

@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 #include <unordered_map>
@@ -64,6 +65,9 @@ private:
         const std::unordered_map<std::uint32_t, Monster>& monsters,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
+    // 이번 틱의 탱크 위치를 기준으로 공전하는 방패 좌표를 갱신한다.
+    void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
+
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
@@ -97,6 +101,13 @@ private:
         int remainingShots;
     };
 
+    struct ShieldPose
+    {
+        int ownerPlayerId;
+        std::array<float, 3> pos;
+    };
+
+    std::vector<ShieldPose> m_shieldPoses;
     std::vector<PendingBurst> m_pendingBursts;
     std::vector<Projectile> m_projectiles;
     std::vector<RangedBullet> m_rangedBullets;
