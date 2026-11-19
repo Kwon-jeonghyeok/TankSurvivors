@@ -86,7 +86,6 @@ public:
 	const std::unordered_map<std::uint32_t, RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
-	const std::uint32_t GetLastServerTick() const { return m_lastServerTick; }	//[11/18]
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 
@@ -113,12 +112,8 @@ private:
 	// [11/17] 경험치구 (dropId → 구슬)와 이미 주워진 구슬 ID (판이 바뀌면 비움)
 	std::unordered_map<std::uint32_t, XpOrb> m_xpOrbs;
 	std::unordered_set<std::uint32_t>        m_removedDropIds;
-	
-	//[11/18] 업그레이드 관련 임시(판이 바뀌면 비움).
-	std::vector<std::array<int,5>> lvlChoiceStash;					//Clear로 비움,TryGetChoice로 하나씩 빼냄
-	std::vector<std::array<int,3>> lvlUpStash;						  //Clear로 비움,TryGetUpgrade로 하나씩 빼냄
 
-	//[11/18]효과 상태 추가 필요? 뭐를 넣으려 했었지?
+	//아이템의 효과 상태 추가 필요
 
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)

@@ -118,6 +118,16 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
     }
     int mergednum = (num*8 +state.UList[(num-1)%3]);
 
+    int n = state.UList[(num - 1) % 3];
+    if (n <= 0 or n > 6) return false;
+    int lvl = state.upgrades[n - 1];
+    if (n <= 2 && lvl >= 3) return false;
+    else if (n == 3 && lvl >= 2) return false;
+    else if (lvl >= 4) return false;
+    state.upgrades[state.UList[(num - 1)%3] - 1]++;
+    net::Log("Progression", "증강 적용: playerId=%d,ulevel=%d, type=%d , 현재 (%d,%d,%d,%d,%d,%d)", state.playerId, ulevel, n, state.upgrades[0], state.upgrades[1], state.upgrades[2], state.upgrades[3], state.upgrades[4], state.upgrades[5]);
+    state.WaitSelection = false;
+
     CombatEvent e;
     e.kind = CombatEventKind::PlayerUpgrade;
     e.targetType = static_cast<std::uint8_t>(EntityType::Player);
@@ -128,11 +138,6 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
     e.pos[0] = state.pos[0]; e.pos[1] = state.pos[1]; e.pos[2] = state.pos[2];
     events.push_back(e);
 
-    state.upgrades[state.UList[(num - 1)%3] - 1]++;
-    net::Log("Progression", "증강 적용, %d,%d,%d", state.playerId, ulevel, state.UList[(num - 1) % 3]);
-    net::Log("Progression", "현재 (%d,%d,%d,%d,%d,%d)", state.upgrades[0], state.upgrades[1], state.upgrades[2], state.upgrades[3], state.upgrades[4], state.upgrades[5]);
-    state.WaitSelection = false;
-    //모든 증강 선택이 완료되지 않았으면 SetUpgradeSelection 재호출하여 다음 증강 목록 송신?
     return 1;
 }
 
@@ -143,6 +148,6 @@ void ProgressionSystem::Update(std::vector<Tank>& tanks, float deltaSeconds, std
         return;
 
     for (Tank& tank : tanks)
-        if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + 60*60 < serverTick)     //60s
+        if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + 60* SERVER_UPGRADECHOICE_WAIT_SECOND < serverTick)
             RandUpgrade(tank, serverTick,events);
 }

@@ -82,7 +82,7 @@ private:
 	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
 	void DrawRemoteTanks();
 
-	// [11-18] UI 업데이트
+	// [11/18] UI 업데이트
 	void LvlUpUIUpdate(std::uint32_t currTime);
 	void LvlUpUI_Init();
 
@@ -142,7 +142,7 @@ private:
 	int m_uVisualType;		//증강 선택지 시각적 state.
 	std::uint32_t m_uTimestamp;			//업그레이드 표시 소멸 시점.
 
-	//선택한 증강은 잠시 화면에 남았다가 사라진다. 이를 위한 예비책.
+	//선택한 증강이 잠시 화면에 남았다가 사라지는 동안 받는 증강 선택지.
 	bool m_uStashed;			//다음 나올 게 남았는지에 대한 여부.
 	int m_uNextSelList[3];		//다음 나올 시각적인 증강 선택지.
 	int m_uNextvisualLvl;		//다음 증강 선택지에 나타나는 레벨.

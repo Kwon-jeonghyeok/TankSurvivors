@@ -171,7 +171,7 @@ void ClientApp::StartPlay()
 	m_currentScene = SceneState::Play;
 	SetMouseLocked(true);                   // 게임 시작은 항상 고정 상태로
 
-	LvlUpUI_Init();	//[11-18] UI 초기화
+	LvlUpUI_Init();	//[11/18] UI 초기화
 }
 
 // =============================================================================
@@ -614,16 +614,23 @@ void ClientApp::KeyPlayDown(unsigned char key)
 		if (myTank) myTank->SetIsJumping(true);
 		break;
 	case '1':
-		if (myTank && m_uInput) m_uInput = false;
-		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(),m_uvisualLvl, 1, m_uSelList[0]);
+		if (myTank && m_uInput)
+		{
+			m_uInput = false;
+			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 1, m_uSelList[0]);
+		}
 		break;
 	case '2':
-		if (myTank && m_uInput) m_uInput = false;
-		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
+		if (myTank && m_uInput) {
+			m_uInput = false;
+			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
+		}
 		break;
 	case '3':
-		if (myTank && m_uInput) m_uInput = false;
-		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(),m_uvisualLvl, 3, m_uSelList[2]);
+		if (myTank && m_uInput) {
+			m_uInput = false;
+			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
+		}
 		break;
 	case 'q':
 		glutLeaveMainLoop();
@@ -847,7 +854,7 @@ void ClientApp::UpdatePlay()
 			glutSetCursor(GLUT_CURSOR_INHERIT);
 		}
 	}
-	//[11/18] 임시, 최적화 필요.
+	//[11/18] 선택지 UI 업데이트. 최적화 필요.
 	if (myTank&&m_uActive&&m_uVisualType>=selanim_select1)
 	{
 		LvlUpUIUpdate(GetTickCount64());
@@ -1018,7 +1025,7 @@ void ClientApp::ProcessCombatEffects()
 					m_uSelList[0] = (mergedData / 64) % 8;
 					m_uSelList[1] = (mergedData / 8) % 8;
 					m_uSelList[2] = mergedData % 8;
-					std::cout << "업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
 					m_uVisualType = selanim_idle;
 					m_uInput = true;
 				}
@@ -1028,7 +1035,7 @@ void ClientApp::ProcessCombatEffects()
 					m_uNextSelList[0] = (mergedData / 64) % 8;
 					m_uNextSelList[1] = (mergedData / 8) % 8;
 					m_uNextSelList[2] = mergedData % 8;
-					std::cout << "업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
 					m_uStashed = true;
 				}
 			}
@@ -1044,12 +1051,11 @@ void ClientApp::ProcessCombatEffects()
 			{
 				//m_uvisualLvl= (mergedData / 64) % 8;
 				m_uActive = true;
-				std::cout << "test : " << m_uSelList[(num-1)%3] << ", " << ",type:" << type << "\n";
 				m_uVisualType = selanim_select1+(num-1)%3;
-				std::cout << "업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
+				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
 				myTank->ApplyUpgrade(type);
 				m_uInput = false;					//입력 불가 상태
-				m_uTimestamp = GetTickCount64() + 2000;	//2s
+				m_uTimestamp = GetTickCount64() + 1500;	//1.5s
 			}
 			break;
 		}
@@ -1126,7 +1132,7 @@ void ClientApp::NoteDrawSection(int index, double ms)
 }
 
 // ==================== 
-// [11-18] UI가 특정 시간 이후 사라지도록...
+// [11/18] UI가 특정 시간 이후 사라지도록...
 // ====================
 void ClientApp::LvlUpUIUpdate(std::uint32_t currTime)
 {

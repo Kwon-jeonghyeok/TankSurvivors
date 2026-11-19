@@ -415,7 +415,6 @@ void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualSta
             color_text = glm::vec3(1, 0.67, 0);
         }
 
-        //std::cout << barX - (barW / 2) << " , " << barY<<"\n";
         DrawRect(barX-(barW/2), barY, barW, barH, color_barRim);                 // 테두리
         DrawRect(barX - (barW / 2) + 2, barY + 2, barW - 4, barH - 4, color_barFill);          // 내부
         if (animstate==selanim_idle||animstate==selanim_select1+i) RenderText(barX - 73.0f, barY + 39.0f, upgrText, GLUT_BITMAP_HELVETICA_18, color_text);

@@ -364,8 +364,6 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 			net::Log("GameServer", "»πµÊ: dropId=%u xp=%.0f by playerId=%u", e.targetId, e.value, e.sourceId);
 		else if (e.kind == CombatEventKind::PlayerXp)
 			net::Log("GameServer", "∞Ê«Ëƒ°: playerId=%u xp=%.0f Lv%u", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerSelection)
-			net::Log("GameServer", "º±≈√¡ˆ: playerId=%u Selections=%f", e.targetId, e.value);
 	}
 }
 

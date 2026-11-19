@@ -205,7 +205,7 @@ bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
     return false;
 }
 
-//[11-18] 클라이언트 증강 선택 시
+//[11/18] 클라이언트에서 증강 메세지가 왔을 때
 bool ServerWorld::AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std::uint32_t serverTick)
 {
     for (Tank& tank : m_tanks)
@@ -217,7 +217,7 @@ bool ServerWorld::AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std:
     }
     return false;
 }
-
+//업그레이드가 하나 이상 밀려 있는 경우
 void ServerWorld::TryAnotherUpgrade(PlayerId playerId, std::uint32_t serverTick)
 {
     for (Tank& tank : m_tanks)

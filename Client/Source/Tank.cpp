@@ -515,6 +515,6 @@ bool Tank::ApplyUpgrade(int n) {
     else if (lvl >= 4) return false;
 
     this->upgrades[n - 1]++;
-    std::cout<<"업그레이드 적용, 현재 [" << upgrades[0] << "," << upgrades[1] << "," << upgrades[2] << "," << upgrades[3] << "," << upgrades[4] << "," << upgrades[5] << "]\n";
+    std::cout<< "[Tank] LocalTank : Client 측 업그레이드 적용, 현재 [" << upgrades[0] << "," << upgrades[1] << "," << upgrades[2] << "," << upgrades[3] << "," << upgrades[4] << "," << upgrades[5] << "]\n";
     return 1;
 }

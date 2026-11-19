@@ -56,16 +56,7 @@ public:
 	bool CollisionWithStage(float x, float z);
 	void ApplyKnockback();
 	void Frozen();
-	// [11/18] 임시.
-	bool SetUpgradeSelection(bool active, int selection[3])
-	{
-		ifUpgrUI = active;
-		upgradeselection[0] = selection[0];
-		upgradeselection[1] = selection[1];
-		upgradeselection[2] = selection[2];
-	};
-	int* GetUpgradeSelection() { return upgradeselection; }	//[11/18] 수정 필요
-	bool IfUpgrUIActive() { return ifUpgrUI; }
+	// [11/18] 업그레이드 반영.
 	bool ApplyUpgrade(int n);
 
 private:

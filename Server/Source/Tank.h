@@ -20,9 +20,7 @@ struct PlayerState
     bool WaitSelection = false;     //[11/18]플레이어의 증강 선택을 기다리는 중인가?
     std::uint32_t SelectionTime = 0;//[11/18]마지막으로 증강 선택지를 출력했던 시점.
 
-    int upgrades[6] = {0,};			//[11/18]적용된 업그레이드 목록. 순서는 공격력,이동속도,체력,멀티샷,대쉬,회전방패 순.
-    bool isPstared=false;           //[11/18]
-    float pstarTime=0;			    //[11/18]pstarTime은 현재로썬 남은 지속시간. 구현 과정에서 종료 시간으로써 사용해야 할지도.
+    int upgrades[6] = {0,};			//[11/18]적용된 업그레이드 목록. 순서는 공격력,이동속도,체력,멀티샷,대쉬,회전방패 순
 };
 
 class Tank
