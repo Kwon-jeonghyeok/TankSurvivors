@@ -550,6 +550,10 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 		HandleActionRequestMessage(ev);
 		break;
 
+	case msg_UpgradeSelect:
+		HandleUpgradeSelectMessage(ev);
+		break;
+
 	default:
 		net::Log("GameServer", "id %d 메시지(type %u) %d바이트: %s",
 			ev.clientId, static_cast<unsigned int>(ev.msgType),
@@ -972,5 +976,36 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 	const int frameLen = BuildTcpFrame(msg_ActionRequest, payload, payloadLen, frame, sizeof(frame));
 	if (frameLen > 0)
 		SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+}
+
+
+// [11/18] 업그레이드 선택 관련 메세지
+void GameServer::HandleUpgradeSelectMessage(NetEvent& ev)
+{
+	if (ev.len != 6)
+	{
+		net::Log("GameServer", "UPGRADE_SELECT 길이 오류: clientId=%d, len=%d", ev.clientId, ev.len);
+		return;
+	}
+	MsgGeneral* decoded = nullptr;
+	const bool decodedOk = TcpCodecTryDecode(msg_UpgradeSelect, ev.data, decoded);
+	std::unique_ptr<MsgGeneral> message(decoded);
+	const auto* msg = dynamic_cast<const MsgUpgradeSelect*>(message.get());
+
+	if (!decodedOk || msg == nullptr)
+		return;
+	net::Log("GameServer", "UPGRADE_SELECT: %d, %d", msg->ulevel, msg->Choice);
+
+	// 게임 중인 참가자만
+	SessionState state;
+	int playerId = 0;
+	if (m_sessionManager.TryGetState(ev.clientId, state) && state == SessionState::InGame && m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
+	{
+		if (!m_world.AttemptUpgrade(playerId, msg->ulevel, msg->Choice,m_serverTick))
+		{
+			m_world.TryAnotherUpgrade(playerId, m_serverTick);
+				return;
+		}
+	}
 }
 // ============================================================

@@ -322,8 +322,6 @@ void ClientNet::ProcessUdpPackets()
 	}
 	if (hasNewest && m_world)
 		m_world->ApplyPose(newest, newestRecvMs);   // 이번 프레임에 받은 가장 새 POSE + UDP 스레드가 받은 시각 [11/17]
-
-
 }
 
 // UDP_BIND 재전송: WELCOME 을 받았고 아직 ACK 가 없으면 200ms 마다 다시 보낸다
@@ -474,4 +472,11 @@ bool ClientNet::SendReady(bool ready)
 	MsgReady message{};
 	message.ready = ready ? 1 : 0;
 	return SendFrame(msg_Ready, &message);
+}
+
+//[11/18] 증강 선택 송신
+bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
+{
+	MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
+	return SendFrame(msg_UpgradeSelect, &message);
 }

@@ -86,7 +86,10 @@ enum class CombatEventKind : std::uint8_t
 		// ---- 경험치 (11/17 권정혁) ----
 	DropSpawn,       // targetType=Drop, target=경험치구 ID, source=처치된 몬스터 ID, value=경험치량, pos=구슬 위치
 	DropPickup,      // targetType=Drop, target=경험치구 ID, source=획득한 playerId, value=경험치량 → 전 클라에서 구슬 삭제
-	PlayerXp         // targetType=Player, target=playerId, value=누적 경험치, source=레벨 (1~10)
+	PlayerXp,         // targetType=Player, target=playerId, value=누적 경험치, source=레벨 (1~10)
+		// ---- 증강 (11/18 신승민) ----
+	PlayerSelection,	//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지 3개의 복합값
+	PlayerUpgrade		//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지의 복합값
 };
 
 struct CombatEvent
