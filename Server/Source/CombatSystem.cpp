@@ -231,7 +231,7 @@ void CombatSystem::SpawnPlayerProjectile(const Tank& shooter, const Monster& tar
     shot.pos = shooter.GetState().pos;
     shot.pos[1] += MUZZLE_HEIGHT;
     shot.speed = PROJECTILE_SPEED;
-    shot.damage = PROJECTILE_DAMAGE;
+    shot.damage = shooter.GetAttackDamage();
     shot.lifeSeconds = PROJECTILE_LIFE;
     m_projectiles.push_back(shot);
 

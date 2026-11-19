@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "Game/GameTypes.h"
+#include "Game/RulesConfig.h"
 
 struct PlayerState
 {
@@ -49,23 +50,31 @@ public:
     bool    IsAlive() const { return m_state.hp > 0.0f; }
 
     // ---- 전투 (11/15) ----
-    void    SetHp(float hp) { m_state.hp = hp < 0.0f ? 0.0f : hp; }
+    void    SetHp(float hp) { m_state.hp = std::clamp(hp, 0.0f, m_maxHp); }
     float   GetFireCooldown() const { return m_fireCooldown; }       // 0 이하이면 발사 가능
     void    SetFireCooldown(float seconds) { m_fireCooldown = seconds; }
 
-    int GetMultishotLevel() const { return m_multishotLevel; }
-    void SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
+    int     GetMultishotLevel() const { return m_multishotLevel; }
+    void    SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
 
-    int GetShieldLevel() const { return m_shieldLevel; }
-    void SetShieldLevel(int level) { m_shieldLevel = std::clamp(level, 0, MAX_SHIELD_LEVEL); }
+    int     GetShieldLevel() const { return m_shieldLevel; }
+    void    SetShieldLevel(int level) { m_shieldLevel = std::clamp(level, 0, MAX_SHIELD_LEVEL); }
 
     // 대시 증강은 0~2단계다. 최초 획득과 단계 상승 시 늘어난 최대 충전만큼 보충한다.
-    int GetDashLevel() const { return m_dashLevel; }
-    void SetDashLevel(int level);
-    int GetMaxDashCharges() const { return m_dashLevel == 0 ? 0 : m_dashLevel + 1; }
-    bool IsDashing() const { return m_dash.active; }
-    TankDashState& GetDashState() { return m_dash; }
-    const TankDashState& GetDashState() const { return m_dash; }
+    int     GetDashLevel() const { return m_dashLevel; }
+    void    SetDashLevel(int level);
+    int     GetMaxDashCharges() const { return m_dashLevel == 0 ? 0 : m_dashLevel + 1; }
+    bool    IsDashing() const { return m_dash.active; }
+    TankDashState&          GetDashState() { return m_dash; }
+    const TankDashState&    GetDashState() const { return m_dash; }
+
+    void SetAttackLevel(int level);
+    void SetSpeedLevel(int level);
+    void SetHealthLevel(int level);
+
+    float GetAttackDamage() const { return m_attackDamage; }
+    float GetMaxMoveSpeed() const { return m_maxMoveSpeed; }
+    float GetMaxHp() const { return m_maxHp; }
 
     // ---- 경험치 (11/17) ----
     int     GetXp() const { return m_state.xp; }
@@ -110,4 +119,8 @@ private:
     bool m_grounded = true;
     bool m_jumpWasDown = false;
     float m_fireCooldown = 0.0f;    // 남은 발사 대기 시간(초). CombatSystem 이 줄인다
+
+    float m_attackDamage = RulesConfig::ATTACK_BY_LEVEL[0];
+    float m_maxMoveSpeed = RulesConfig::SPEED_BY_LEVEL[0];
+    float m_maxHp = RulesConfig::HEALTH_BY_LEVEL[0];
 };

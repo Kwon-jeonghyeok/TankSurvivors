@@ -39,3 +39,27 @@ bool Tank::TrySetInput(std::uint8_t bits, std::uint32_t seq)
     m_hasInput = true;
     return true;
 }
+
+void Tank::SetAttackLevel(int level)
+{
+    level = std::clamp(level, 0, RulesConfig::MAX_STAT_LEVEL);
+    m_attackDamage = RulesConfig::ATTACK_BY_LEVEL[level];
+}
+
+void Tank::SetSpeedLevel(int level)
+{
+    level = std::clamp(level, 0, RulesConfig::MAX_STAT_LEVEL);
+    m_maxMoveSpeed = RulesConfig::SPEED_BY_LEVEL[level];
+}
+
+void Tank::SetHealthLevel(int level)
+{
+    level = std::clamp(level, 0, RulesConfig::MAX_STAT_LEVEL);
+
+    const float previousMaxHp = m_maxHp;
+    m_maxHp = RulesConfig::HEALTH_BY_LEVEL[level];
+
+    // 최대 체력이 증가한 만큼만 회복한다.
+    const float addedHp = std::max(0.0f, m_maxHp - previousMaxHp);
+    SetHp(GetHp() + addedHp);
+}

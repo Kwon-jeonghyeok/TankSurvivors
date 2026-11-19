@@ -35,7 +35,6 @@ public:
     static constexpr float FIRE_INTERVAL_SECONDS = 0.3f;   // 발사 간격
     static constexpr float FIRE_RANGE            = 80.0f;  // 자동 조준 사거리
     static constexpr float PROJECTILE_SPEED      = 60.0f;
-    static constexpr float PROJECTILE_DAMAGE     = 10.0f;
     static constexpr float PROJECTILE_LIFE       = 3.0f;   // 초
     static constexpr float HIT_RADIUS            = 1.0f;   // 포탄 중심 ~ 몬스터 중심 명중 거리
     static constexpr float MUZZLE_HEIGHT         = 1.0f;   // 탱크 바닥 기준 포탄 생성 높이

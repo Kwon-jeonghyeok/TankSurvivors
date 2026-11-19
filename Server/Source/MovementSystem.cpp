@@ -106,7 +106,6 @@ void MovementSystem::EndDash(Tank& tank)
 void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)
 {
     constexpr float CLIENT_REFERENCE_HZ = 60.0f;
-    constexpr float MAX_SPEED = 0.5f * CLIENT_REFERENCE_HZ;
     constexpr float ACCELERATION = 1.0f * CLIENT_REFERENCE_HZ;
     constexpr float DECELERATION = 1.0f * CLIENT_REFERENCE_HZ;
     constexpr float GRAVITY = -1.0f * CLIENT_REFERENCE_HZ;
@@ -127,7 +126,7 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
         const bool forward = (input & INPUT_FORWARD) != 0;
         const bool backward = (input & INPUT_BACKWARD) != 0;
         const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
-        const float targetSpeed = moveDirection * MAX_SPEED;
+        const float targetSpeed = moveDirection * tank.GetMaxMoveSpeed();
 
         const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
         const float maxSpeedChange = rate * deltaSeconds;

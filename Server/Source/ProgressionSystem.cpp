@@ -205,7 +205,38 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
         return false;
 
     //state.upgrades[state.UList[(num - 1) % 3] - 1]++;
-    ++state.upgrades[index];
+
+    // 선택한 증강 단계를 실제 능력에 반영한다.
+    const int newLevel = ++state.upgrades[index];
+    switch (type)
+    {
+    case UpgradeType::upgr_Multishot:
+        tank.SetMultishotLevel(newLevel);
+        break;
+
+    case UpgradeType::upgr_Shield:
+        tank.SetShieldLevel(newLevel);
+        break;
+
+    case UpgradeType::upgr_Dash:
+        tank.SetDashLevel(newLevel);
+        break;
+
+    case UpgradeType::upgr_Attack:
+        tank.SetAttackLevel(newLevel);
+        break;
+
+    case UpgradeType::upgr_Speed:
+        tank.SetSpeedLevel(newLevel);
+        break;
+
+    case UpgradeType::upgr_Health:
+        tank.SetHealthLevel(newLevel);
+        break;
+
+    default:
+        break;
+    }
 
     net::Log(
         "Progression",
