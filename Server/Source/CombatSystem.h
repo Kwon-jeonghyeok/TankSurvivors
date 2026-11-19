@@ -40,6 +40,9 @@ public:
     static constexpr float HIT_RADIUS            = 1.0f;   // 포탄 중심 ~ 몬스터 중심 명중 거리
     static constexpr float MUZZLE_HEIGHT         = 1.0f;   // 탱크 바닥 기준 포탄 생성 높이
     static constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
+    static constexpr float SHIELD_DAMAGE = 10.0f;
+    static constexpr std::uint32_t SHIELD_HIT_INTERVAL_TICKS =
+        (GAME_TICK_HZ + 1) / 2; // 동일 플레이어의 동일 몬스터 타격 간격: 약 0.5초
 
     // 발사 요청 1회. 발사했으면 true (Fire 이벤트 추가), 거절이면 false
     bool TryFire(Tank& shooter, const std::unordered_map<std::uint32_t, Monster>& monsters,
@@ -76,6 +79,10 @@ private:
     // 이번 틱의 탱크 위치를 기준으로 방패의 위치, 방향, 충돌박스를 갱신한다.
     void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
 
+    // 방패 OBB와 몬스터의 구를 검사한다. 같은 소유자의 방패들은 타격 간격을 공유한다.
+    void ResolveShieldHits(std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
@@ -110,6 +117,8 @@ private:
     };
 
     std::vector<ShieldState>    m_shields;
+    // 상위 32비트는 방패 소유자 ID, 하위 32비트는 몬스터 ID. 값은 마지막 타격 틱.
+    std::unordered_map<std::uint64_t, std::uint32_t> m_shieldLastHitTicks;
     std::vector<PendingBurst>   m_pendingBursts;
     std::vector<Projectile>     m_projectiles;
     std::vector<RangedBullet>   m_rangedBullets;
