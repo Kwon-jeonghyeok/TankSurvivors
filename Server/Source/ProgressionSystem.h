@@ -25,7 +25,7 @@ public:
     void GrantXp(Tank& tank, int xp, std::uint32_t serverTick, std::vector<CombatEvent>& events);
     // 가능할 경우 증강 선택지를 생성한다.
     bool SetUpgradeSelection(Tank& tank, std::uint32_t serverTick, std::vector<CombatEvent>& events);
-    // 제한시간이 지났는지 확인하고, 지났다면 무작위 증강을 부여한다.
+    // 무작위 증강을 부여한다.
     bool RandUpgrade(Tank& tank, std::uint32_t serverTick, std::vector<CombatEvent>& events);
     // tank에게 ulevel 레벨 증강 선택지 중 num번째 증강을 선택해 부여한다. 
     bool GrantUpgrade(Tank& tank, int ulevel, int num, std::uint32_t serverTick, std::vector<CombatEvent>& events);

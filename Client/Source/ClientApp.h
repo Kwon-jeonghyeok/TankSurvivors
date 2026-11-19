@@ -83,7 +83,7 @@ private:
 	void DrawRemoteTanks();
 
 	// [11-18] UI 업데이트
-	void LvlUpUIUpdate(std::uint32_t currTime, std::uint32_t m_lastserverTick);
+	void LvlUpUIUpdate(std::uint32_t currTime);
 	void LvlUpUI_Init();
 
 	// [11/15] 전투 표시
@@ -118,6 +118,20 @@ private:
 
 	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
 	void  DrawXpOrbs() const;
+
+	// [11/17] 프레임 예약 (고정 60fps, 처리 시간을 빼고 기다림)
+	void   ScheduleNextFrame();
+	void   SetupFramePacing();
+	double m_nextFrameMs = 0.0;             // 다음 프레임 예정 시각 (NetNowMs, 수직 동기화가 안 될 때)
+	bool   m_vsync = false;                 // 수직 동기화로 프레임을 맞추는 중
+	double m_lastScheduleMs = 0.0;
+	int    m_shortFrames = 0;               // 3ms 보다 짧은 프레임 (수직 동기화가 실제로 걸리는지 판단)
+
+	// [11/17] 구간별 그리기 시간 측정 (지형·탱크·몬스터·탄·구슬·포탄·파티클·보스·스테이지·하늘·UI)
+	static constexpr int DRAW_SECTION_COUNT = 8;
+	double m_drawSectionMax[DRAW_SECTION_COUNT] = {};
+	double m_drawSectionLogMs = 0.0;
+	void   NoteDrawSection(int index, double ms);
 	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
 
 	// [11/18] 증강 선택지

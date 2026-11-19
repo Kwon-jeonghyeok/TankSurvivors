@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <memory>
 #include <random>
+#include <chrono>
+#include <thread>
 
 #include "GameServer.h"
 #include "Codec/Protocol.h"
@@ -8,6 +10,43 @@
 #include "Codec/UdpCodec.h"
 #include "Codec/EventCodec.h"
 #include "Net/NetControl.h"
+#include "Net/NetClock.h"      // [11/17] NetNowMs
+
+namespace
+{
+	// [11/17] 실제 틱 간격·처리 시간 측정. 판 진행 중에만 5초마다 로그 (목표: 간격 평균 33.3ms, 최대 35ms 안팎)
+	struct TickStats
+	{
+		double lastStart = 0.0;
+		std::uint32_t lastTick = 0;
+		double sumGap = 0.0, minGap = 1e9, maxGap = 0.0, maxWork = 0.0;
+		int    count = 0;
+
+		void OnTick(double start, double workMs, std::uint32_t serverTick)
+		{
+			const bool running = (serverTick != lastTick);   // 판 진행 중이면 UpdateGame 이 틱을 올린다
+			lastTick = serverTick;
+			if (!running) { lastStart = 0.0; count = 0; return; }
+			if (lastStart > 0.0)
+			{
+				const double gap = start - lastStart;
+				sumGap += gap;
+				if (gap < minGap) minGap = gap;
+				if (gap > maxGap) maxGap = gap;
+				if (workMs > maxWork) maxWork = workMs;
+				++count;
+			}
+			lastStart = start;
+
+			if (count >= GAME_TICK_HZ * 5)      // 5초
+			{
+				net::Log("GameServer", "[틱] tick=%u 실제 간격 평균 %.1f / 최소 %.1f / 최대 %.1f ms, 처리 최대 %.1f ms",
+					serverTick, sumGap / count, minGap, maxGap, maxWork);
+				sumGap = 0.0; minGap = 1e9; maxGap = 0.0; maxWork = 0.0; count = 0;
+			}
+		}
+	};
+}
 
 int GameServer::Run()
 {
@@ -17,7 +56,18 @@ int GameServer::Run()
 
 	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [q] 종료");
 
-	const DWORD TICK_MS = 1000 / 30;
+	// [11/17] 고정 틱: "다음 틱 예정 시각"까지만 잔다
+	//   예전: 처리 + Sleep(33) → 한 바퀴가 33ms 보다 길고, Sleep 정밀도(15.6ms) 때문에 31~47ms 로 흔들림
+	//   지금: 예정 시각을 1틱(30Hz 면 33.3ms)씩 더해 가며 그때까지 잔다 → 처리 시간이 달라도 평균 정확히 GAME_TICK_HZ
+	using Clock = std::chrono::steady_clock;
+	const float TICK_SECONDS = 1.0f / GAME_TICK_HZ;     // GameTypes.h (계획서 30Hz)
+	const Clock::duration TICK = std::chrono::duration_cast<Clock::duration>(
+		std::chrono::duration<double>(1.0 / GAME_TICK_HZ));
+	Clock::time_point nextTick = Clock::now() + TICK;
+	TickStats tickStats;                    // [11/17] 실제 틱 간격 측정 (5초마다 로그)
+	PreciseSleeper sleeper;                 // [11/17] 고정밀 대기 타이머 (없으면 sleep_until)
+	net::Log("GameServer", "틱 %dHz, 대기 타이머: %s", GAME_TICK_HZ,
+		sleeper.IsHighResolution() ? "고정밀(1ms 이내)" : "기본(sleep_until)");
 	m_lastClientId = 0;
 
 	while (!m_tcpChannel.stop.IsRequested() && !m_udpChannel.stop.IsRequested())
@@ -107,9 +157,16 @@ int GameServer::Run()
 		for (const UdpEvent& in : latestInputs)
 			HandleUdpPacket(in);
 
-		// ---- (3) 게임 갱신 자리 ----
-		UpdateGame(TICK_MS / 1000.0f);
-		Sleep(TICK_MS);
+		// ---- (3) 게임 갱신 ----
+		const double workStart = NetNowMs();
+		UpdateGame(TICK_SECONDS);
+		tickStats.OnTick(workStart, NetNowMs() - workStart, m_serverTick);
+
+		// ---- (4) 다음 틱 예정 시각까지 대기 ----
+		sleeper.SleepUntil(nextTick);
+		nextTick += TICK;
+		if (Clock::now() - nextTick > TICK * 5)
+			nextTick = Clock::now() + TICK;     // 디버거 정지 등으로 크게 밀렸으면 몰아서 따라잡지 않고 새로 시작
 	}
 
 	// 통신 스레드가 스스로 멈춰서 루프를 빠져나온 경우: 클라에게도 알린다
@@ -185,8 +242,8 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 			net::Log("GameServer", "POSE 송신 요청 실패: clientId=%d", t.clientId);
 	}
 
-	// 30Hz 로그 폭주 방지: 1초(30틱)에 한 번만
-	if (m_serverTick % 30 == 0)
+	// 로그 폭주 방지: 1초에 한 번만
+	if (m_serverTick % GAME_TICK_HZ == 0)
 		net::Log("GameServer", "POSE tick=%u 인원=%d 대상=%zu명",
 			m_serverTick, count, targets.size());
 }

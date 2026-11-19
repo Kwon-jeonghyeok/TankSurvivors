@@ -2,6 +2,7 @@
 #include "Net/NetError.h"
 #include "Net/UdpPacket.h"
 #include "Net/ByteStream.h"
+#include "Net/NetClock.h"      // [11/17] NetNowMs (도착 시각)
 #include "Codec/Protocol.h"     // 메시지 종류 (보관함 키)
 #include <mstcpip.h>       // SIO_UDP_CONNRESET
 #include <cstring>
@@ -97,7 +98,7 @@ int ClientUdpNetwork::Run()
 		FD_SET(sock, &rset);
 		timeval timeout;
 		timeout.tv_sec = 0;
-		timeout.tv_usec = 10 * 1000;
+		timeout.tv_usec = 1 * 1000;      // [11/17] 10ms → 1ms: 메인이 넣은 송신 요청을 늦게 보내지 않도록 (최대 10ms 지연 → 1ms)
 		retval = select(0, &rset, NULL, NULL, &timeout);
 		if (retval == SOCKET_ERROR) { err_display("select()"); break; }
 		if (retval == 0) continue;
@@ -165,6 +166,7 @@ void ClientUdpNetwork::ReceivePackets()
 		ev.seq = h.seq;
 		ev.token = h.token;
 		ev.len = h.payloadLen;
+		ev.recvMs = NetNowMs();                    // [11/17] 도착 순간을 정밀 시계로
 		memcpy(ev.payload, buf + UDP_HEADER, h.payloadLen);
 
 		// [11/15] 상태 패킷은 최신값 보관함에 덮어쓰기 (메인이 늦어도 쌓이지 않음)

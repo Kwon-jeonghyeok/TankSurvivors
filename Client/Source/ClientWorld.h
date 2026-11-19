@@ -6,6 +6,7 @@
 #include <array>
 #include "Monster.h"
 #include "RangedBullet.h"
+#include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo
 
@@ -23,7 +24,7 @@ struct PoseSample
 	std::uint32_t serverTick = 0;
 	float pos[3]{};
 	float yaw = 0.0f;
-	std::uint64_t recvMs = 0;      // 이 POSE 를 받은 시각 (GetTickCount64, ms). 0 = 시작 위치(BASELINE)
+	double        recvMs = 0.0;    // 이 POSE 를 받은 시각 (NetNowMs). 0 = 시작 위치(BASELINE). 로그·측정용
 };
 
 // PoseSnapshot (POSE 1개 분량) 은 Shared/Game/GameTypes.h 에 정의 — 서버와 같은 형식을 쓴다
@@ -33,8 +34,8 @@ struct WorldPlayer
 {
 	int           playerId = 0;
 	bool          isLocal = false;     // WELCOME 으로 받은 내 ID 와 같으면 true
-	PoseSample    prev;                // 직전 POSE ┐ 11/12 보간
-	PoseSample    latest;              // 최신 POSE ┘
+	PoseSample    latest;              // 최신 POSE (로그용)
+	interp::SnapshotBuffer poses;      // [11/17] 최근 POSE 8개 (서버 틱 기준 보간)
 	float         renderPos[3]{};      // Interpolate 결과: 이번 프레임에 그릴 위치
 	float         renderYaw = 0.0f;    // Interpolate 결과: 이번 프레임에 그릴 방향 (도, 0~360)
 	std::uint32_t lastInputSeq = 0;    // 서버가 반영한 내 입력 (왕복 확인용)
@@ -58,10 +59,12 @@ class ClientWorld
 public:
 	void SetLocalPlayerId(int playerId);              // WELCOME
 	void ApplyInitialState(const MsgBaseline& baseline);   // 이번 판 플레이어 목록 확정
-	bool ApplyPose(const PoseSnapshot& snap, std::uint64_t recvMs);   // POSE 반영 (받은 시각 포함). 무시했으면 false
-	bool ApplyMonsterPose(const MonsterPose& pose, std::uint64_t recvMs);
+	// [11/17] recvMs = UDP 스레드가 받은 순간 (UdpEvent::recvMs, NetNowMs 기준). 서버 시계 추정에 쓴다
+	bool ApplyPose(const PoseSnapshot& snap, double recvMs);   // POSE 반영. 무시했으면 false
+	// [11/17] 몬스터·원거리 탄은 서버 틱만 쓴다 (서버 시계는 POSE 로만 맞춤)
+	bool ApplyMonsterPose(const MonsterPose& pose);
 	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
-		const std::array<float, 3>& pos, std::uint64_t recvMs);
+		const std::array<float, 3>& pos);
 
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
@@ -70,7 +73,8 @@ public:
 	// [11/15] 로비 참가자 목록 (msg_LobbyState). 판 진행 중에도 유지
 	void SetLobby(const std::vector<LobbyPlayerInfo>& players) { m_lobby = players; }
 	const std::vector<LobbyPlayerInfo>& GetLobby() const { return m_lobby; }
-	void Interpolate(std::uint64_t nowMs);                 // prev~latest 보간 → renderPos·renderYaw
+	// [11/17] 서버 틱 기준 보간: RENDER_DELAY_MS 전 시점을 그린다 → renderPos·renderYaw, 몬스터·원거리 탄 화면 위치
+	void Interpolate();
 	void Clear();                                     // 연결 끊김·판 종료
 
 	bool HasRound() const { return m_baselineId != 0; }
@@ -85,6 +89,14 @@ public:
 	const std::uint32_t GetLastServerTick() const { return m_lastServerTick; }	//[11/18]
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
+
+	// [11/17] ClientApp 이 갱신·그리기·화면 교체에 걸린 시간을 알려 줌 ([프레임] 로그에 최대값 표시)
+	void NoteFrameCost(double updateMs, double drawMs)
+	{
+		if (updateMs > m_stats.maxUpdateMs) m_stats.maxUpdateMs = updateMs;
+		if (drawMs > m_stats.maxDrawMs) m_stats.maxDrawMs = drawMs;
+	}
+	void NoteSwapCost(double swapMs) { if (swapMs > m_stats.maxSwapMs) m_stats.maxSwapMs = swapMs; }
 
 private:
 	WorldPlayer* FindPlayerMutable(int playerId);
@@ -111,5 +123,24 @@ private:
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 
-	Monster* CreateMonster(const MonsterPose& pose, std::uint64_t recvMs);   // 모델 로드 + 목록 추가
+	Monster* CreateMonster(const MonsterPose& pose);   // 모델 로드 + 목록 추가
+
+	// [11/17] 서버 시계 추정 + 끊김 측정 (5초마다 로그)
+	interp::ServerClock m_clock;
+	struct InterpStats
+	{
+		double lastPoseRecvMs = 0.0;
+		double sumGap = 0.0, minGap = 1e9, maxGap = 0.0;
+		int    poseCount = 0;
+		std::uint32_t lastPoseTick = 0, maxTickGap = 0;
+		int    frames = 0, starvedFrames = 0;   // 내 탱크가 "다음 POSE 가 아직 없어 멈춘" 프레임
+		double lastFrameMs = 0.0;               // [11/17] 프레임 간격 (그리는 쪽이 끊기는지)
+		double sumFrame = 0.0, maxFrame = 0.0;
+		int    longFrames = 0;                  // 25ms 를 넘은 프레임 (60fps 기준 한 번 이상 건너뜀)
+		double maxUpdateMs = 0.0, maxDrawMs = 0.0;   // 갱신(Timer)·그리기(Display, 화면 교체 포함) 최대 시간
+		double maxSwapMs = 0.0;                       // 그중 화면 교체(glutSwapBuffers) 최대 시간
+		double windowStartMs = 0.0;
+	} m_stats;
+	void OnPoseArrivalStats(std::uint32_t serverTick, double recvMs);
+	void OnFrameStats(double nowMs, bool starved);
 };

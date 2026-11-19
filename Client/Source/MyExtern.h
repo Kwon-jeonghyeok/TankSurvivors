@@ -82,6 +82,8 @@ extern float lastFrame;
 extern GLuint mainShader, skyboxShader;
 extern GLuint grassTexture, boxTexture, skyboxTexture;
 extern GLuint cubeVAO, cubeVBO, skyboxVAO, skyboxVBO;
+extern GLuint terrainVAO, terrainVBO;      // [11/17] 합친 지형 메시 (MyUtils.cpp BuildTerrainMesh)
+extern GLsizei terrainVertexCount;
 
 // 조명
 extern glm::vec3 lightPos;

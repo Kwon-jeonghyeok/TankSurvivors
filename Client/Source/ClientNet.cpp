@@ -9,6 +9,8 @@
 #include "Codec/TcpCodec.h"
 #include "Codec/UdpCodec.h"
 #include "Codec/EventCodec.h"
+#include "Net/NetClock.h"       // [11/17] NetNowMs (입력 송신 간격)
+#include "Game/GameTypes.h"     // GAME_TICK_MS
 #include "ClientUdpThread.h"
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
@@ -16,7 +18,7 @@
 #include "MyUtils.h"          // InitMap (BASELINE 지형 생성)
 #include "ClientWorld.h"
 
-constexpr ULONGLONG INPUT_INTERVAL_MS = 33;   // 약 30Hz (서버 틱과 같게)
+constexpr double INPUT_INTERVAL_MS = GAME_TICK_MS;   // [11/17] 서버 틱과 같게 (GameTypes.h GAME_TICK_HZ)
 constexpr ULONGLONG BIND_INTERVAL_MS = 200;   // 재전송 간격
 constexpr int       BIND_MAX_TRIES = 25;      // 200ms × 25 = 5초 동안 ACK 가 없으면 포기
 
@@ -235,6 +237,7 @@ void ClientNet::ProcessUdpPackets()
 
 	PoseSnapshot newest;
 	bool hasNewest = false;
+	double newestRecvMs = 0.0;              // [11/17] 그 POSE 를 UDP 스레드가 받은 순간
 	for (const UdpEvent& uev : received) {
 
 		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
@@ -253,6 +256,7 @@ void ClientNet::ProcessUdpPackets()
 			}
 			m_lastPoseSeq = uev.seq;
 			hasNewest = true;
+			newestRecvMs = uev.recvMs;
 			continue;
 		}
 		if (uev.type == msg_MonsterState) {
@@ -290,7 +294,7 @@ void ClientNet::ProcessUdpPackets()
 				for (int i = 0; i < 3; ++i)
 					pose.pos[i] = message->m_Pos[i];
 
-				m_world->ApplyMonsterPose(pose, GetTickCount64());
+				m_world->ApplyMonsterPose(pose);
 			}
 
 			continue;
@@ -308,8 +312,7 @@ void ClientNet::ProcessUdpPackets()
 
 			if (success && message) {
 				m_world->ApplyProjectilePose(message->m_Id, message->m_Time,
-					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] },
-					GetTickCount64());
+					{ message->m_Pos[0], message->m_Pos[1], message->m_Pos[2] });
 			}
 
 			continue;
@@ -318,9 +321,7 @@ void ClientNet::ProcessUdpPackets()
 		net::Log("ClientNet", "UDP 알 수 없는 종류: type=%u", uev.type);
 	}
 	if (hasNewest && m_world)
-		m_world->ApplyPose(newest, GetTickCount64());   // 이번 프레임에 받은 가장 새 POSE + 받은 시각
-		
-
+		m_world->ApplyPose(newest, newestRecvMs);   // 이번 프레임에 받은 가장 새 POSE + UDP 스레드가 받은 시각 [11/17]
 }
 
 // UDP_BIND 재전송: WELCOME 을 받았고 아직 ACK 가 없으면 200ms 마다 다시 보낸다
@@ -348,8 +349,9 @@ void ClientNet::UpdateUdpBind()
 void ClientNet::SendInput(std::uint8_t inputBits)
 {
 	if (m_udpBound) {
-		ULONGLONG now = GetTickCount64();
-		if (now - m_lastInputTick >= INPUT_INTERVAL_MS) {
+		const double now = NetNowMs();          // [11/17] GetTickCount64(16ms 단위) → 정밀 시계
+		// 프레임(약 16.7ms)이 2번 지나면 33.3ms 에 살짝 못 미칠 수 있어 2ms 여유를 둔다 (없으면 3프레임=50ms 마다 보내게 됨)
+		if (now - m_lastInputTick >= INPUT_INTERVAL_MS - 2.0) {
 			char payload[INPUT_LEN];
 			int plen = EncodeInput(inputBits, payload);
 			SendUdp(msg_UserInput, payload, plen);

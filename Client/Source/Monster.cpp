@@ -9,54 +9,88 @@
 #include "MyUtils.h"
 #include "MyExtern.h"
 
-Monster::Monster(Model* model, const MonsterPose& pose, std::uint64_t recvMs)
+// =============================================================================
+// [11/17] 몬스터 메시 공유
+//   예전: 몬스터가 생길 때마다 monster.obj 를 파일에서 다시 읽고 VAO·VBO 를 새로 만들고, 사라질 때 지웠다
+//         → 1초마다 스폰·처치가 일어나는 동안 메인 스레드에서 파일 읽기 + GPU 버퍼 생성·삭제가 반복
+//   지금: 처음 한 번만 읽어 GPU 에 올리고 모든 몬스터가 같은 VAO 를 쓴다 (프로그램 끝까지 유지)
+// =============================================================================
+namespace
+{
+    struct SharedMonsterMesh
+    {
+        bool    tried = false;
+        GLuint  vao = 0, positionVbo = 0, normalVbo = 0, ebo = 0;
+        GLsizei indexCount = 0;
+        GLint   modelLoc = -1, viewLoc = -1, projLoc = -1, lightPosLoc = -1,
+                lightColorLoc = -1, viewPosLoc = -1, objColorLoc = -1, alphaLoc = -1;
+    };
+
+    const SharedMonsterMesh& GetSharedMonsterMesh()
+    {
+        static SharedMonsterMesh mesh;
+        if (mesh.tried)
+            return mesh;
+        mesh.tried = true;
+
+        Model model{};
+        read_obj_file("monster.obj", &model);
+        if (!model.normals || model.normal_count == 0) {
+            std::cerr << "ERROR: Monster model normals are not loaded!\n";
+        }
+        else {
+            InitBuffers(mesh.vao, mesh.positionVbo, mesh.normalVbo, mesh.ebo,
+                model.vertices, model.normals, model.faces,
+                model.vertex_count, model.face_count, model.normal_count);
+            mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
+        }
+        if (model.vertices) free(model.vertices);     // GPU 에 올렸으니 CPU 쪽 정점은 필요 없음
+        if (model.normals)  free(model.normals);
+        if (model.faces)    free(model.faces);
+
+        mesh.lightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
+        mesh.lightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
+        mesh.modelLoc = glGetUniformLocation(shaderProgramID, "model");
+        mesh.viewLoc = glGetUniformLocation(shaderProgramID, "view");
+        mesh.projLoc = glGetUniformLocation(shaderProgramID, "projection");
+        mesh.viewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
+        mesh.objColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+        mesh.alphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+        return mesh;
+    }
+}
+
+Monster::Monster(const MonsterPose& pose)
     : m_type(pose.type),
       m_lastServerTick(pose.serverTick),
       m_dashPhase(pose.dashPhase),
-      m_prev{glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs},
-      m_latest(m_prev),
-      m_renderPos(m_latest.pos),
-      m_renderYawDeg(m_latest.yawDeg),
-      m_model(model)
+      m_renderPos(pose.pos[0], pose.pos[1], pose.pos[2]),
+      m_renderYawDeg(pose.yaw)
 {
+    interp::Snap s;                       // [11/17] 생성 시점 위치가 첫 값
+    s.tick = pose.serverTick;
+    s.pos = { pose.pos[0], pose.pos[1], pose.pos[2] };
+    s.yawDeg = pose.yaw;
+    m_poses.Push(s);
+
     SetColor();
 
-    if (!m_model || !m_model->normals || m_model->normal_count == 0) {
-        std::cerr << "ERROR: Monster model normals are not loaded!\n";
-        return;
-    }
-
-    InitBuffers(
-        m_vao, m_positionVbo, m_normalVbo, m_ebo,
-        m_model->vertices, m_model->normals, m_model->faces,
-        m_model->vertex_count, m_model->face_count, m_model->normal_count
-    );
-
-    m_indexCount = static_cast<GLsizei>(m_model->face_count * 3);
-
-    uLightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
-    uLightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
-    uModelLoc = glGetUniformLocation(shaderProgramID, "model");
-    uViewLoc = glGetUniformLocation(shaderProgramID, "view");
-    uProjLoc = glGetUniformLocation(shaderProgramID, "projection");
-    uViewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-    uObjColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
-    uAlphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+    const SharedMonsterMesh& mesh = GetSharedMonsterMesh();   // 첫 몬스터 때만 실제로 읽음
+    m_vao = mesh.vao;
+    m_indexCount = mesh.indexCount;
+    uLightPosLoc = mesh.lightPosLoc;
+    uLightColorLoc = mesh.lightColorLoc;
+    uModelLoc = mesh.modelLoc;
+    uViewLoc = mesh.viewLoc;
+    uProjLoc = mesh.projLoc;
+    uViewPosLoc = mesh.viewPosLoc;
+    uObjColorLoc = mesh.objColorLoc;
+    uAlphaLoc = mesh.alphaLoc;
 }
 
 Monster::~Monster()
 {
-    glDeleteVertexArrays(1, &m_vao);
-    glDeleteBuffers(1, &m_positionVbo);
-    glDeleteBuffers(1, &m_normalVbo);
-    glDeleteBuffers(1, &m_ebo);
-
-    if (m_model != nullptr) {
-        if (m_model->vertices) free(m_model->vertices);
-        if (m_model->normals)  free(m_model->normals);
-        if (m_model->faces)    free(m_model->faces);
-        delete m_model;
-    }
+    // [11/17] 공유 메시라 GPU 버퍼·모델을 지우지 않는다
 }
 
 void Monster::SetColor()
@@ -118,7 +152,7 @@ void Monster::Draw(std::string camera) const
     glBindVertexArray(0);
 }
 
-bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
+bool Monster::ApplyPose(const MonsterPose& pose)
 {
     if (pose.serverTick <= m_lastServerTick)
         return false;
@@ -130,30 +164,23 @@ bool Monster::ApplyPose(const MonsterPose& pose, std::uint64_t recvMs)
         m_dashPhase = pose.dashPhase;
         SetColor();
     }
-    m_prev = m_latest;
-    m_latest = {glm::vec3{pose.pos[0], pose.pos[1], pose.pos[2]}, pose.yaw, recvMs};
+    interp::Snap s;                       // [11/17]
+    s.tick = pose.serverTick;
+    s.pos = { pose.pos[0], pose.pos[1], pose.pos[2] };
+    s.yawDeg = pose.yaw;
+    m_poses.Push(s);
 
     return true;
 }
 
-void Monster::Interpolate(std::uint64_t nowMs)
+void Monster::Interpolate(double renderTick, std::uint64_t nowMs)
 {
     m_nowMs = nowMs;
-    float t = 1.0f;
 
-    if (m_latest.recvMs > m_prev.recvMs && nowMs >= m_latest.recvMs)
-    {
-        const float elapsed = static_cast<float>(nowMs - m_latest.recvMs);
-        const float interval = static_cast<float>(
-            m_latest.recvMs - m_prev.recvMs);
-
-        t = std::clamp(elapsed / interval, 0.0f, 1.0f);
-    }
-
-    m_renderPos = m_prev.pos + (m_latest.pos - m_prev.pos) * t;
-
-    // 359도에서 1도로 갈 때 짧은 방향으로 회전한다.
-    const float yawDelta =
-        std::remainder(m_latest.yawDeg - m_prev.yawDeg, 360.0f);
-    m_renderYawDeg = m_prev.yawDeg + yawDelta * t;
+    // [11/17] 서버 틱 기준: renderTick 을 감싸는 두 상태 사이를 보간 (예전: 받은 시각 기준 prev→latest)
+    std::array<float, 3> pos{ m_renderPos.x, m_renderPos.y, m_renderPos.z };
+    float yaw = m_renderYawDeg;
+    m_poses.Sample(renderTick, pos, yaw);
+    m_renderPos = glm::vec3(pos[0], pos[1], pos[2]);
+    m_renderYawDeg = yaw;
 }

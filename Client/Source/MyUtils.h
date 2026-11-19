@@ -40,6 +40,7 @@ std::string LoadShaderSource(const char* filename);
 GLuint CreateShaderProgram(const char* vsFile, const char* fsFile);
 void SetupObjects();
 void BuildRenderList();
+void BuildTerrainMesh();   // [11/17] renderList → 정점 버퍼 하나 (지형을 그리기 명령 1번으로)
 void InitMap(std::uint32_t seed);
 bool IsValidIndex(int x, int z);
 float GetTerrainHeight(float x, float z);

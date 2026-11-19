@@ -61,7 +61,7 @@ private:
 	bool          m_udpBound = false;            // UDP_BIND_ACK 받음 → UDP 사용 가능
 	unsigned long long m_lastBindTick = 0;       // 마지막으로 BIND 를 보낸 시각
 	int           m_bindTries = 0;               // BIND 보낸 횟수
-	unsigned long long m_lastInputTick = 0;      // 마지막 INPUT 송신 시각
+	double m_lastInputTick = 0.0;               // 마지막 INPUT 송신 시각 ([11/17] NetNowMs)
 	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
 	std::function<void()> m_gameStartHandler;
