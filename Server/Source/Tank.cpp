@@ -8,6 +8,21 @@ Tank::Tank(int playerId, float x, float y, float z, float yaw, float hp)
     m_state.hp = hp;
 }
 
+void Tank::SetDashLevel(int level)
+{
+    const int previousMaxCharges = GetMaxDashCharges();
+    m_dashLevel = std::clamp(level, 0, MAX_DASH_LEVEL);
+    if (m_dashLevel == 0)
+    {
+        m_dash = {};
+        return;
+    }
+
+    const int maxCharges = GetMaxDashCharges();
+    const int addedCharges = std::max(0, maxCharges - previousMaxCharges);
+    m_dash.charges = std::clamp(m_dash.charges + addedCharges, 0, maxCharges);
+}
+
 bool Tank::TrySetInput(std::uint8_t bits, std::uint32_t seq)
 {
     if (m_hasInput)

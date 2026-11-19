@@ -1,6 +1,7 @@
 ﻿#include <cstddef>
 
 #include "ServerWorld.h"
+#include "Game/GameTypes.h"
 #include "Net/NetError.h"
 #include "Codec/Protocol.h"     // EntityType
 #include "Game/Progression.h"   // XpForMonster
@@ -35,6 +36,7 @@ void ServerWorld::PrepareRound(
 
         m_tanks.back().SetMultishotLevel(3);    // [테스트] 생성되는 모든 Tank 의 Multishot level 을 3으로 지정
         m_tanks.back().SetShieldLevel(3);       // [테스트] 생성되는 모든 Tank 의 Shield level 을 3으로 지정
+        m_tanks.back().SetDashLevel(2);
     }
 }
 

@@ -16,6 +16,16 @@ struct PlayerState
     int level = 1;      // [11/17] 1 ~ GAME_MAX_LEVEL (Shared/Game/Progression.h)
 };
 
+// 대시의 일시 상태. 증강 단계는 Tank가 별도로 보관한다.
+struct TankDashState
+{
+    int charges = 0;                        // 현재 사용 가능한 충전 수
+    bool active = false;                    // 대시 이동 진행 여부
+    std::array<float, 2> directionXZ{};      // 시작 시 확정한 수평 단위 방향
+    float distanceRemaining = 0.0f;         // 남은 대시 거리
+    float cooldownRemainingSeconds = 0.0f; // 사용 종료 후 남은 쿨타임
+};
+
 class Tank
 {
 public:
@@ -38,6 +48,14 @@ public:
 
     int GetShieldLevel() const { return m_shieldLevel; }
     void SetShieldLevel(int level) { m_shieldLevel = std::clamp(level, 0, MAX_SHIELD_LEVEL); }
+
+    // 대시 증강은 0~2단계다. 최초 획득과 단계 상승 시 늘어난 최대 충전만큼 보충한다.
+    int GetDashLevel() const { return m_dashLevel; }
+    void SetDashLevel(int level);
+    int GetMaxDashCharges() const { return m_dashLevel == 0 ? 0 : m_dashLevel + 1; }
+    bool IsDashing() const { return m_dash.active; }
+    TankDashState& GetDashState() { return m_dash; }
+    const TankDashState& GetDashState() const { return m_dash; }
 
     // ---- 경험치 (11/17) ----
     int     GetXp() const { return m_state.xp; }
@@ -64,10 +82,13 @@ public:
 private:
     static constexpr int MAX_MULTISHOT_LEVEL = 3;
     static constexpr int MAX_SHIELD_LEVEL = 3;
+    static constexpr int MAX_DASH_LEVEL = 2;
 
     PlayerState m_state;
     int m_multishotLevel = 0;
     int m_shieldLevel = 0;
+    int m_dashLevel = 0;
+    TankDashState m_dash{};
     bool m_hasInput = false;
 
     float m_forwardSpeed = 0.0f;
