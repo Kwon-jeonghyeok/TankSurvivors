@@ -2,6 +2,7 @@
 #include "Net/NetError.h"
 #include "Net/UdpPacket.h"
 #include "Net/ByteStream.h"
+#include "Codec/UdpCodec.h" // (테스트 후 삭제 예정) 방패 충돌박스 본문 길이
 #include "Net/NetClock.h"      // [11/17] NetNowMs (도착 시각)
 #include "Codec/Protocol.h"     // 메시지 종류 (보관함 키)
 #include <mstcpip.h>       // SIO_UDP_CONNRESET
@@ -171,6 +172,25 @@ void ClientUdpNetwork::ReceivePackets()
 
 		// [11/15] 상태 패킷은 최신값 보관함에 덮어쓰기 (메인이 늦어도 쌓이지 않음)
 		//   POSE: 칸 1개 / 몬스터 상태: 몬스터 ID 별 칸 (본문 [u32 tick][u32 monsterId]...)
+		// (테스트 후 삭제 예정) 방패별로 충돌박스의 최신 패킷을 보관한다.
+		if (h.type == msg_ShieldCollisionDebug)
+		{
+			if (h.payloadLen != SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE)
+				continue;
+
+			std::uint32_t ownerPlayerId = 0;
+			std::uint8_t shieldIndex = 0;
+			ByteReader reader(ev.payload, ev.len);
+			if (reader.ReadU32(ownerPlayerId) && reader.ReadU8(shieldIndex) &&
+				shieldIndex < GAME_MAX_SHIELDS_PER_PLAYER)
+			{
+				const std::uint64_t key =
+					(static_cast<std::uint64_t>(ownerPlayerId) << 8) | shieldIndex;
+				ch->stateBox.Replace(UdpStateKey(h.type, key), ev, h.seq);
+			}
+			continue;
+		}
+
 		if (h.type == msg_PlayerPose || h.type == msg_ShieldState) {
 			ch->stateBox.Replace(UdpStateKey(h.type, 0), ev, h.seq);
 			continue;

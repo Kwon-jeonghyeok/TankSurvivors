@@ -56,6 +56,13 @@ struct XpOrb
 };
 
 
+// (테스트 후 삭제 예정) 서버가 보낸 방패 충돌박스와 해당 박스의 계산 틱.
+struct ShieldCollisionDebugState
+{
+	OrientedBox collisionBox{};       // (테스트 후 삭제 예정)
+	std::uint32_t serverTick = 0;     // (테스트 후 삭제 예정)
+};
+
 class ClientWorld
 {
 public:
@@ -68,6 +75,8 @@ public:
 	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 		const std::array<float, 3>& pos);
 	void ApplyShieldSnapshot(const ShieldSnapshot& snapshot);
+	// (테스트 후 삭제 예정) 방패별 최신 서버 충돌박스를 저장한다.
+	void ApplyShieldCollisionDebug(const ShieldCollisionDebug& message, std::uint32_t serverTick);
 
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
@@ -88,6 +97,11 @@ public:
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
 	const std::unordered_map<std::uint32_t, RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
 	const std::unordered_map<std::uint64_t, Shield>& GetShields() const { return m_shields; }
+	// (테스트 후 삭제 예정) 수신한 충돌박스를 렌더러에 제공한다.
+	const std::unordered_map<std::uint64_t, ShieldCollisionDebugState>& GetShieldCollisionBoxes() const
+	{
+		return m_shieldCollisionBoxes;
+	}
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
 	void LogPlayers() const;                          // 시험용 (p 키)
@@ -112,6 +126,8 @@ private:
 	std::unordered_map<std::uint32_t, RangedBullet> m_rangedBullets;
 	std::unordered_map<std::uint64_t, Shield> m_shields;
 	std::optional<std::uint32_t> m_lastShieldTick;
+	// (테스트 후 삭제 예정) 소유자 ID와 방패 인덱스로 구분한 디버그 박스.
+	std::unordered_map<std::uint64_t, ShieldCollisionDebugState> m_shieldCollisionBoxes;
 
 	// [11/15] 삭제된 몬스터 ID. 삭제(TCP) 직전에 보낸 UDP 상태가 늦게 와도 다시 만들지 않기 위함 (판이 바뀌면 비움)
 	std::unordered_set<std::uint32_t> m_removedMonsterIds;
