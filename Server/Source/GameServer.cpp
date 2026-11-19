@@ -193,6 +193,11 @@ void GameServer::UpdateGame(float dt)
 	BroadcastEvents(targets);
 	BroadcastPose(targets);
 	BroadcastShieldState(targets);
+
+	// (테스트 후 삭제 예정)
+	if (m_debugShieldCollision)
+		BroadcastShieldCollisionBoxes(targets);
+
 	BroadcastMonsters(targets);
 	BroadcastRangedBullet(targets);
 }
@@ -424,6 +429,52 @@ void GameServer::BroadcastShieldState(const std::vector<RoundUdpTarget>& targets
 
 		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
 			net::Log("GameServer", "Shield state send request failed: clientId=%d", target.clientId);
+	}
+}
+
+// (테스트 후 삭제 예정)
+void GameServer::BroadcastShieldCollisionBoxes(const std::vector<RoundUdpTarget>& targets)
+{
+	static_assert(SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE <= UDP_MAX_PAYLOAD);
+
+	for (const ShieldState& shield : m_world.GetShields())
+	{
+		// 서버가 갱신한 박스를 그대로 복사해 방패 하나당 한 패킷으로 보낸다.
+		ShieldCollisionDebug message{};
+		message.ownerPlayerId = shield.pose.ownerPlayerId;
+		message.shieldIndex = shield.pose.shieldIndex;
+		message.collisionBox = shield.collisionBox;
+
+		char* encoded = nullptr;
+		const std::uint16_t payloadLen =
+			UdpCodecEncode(&message, msg_ShieldCollisionDebug, encoded);
+		std::unique_ptr<char[]> payload(encoded);
+		if (payloadLen == 0 || !payload)
+		{
+			net::Log("GameServer",
+				"Shield collision encode failed: playerId=%u, shieldIndex=%u",
+				message.ownerPlayerId, static_cast<unsigned int>(message.shieldIndex));
+			continue;
+		}
+
+		for (const RoundUdpTarget& target : targets)
+		{
+			UdpSendRequest req{};
+			req.to.sin_family = AF_INET;
+			req.to.sin_addr.s_addr = target.ip;
+			req.to.sin_port = target.port;
+			// seq는 박스를 계산한 서버 틱이다. 클라이언트는 방패별로 최신값을 선택한다.
+			req.len = BuildUdpPacket(msg_ShieldCollisionDebug, m_serverTick, target.token,
+				payload.get(), payloadLen, req.data, sizeof(req.data));
+
+			if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			{
+				net::Log("GameServer",
+					"Shield collision send request failed: playerId=%u, shieldIndex=%u, clientId=%d",
+					message.ownerPlayerId, static_cast<unsigned int>(message.shieldIndex),
+					target.clientId);
+			}
+		}
 	}
 }
 

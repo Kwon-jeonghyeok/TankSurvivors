@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include "CollisionTypes.h"
 
 // =============================================================================
 // GameTypes.h — 서버와 클라이언트가 함께 쓰는 게임 값 형식 (계획서 6장 공용 모듈)
@@ -59,6 +60,13 @@ struct ShieldSnapshot
 	std::uint32_t serverTick = 0;
 	int count = 0;
 	ShieldPose shields[GAME_MAX_SHIELDS]{};
+};
+
+struct ShieldCollisionDebug		// Debug 용 (테스트 후 삭제 예정)
+{
+	std::uint32_t ownerPlayerId = 0;
+	std::uint8_t shieldIndex = 0;
+	OrientedBox collisionBox{};
 };
 
 // ---- 몬스터 상태 1마리분 -------------------------------------------------------------
