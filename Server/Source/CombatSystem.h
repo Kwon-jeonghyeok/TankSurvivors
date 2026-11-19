@@ -5,12 +5,20 @@
 #include <unordered_map>
 
 #include "Game/GameTypes.h"
+#include "Game/CollisionTypes.h"
 #include "Projectile.h"
 #include "RangedBullet.h"
 
 class Tank;
 class Monster;
 class Terrain;
+
+// 서버가 관리하는 방패 상태. 송신할 때 pose만 스냅샷에 담는다.
+struct ShieldState
+{
+    ShieldPose pose{};
+    OrientedBox collisionBox{};
+};
 
 // =============================================================================
 // CombatSystem - 발사·명중·피해 판정 (계획서 6장: TryFire / ResolveHits / ApplyDamage)
@@ -49,7 +57,7 @@ public:
     std::size_t GetProjectileCount() const { return m_projectiles.size(); }
 
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
-    const ShieldSnapshot& GetShieldSnapshot() const { return m_shieldSnapshot; }
+    const std::vector<ShieldState>& GetShields() const { return m_shields; }
 
 private:
     const Monster* SelectTarget(const Tank& shooter,
@@ -65,7 +73,7 @@ private:
         const std::unordered_map<std::uint32_t, Monster>& monsters,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
-    // 이번 틱의 탱크 위치를 기준으로 공전하는 방패의 위치와 방향을 갱신한다.
+    // 이번 틱의 탱크 위치를 기준으로 방패의 위치, 방향, 충돌박스를 갱신한다.
     void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
 
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
@@ -101,7 +109,7 @@ private:
         int remainingShots;
     };
 
-    ShieldSnapshot              m_shieldSnapshot{};
+    std::vector<ShieldState>    m_shields;
     std::vector<PendingBurst>   m_pendingBursts;
     std::vector<Projectile>     m_projectiles;
     std::vector<RangedBullet>   m_rangedBullets;

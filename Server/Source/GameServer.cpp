@@ -197,6 +197,9 @@ void GameServer::UpdateGame(float dt)
 	BroadcastRangedBullet(targets);
 }
 
+// ============================================================
+//  [Broadcast 함수]
+// ============================================================
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
 	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
@@ -249,9 +252,6 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 			m_serverTick, count, targets.size());
 }
 
-// ============================================================
-//  [Broadcast 함수] 
-// ============================================================
 void GameServer::BroadcastMonsters(
 	const std::vector<RoundUdpTarget>& targets)
 {
@@ -395,7 +395,15 @@ void GameServer::BroadcastShieldState(const std::vector<RoundUdpTarget>& targets
 		UDP_MAX_PAYLOAD);
 
 	// 방패가 0개인 스냅샷도 보내 클라이언트가 이전 방패를 지울 수 있게 한다.
-	ShieldSnapshot snapshot = m_world.GetShieldSnapshot();
+	ShieldSnapshot snapshot{};
+	snapshot.serverTick = m_serverTick;
+	for (const ShieldState& shield : m_world.GetShields())
+	{
+		if (snapshot.count >= GAME_MAX_SHIELDS)
+			break;
+
+		snapshot.shields[snapshot.count++] = shield.pose;
+	}
 	char* encoded = nullptr;
 	const std::uint16_t payloadLen = UdpCodecEncode(&snapshot, msg_ShieldState, encoded);
 	std::unique_ptr<char[]> payload(encoded);

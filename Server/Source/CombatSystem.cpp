@@ -189,12 +189,18 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
     constexpr float SHIELD_ORBIT_RADIUS = 3.9f;
     constexpr float SHIELD_CENTER_HEIGHT = 0.65f;
 
+    // shield.obj의 로컬 경계와 클라이언트 표시 배율을 기준으로 박스 크기를 정한다.
+    constexpr float SHIELD_MODEL_SCALE = 3.3f;
+    constexpr float SHIELD_HALF_WIDTH = 0.2f * SHIELD_MODEL_SCALE;
+    constexpr float SHIELD_HALF_HEIGHT = 0.155f * SHIELD_MODEL_SCALE;
+    constexpr float SHIELD_HALF_DEPTH = 0.0405f * SHIELD_MODEL_SCALE;
+    constexpr float SHIELD_BOX_OFFSET_Z = -0.0125f * SHIELD_MODEL_SCALE;
+
     // 서버 틱으로 기준 각도를 정해 방패 수가 달라져도 회전 속도를 유지한다.
     const float baseAngle = TWO_PI *
         static_cast<float>(serverTick % SHIELD_REVOLUTION_TICKS) / SHIELD_REVOLUTION_TICKS;
 
-    m_shieldSnapshot.serverTick = serverTick;
-    m_shieldSnapshot.count = 0;
+    m_shields.clear();
 
     for (const Tank& tank : tanks)
     {
@@ -207,7 +213,7 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
         const auto& tankPos = tank.GetState().pos;
 
         // 원 한 바퀴를 방패 수로 나눠 탱크 주위에 등간격으로 배치한다.
-        for (int i = 0; i < shieldCount && m_shieldSnapshot.count < GAME_MAX_SHIELDS; ++i)
+        for (int i = 0; i < shieldCount && m_shields.size() < GAME_MAX_SHIELDS; ++i)
         {
             const float angle = baseAngle + angleStep * i;
             const float outwardX = std::cos(angle);
@@ -218,13 +224,26 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
             if (yaw < 0.0f)
                 yaw += 360.0f;
 
-            ShieldPose& shield = m_shieldSnapshot.shields[m_shieldSnapshot.count++];
+            ShieldState& state = m_shields.emplace_back();
+            ShieldPose& shield = state.pose;
             shield.ownerPlayerId = static_cast<std::uint32_t>(tank.GetPlayerId());
             shield.shieldIndex = static_cast<std::uint8_t>(i);
             shield.pos[0] = tankPos[0] + SHIELD_ORBIT_RADIUS * outwardX;
             shield.pos[1] = tankPos[1] + SHIELD_CENTER_HEIGHT;
             shield.pos[2] = tankPos[2] + SHIELD_ORBIT_RADIUS * outwardZ;
             shield.yaw = yaw;
+
+            // +Y축 회전이 적용된 로컬 축과 모델 중심의 오프셋을 반영한다.
+            OrientedBox& box = state.collisionBox;
+            box.axes[0] = { outwardZ, 0.0f, -outwardX };
+            box.axes[1] = { 0.0f, 1.0f, 0.0f };
+            box.axes[2] = { outwardX, 0.0f, outwardZ };
+            box.center = {
+                shield.pos[0] + box.axes[2][0] * SHIELD_BOX_OFFSET_Z,
+                shield.pos[1],
+                shield.pos[2] + box.axes[2][2] * SHIELD_BOX_OFFSET_Z
+            };
+            box.halfExtents = { SHIELD_HALF_WIDTH, SHIELD_HALF_HEIGHT, SHIELD_HALF_DEPTH };
         }
     }
 }
@@ -567,7 +586,7 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
 
 void CombatSystem::Reset()
 {
-    m_shieldSnapshot = {};
+    m_shields.clear();
     m_pendingBursts.clear();
     m_projectiles.clear();
     m_rangedBullets.clear();
