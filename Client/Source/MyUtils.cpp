@@ -665,6 +665,7 @@ void Init() {
 	titleTexture = LoadBitmapTexture("start_image.bmp");
 	failTexture = LoadBitmapTexture("death_image.bmp");
 	clearTexture = LoadBitmapTexture("clear_image.bmp");
+	uIconTexture = LoadBitmapTexture("upgrade_icons.bmp");
 
 
 

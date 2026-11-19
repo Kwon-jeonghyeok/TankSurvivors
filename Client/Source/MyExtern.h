@@ -113,6 +113,7 @@ extern float gameStartTime;    // 게임이 실제로 시작된 시간 (타이틀에서 보낸 시�
 extern GLuint titleTexture;    // 타이틀 화면 이미지
 extern GLuint failTexture;
 extern GLuint clearTexture;
+extern GLuint uIconTexture;		//증강 아이콘들
 
 extern const int MAX_MONSTERS;
 extern const float SPAWN_RADIUS_MIN;

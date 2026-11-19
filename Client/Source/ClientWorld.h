@@ -118,6 +118,9 @@ private:
 	// [11/17] 경험치구 (dropId → 구슬)와 이미 주워진 구슬 ID (판이 바뀌면 비움)
 	std::unordered_map<std::uint32_t, XpOrb> m_xpOrbs;
 	std::unordered_set<std::uint32_t>        m_removedDropIds;
+
+	//아이템의 효과 상태 추가 필요
+
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 

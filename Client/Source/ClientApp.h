@@ -83,6 +83,10 @@ private:
 	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
 	void DrawRemoteTanks();
 
+	// [11/18] UI 업데이트
+	void LvlUpUIUpdate(std::uint32_t currTime);
+	void LvlUpUI_Init();
+
 	// [11/15] 전투 표시
 	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크
 	void  UpdateTurretAims();                   // 각 탱크 포탑이 가장 가까운 서버 몬스터를 보게
@@ -131,4 +135,17 @@ private:
 	double m_drawSectionLogMs = 0.0;
 	void   NoteDrawSection(int index, double ms);
 	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
+
+	// [11/18] 증강 선택지
+	bool m_uActive=false;			//증강 선택지 시각적 활성화 여부.
+	bool m_uInput;			//증강 선택지를 선택 가능한 상태인지.
+	int m_uvisualLvl;		//증강 선택지에 나타나는 레벨.
+	int m_uSelList[3];		//시각적인 증강 선택지.
+	int m_uVisualType;		//증강 선택지 시각적 state.
+	std::uint32_t m_uTimestamp;			//업그레이드 표시 소멸 시점.
+
+	//선택한 증강이 잠시 화면에 남았다가 사라지는 동안 받는 증강 선택지.
+	bool m_uStashed;			//다음 나올 게 남았는지에 대한 여부.
+	int m_uNextSelList[3];		//다음 나올 시각적인 증강 선택지.
+	int m_uNextvisualLvl;		//다음 증강 선택지에 나타나는 레벨.
 };

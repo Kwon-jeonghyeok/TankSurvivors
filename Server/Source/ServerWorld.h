@@ -50,6 +50,9 @@ public:
     // [테스트] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
     void LogProgress() const;
 
+    // ---- 증강 (11/18) ----
+    bool AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std::uint32_t serverTick);
+    void TryAnotherUpgrade(PlayerId playerId, std::uint32_t serverTick);
 
 private:
 

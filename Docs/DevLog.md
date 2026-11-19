@@ -612,3 +612,29 @@
 - 문제·메모
   - 내 탱크도 서버 위치를 따르므로 입력 → 화면 반응이 "왕복 지연 + 70ms". LAN 에서 무거우면 클라 예측 검토
   - POSE 보관함은 칸 1개라 프레임이 느리면 앞의 POSE 가 덮어써짐 (최대 틱 간격 2) → 보간이 메우므로 화면 영향 작음
+
+### 2026-11-19 (목)
+### 신승민 - 증강 선택 UI
+ 작업 — 증강 선택 UI 
+  - 한 줄 요약: 레벨업 시 증강 선택지가 나오고, 선택한 증강만 잠시 동안 남아서 강조되다 UI가 사라진다. 너무 오래 기다리면 무작위로 선택되며, 선택 이후 밀린 증강 선택지가 나온다.
+  - 흐름
+    1. `ProgressionSystem::GrantXp()`이 호출되었을 때 레벨업 시 `ProgressionSystem::SetUpgradeSelection()`이 호출되어, 증강 선택지를 무작위적으로 만들고 해당 탱크의 `m_state.UList`에 저장하면서 `msg_CombatEvent`(`PlayerSelection` 사건)을 통해 클라이언트에게 전송하고, `state.WaitSelection`을 참으로 바꿔 선택 대기중임을 표시,`state.SelectionTime`에 현재 틱을 저장한다.
+    2. 선택지를 전송받은 클라이언트는 이를 해석하여 `ClientApp.h`에 정의된 `m_uActive`~`m_uTimestamp`에 관련 정보를 전달한다. `m_uActive`가 참이라면(UI가 아직 사라지지 않았다면) 대신 `m_uStashed`를 참으로 바꾸고 `m_uNextSelList`과 `m_uNextvisualLvl`에 정보를 전달한다.
+    3. `m_uActive`이 true인 동안 `ClientApp::DrawPlay()`에서 `DrawSelection()`이 호출되어 선택지 UI를 그리며, `ClientApp::KeyPlayDown()`에서  '1'/'2'/'3'번 키로 증강을 선택 시 `m_uInput`을 false로 바꿔 추가 입력을 막고 `ClientNet::SendUpgradeSelect()`으로 서버에게 `msg_UpgradeSelect`을 통해 어떤 항목을 선택했는지를 전달한다.
+    4. 
+      - 4-a. 서버가 `GameServer::HandleUpgradeSelectMessage()`로 선택한 항목을 전달받는다면 해당되는 탱크를 대상으로 `ServerWorld::AttemptUpgrade()`을 호출해 해당 증강의 레벨을 증가시키고 클라이언트에게 `msg_CombatEvent`(`PlayerUpgrade` 사건)을 되돌려주는 것을 시도, 성공한다면 `ServerWorld::TryAnotherUpgrade()`을 호출해 필요하다면 추가로 선택지를 전달한다.
+      - 4-b. 서버에서 `ProgressionSystem::Update()`를 통해 일정 시간 동안 `msg_UpgradeSelect` 메세지가 오지 않았다면, `ProgressionSystem::RandUpgrade()`로 무작위 선택지를 대상으로 `ServerWorld::AttemptUpgrade()`를 호출하고 메세지를 보낸다.
+    5. 4-a에서 자신이 보낸 선택을 돌려받았거나 4-b에서 무작위 선택을 받은 클라이언트는 선택한 증강만을 노란 계열의 색으로 그리는 "선택 완료 UI"를 표시하고 `m_uTimestamp`으로 현재 시점을 기록한다. 
+    6. `LvlUpUIUpdate()`가 주기적으로 호출되어 `m_uTimestamp`를 확인, 충분한 틱이 지났다면 선택 완료 UI를 없애거나, `m_uStashed`가 참이라면 `m_uNextSelList`과 `m_uNextvisualLvl`에 저장되어 있는 밀린 선택지 정보를 불러온다.
+  -이외 변경점
+    - `EventCodec` 종류 검사 범위 추가 변경
+    - `Protocol.h`,`TcpCodec.cpp` 에서 `MsgUpgrade` , `MsgUpgradeSelect` 클래스 관련한 변경
+    - `LvlUpUI_Init()`: 관련 변수 초기화
+- 팀원이 알아 둘 것
+  - 부여받은 증강은 각각 `Tank` 클래스의 `m_state.upgrades`(서버), `Tank` 클래스의 `upgrades`(클라이언트)에 저장된다.
+  - `ProgressionSystem::SetUpgradeSelection()` 이라는 별개의 함수로 증강 선택지 생성을 분리하였다.
+  - 증강 선택지 생성/적용 시도 관련 함수는 내부에 조건이 포함되어 있기에, 강제 업그레이드를 하려면 `ProgressionSystem::GrantXp()`으로 플레이어에게 경험치를 지급하는 방식으로.
+- 문제·메모
+  - 서버는 증강 선택을 받는 순간 이를 반영한 뒤 클라이언트에 증강이 적용되었음을 알리며, 클라이언트는 이를 반영하여 `myTank->ApplyUpgrade()`으로 이를 따로 반영한다.
+  선택지가 올바르게 생성된다면 문제될 것은 없어 보이며, 역으로 관련 문제가 나타난다면 선택지 생성 과정 또한 손봐야 할 것이다.
+  - 계속하여 호출되는 함수들을 최적화시킬 수 있을 듯하다.

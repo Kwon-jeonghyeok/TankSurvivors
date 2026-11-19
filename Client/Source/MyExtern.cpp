@@ -80,6 +80,7 @@ float gStageDuration = 10.0f;
 GLuint failTexture = 0;
 GLuint titleTexture = 0;
 GLuint clearTexture = 0;
+GLuint uIconTexture = 0;
 
 const int MAX_MONSTERS = 50;        // 최대 몬스터 수
 const float SPAWN_RADIUS_MIN = 60.0f; // 최소 거리
