@@ -978,7 +978,7 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	}
 }
 
-// [11/15] 전투: 발사 요청 · 사건 전송
+// 플레이어의 발사·대시 행동 요청을 처리한다.
 void GameServer::HandleActionRequestMessage(NetEvent& ev)
 {
 	if (ev.len != 2)
@@ -1001,14 +1001,25 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 		!m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 		return;
 
-	if (request->m_Type != action_shoot)
-		return;                                         // 점프·대시 요청은 이후 일정
+	switch (request->m_Type)
+	{
+	case action_shoot:
+		if (m_world.TryFire(playerId, m_serverTick))
+			return;
+		break;
 
-	if (m_world.TryFire(playerId, m_serverTick))
-		return;                                         // 승인: Fire 사건이 모두에게 간다 (따로 응답하지 않음)
+	case action_dash:
+		if (m_world.TryStartDash(playerId))
+			return;
+		break;
 
-	// 거절 (발사 간격 중·표적 없음·사망): 요청한 사람에게만 알린다
-	MsgActionRequest deny(action_shoot, permit_deny);
+	default:
+		return;
+	}
+
+	// 거절된 행동의 종류를 요청한 클라이언트에게 돌려준다.
+	MsgActionRequest deny(
+		static_cast<msgEnum_PlayerAction>(request->m_Type), permit_deny);
 	char payload[TCP_MAX_PAYLOAD];
 	const int payloadLen = TcpCodecEncode(&deny, msg_ActionRequest, payload);
 	char frame[TCP_MAX_FRAME];

@@ -38,6 +38,8 @@ public:
     // ---- 전투 (11/15) ----
     // 클릭 발사 요청 1회. 발사 간격·표적 조건을 통과하면 true (Fire 사건이 쌓인다)
     bool TryFire(PlayerId playerId, std::uint32_t serverTick);
+    // 세션에서 확인한 플레이어의 대시를 시도한다.
+    bool TryStartDash(PlayerId playerId);
     // 이번 틱까지 쌓인 사건을 꺼낸다 (GameServer 가 TCP 로 전송). 꺼낸 뒤 내부 목록은 비워진다
     void TakeEvents(std::vector<CombatEvent>& out);
     // [테스트] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)

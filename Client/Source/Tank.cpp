@@ -508,18 +508,6 @@ void Tank::Frozen() {
     this->barrel->SetFrozenColor();
 }
 
-// [기존 코드 보존]
-// bool Tank::ApplyUpgrade(int n) {
-    // if (n <= 0 or n > 6) return false;
-    // int lvl = this->upgrades[n - 1];
-    // if (n == 1 && lvl >= 2) return false;
-    // if (n <= 2 && lvl >= 3) return false;
-    // else if (lvl >= 4) return false;
-//
-    // this->upgrades[n - 1]++;
-    // std::cout<< "[Tank] LocalTank : Client 측 업그레이드 적용, 현재 [" << upgrades[0] << "," << upgrades[1] << "," << upgrades[2] << "," << upgrades[3] << "," << upgrades[4] << "," << upgrades[5] << "]\n";
-    // return 1;
-// }
 bool Tank::ApplyUpgrade(UpgradeType type)
 {
     if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)

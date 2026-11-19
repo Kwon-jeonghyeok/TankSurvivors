@@ -162,7 +162,8 @@ enum msgEnum_PlayerAction : std::uint8_t
 {
 	action_null,
 	action_shoot,
-	action_jump
+	action_jump,
+	action_dash
 };
 
 class MsgActionRequest : public MsgGameEvent

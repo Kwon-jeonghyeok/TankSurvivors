@@ -327,8 +327,6 @@ void DrawXpBar(int level, int xp, int scrWidth, int scrHeight) {
 }
 
 
-// [기존 코드 보존]
-// void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualState animstate, int scrWidth, int scrHeight)
 void DrawSelection(GLuint texID, const UpgradeType selection[3], int level, SelectionVisualState animstate, int scrWidth, int scrHeight)
 {
     //화면 오른쪽 중앙
@@ -357,8 +355,6 @@ void DrawSelection(GLuint texID, const UpgradeType selection[3], int level, Sele
     for (int i = 0; i < 3; i++) if (animstate == selanim_idle || animstate == selanim_select1 + i)
     {
         float iconY = SelY + 68 - (i * 68);
-        // [기존 코드 보존]
-        // int texnum = (selection[i]) * 2;
         // 기존 아이콘 이미지의 배치를 유지하고 증강 종류를 아이콘 번호에 연결한다.
         int iconIndex = 0;
 
@@ -410,35 +406,6 @@ void DrawSelection(GLuint texID, const UpgradeType selection[3], int level, Sele
     std::string upgrText="Error";
     for (int i = 0; i < 3; i++) if (animstate==selanim_idle || animstate == selanim_select1 + i)
     {
-        // [기존 코드 보존]
-        // switch (selection[i])
-        // {
-        // case 1: {
-            // upgrText = "Multishot";
-            // break;
-        // }
-        // case 2: {
-            // upgrText = "Dash";
-            // break;
-        // }
-        // case 3: {
-            // upgrText = "Orbital Shield";
-            // break;
-        // }
-        // case 4: {
-            // upgrText = "Bullet Damage";
-            // break;
-        // }
-        // case 5: {
-            // upgrText = "Movement Speed";
-            // break;
-        // }
-        // case 6: {
-            // upgrText = "Max Health";
-            // break;
-        // }
-        // default: { break; }
-        // }
         switch (selection[i])
         {
         case UpgradeType::upgr_Multishot:

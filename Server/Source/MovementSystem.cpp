@@ -101,6 +101,10 @@ void MovementSystem::EndDash(Tank& tank)
     dash.active = false;
     dash.distanceRemaining = 0.0f;
     dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
+
+    // 쿨타임이 없으면 종료 즉시 충전을 회복해 다음 입력에 사용할 수 있게 한다.
+    if (dash.cooldownRemainingSeconds <= 0.0f)
+        dash.charges = tank.GetMaxDashCharges();
 }
 
 void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)

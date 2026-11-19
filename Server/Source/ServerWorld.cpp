@@ -74,6 +74,16 @@ bool ServerWorld::TryFire(PlayerId playerId, std::uint32_t serverTick)
     return false;
 }
 
+bool ServerWorld::TryStartDash(PlayerId playerId)
+{
+    for (Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
+            return m_movementSystem.TryStartDash(tank);
+    }
+    return false;
+}
+
 void ServerWorld::TakeEvents(std::vector<CombatEvent>& out)
 {
     out.insert(out.end(), m_events.begin(), m_events.end());

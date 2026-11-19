@@ -33,8 +33,6 @@ enum SelectionVisualState : int	//변할 경우 ClientApp::LvlUpUIUpdate()의 조건문 
 	selanim_select2,
 	selanim_select3
 };
-// [기존 코드 보존]
-// void DrawSelection(GLuint texID, int selection[3],int level, SelectionVisualState animstate, int scrWidth, int scrHeight);
 void DrawSelection(GLuint texID, const UpgradeType selection[3],int level, SelectionVisualState animstate, int scrWidth, int scrHeight);
 
 // [11/15] 로비·입장 화면용 글자 패널 (어두운 사각형 + 여러 줄). GLUT 비트맵 글꼴이라 영문·숫자만 표시됨

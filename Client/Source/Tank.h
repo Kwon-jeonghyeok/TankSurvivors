@@ -59,8 +59,6 @@ public:
 	void ApplyKnockback();
 	void Frozen();
 	// [11/18] 업그레이드 반영.
-	// [기존 코드 보존]
-	// bool ApplyUpgrade(int n);
 	bool ApplyUpgrade(UpgradeType type);
 
 private:
@@ -108,11 +106,7 @@ private:
 	float depth;
 	
 	bool ifUpgrUI = false;
-	// [기존 코드 보존]
-	// int upgradeselection[3] = { 0, };
 	UpgradeType upgradeselection[3]{};
-	// [기존 코드 보존]
-	// int upgrades[6] = {0,};			//순서는 멀티샷,대쉬,회전방패,공격력 증가,이동속도 증가,체력 증가 순.
 	int upgrades[6] = { 0, };	// 멀티샷, 회전방패, 대시, 공격력, 체력, 이동속도 순.
 
 	bool isPstared;

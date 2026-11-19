@@ -6,6 +6,7 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
 #include <ctime>
 #include <algorithm>
 #include <cmath>                // [11/17] std::sin (경험치구 둥둥)
@@ -137,8 +138,8 @@ void ClientApp::OnDisplay()
 void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
 void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
 void ClientApp::OnKeyboardUp(unsigned char key, int, int)     { if (s_instance) s_instance->KeyboardUp(key); }
-void ClientApp::OnSpecialKey(int, int, int)                   { glutPostRedisplay(); }
-void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedisplay(); }
+void ClientApp::OnSpecialKey(int key, int, int)               { if (s_instance) s_instance->SpecialKey(key); }
+void ClientApp::OnSpecialKeyUp(int key, int, int)             { if (s_instance) s_instance->SpecialKeyUp(key); }
 void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
 void ClientApp::OnTimer(int)
@@ -517,6 +518,24 @@ void ClientApp::KeyboardUp(unsigned char key)
 	KeyPlayUp(key);     // 기존과 같이 씬과 상관없이 처리 (뗀 키는 항상 비트를 끈다)
 }
 
+void ClientApp::SpecialKey(int key)
+{
+	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
+	{
+		m_dashKeyDown = true;
+		if (m_currentScene == SceneState::Play && m_world.HasRound())
+			m_net.RequestDash();
+	}
+	glutPostRedisplay();
+}
+
+void ClientApp::SpecialKeyUp(int key)
+{
+	if (key == GLUT_KEY_SHIFT_L)
+		m_dashKeyDown = false;
+	glutPostRedisplay();
+}
+
 // [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
 bool ClientApp::HandleTestKeys(unsigned char key)
 {
@@ -606,6 +625,8 @@ void ClientApp::KeyResult(unsigned char key)
 
 void ClientApp::KeyPlayDown(unsigned char key)
 {
+	// Shift를 누른 상태의 WASD도 동일한 이동 입력으로 처리한다.
+	key = static_cast<unsigned char>(std::tolower(key));
 	m_input.OnKeyDown(key);                 // 서버로 보낼 INPUT 비트
 
 	switch (key) {                          // 로컬 탱크 조작 (서버 판정 전까지 유지)
@@ -652,6 +673,7 @@ void ClientApp::KeyPlayDown(unsigned char key)
 
 void ClientApp::KeyPlayUp(unsigned char key)
 {
+	key = static_cast<unsigned char>(std::tolower(key));
 	m_input.OnKeyUp(key);                   // 점프 키를 뗀 상태도 보내야 함
 
 	switch (key) {
@@ -1032,40 +1054,20 @@ void ClientApp::ProcessCombatEffects()
 				if (m_uActive == false)
 				{
 					m_uActive = true;
-					// [기존 코드 보존]
-					// m_uvisualLvl = (mergedData / 512) % 8;
 					m_uvisualLvl = static_cast<int>(mergedData / 512);
-					// [기존 코드 보존]
-					// m_uSelList[0] = (mergedData / 64) % 8;
 					m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					// [기존 코드 보존]
-					// m_uSelList[1] = (mergedData / 8) % 8;
 					m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					// [기존 코드 보존]
-					// m_uSelList[2] = mergedData % 8;
 					m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					// [기존 코드 보존]
-					// std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
 					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
 					m_uVisualType = selanim_idle;
 					m_uInput = true;
 				}
 				else
 				{
-					// [기존 코드 보존]
-					// m_uNextvisualLvl = (mergedData / 512) % 8;
 					m_uNextvisualLvl = static_cast<int>(mergedData / 512);
-					// [기존 코드 보존]
-					// m_uNextSelList[0] = (mergedData / 64) % 8;
 					m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					// [기존 코드 보존]
-					// m_uNextSelList[1] = (mergedData / 8) % 8;
 					m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					// [기존 코드 보존]
-					// m_uNextSelList[2] = mergedData % 8;
 					m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					// [기존 코드 보존]
-					// std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
 					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
 					m_uStashed = true;
 				}
@@ -1077,8 +1079,6 @@ void ClientApp::ProcessCombatEffects()
 			const int playerId = static_cast<int>(e.targetId);
 			const int mergedData = static_cast<int>(e.value);
 			const int num = (mergedData / 8) % 8;
-			// [기존 코드 보존]
-			// const int type = mergedData % 8;
 			const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
 			if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
 				break;
@@ -1087,8 +1087,6 @@ void ClientApp::ProcessCombatEffects()
 				//m_uvisualLvl= (mergedData / 64) % 8;
 				m_uActive = true;
 				m_uVisualType = selanim_select1+(num-1)%3;
-				// [기존 코드 보존]
-				// std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
 				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
 				myTank->ApplyUpgrade(type);
 				m_uInput = false;					//입력 불가 상태
@@ -1200,18 +1198,12 @@ void ClientApp::LvlUpUI_Init()
 	m_uActive = false;
 	m_uInput = false;
 	m_uvisualLvl = 1;
-	// [기존 코드 보존]
-	// m_uSelList[0] = 0;
-	// m_uSelList[1] = 0;
-	// m_uSelList[2] = 0;
 	m_uSelList[0] = UpgradeType::upgr_Null;
 	m_uSelList[1] = UpgradeType::upgr_Null;
 	m_uSelList[2] = UpgradeType::upgr_Null;
 	m_uVisualType = 0;
 	m_uTimestamp = 0;
 	m_uStashed = false;
-	// [기존 코드 보존]
-	// m_uNextSelList[0] = 0;
 	m_uNextSelList[0] = UpgradeType::upgr_Null;
 	m_uNextSelList[1] = UpgradeType::upgr_Null;
 	m_uNextSelList[2] = UpgradeType::upgr_Null;

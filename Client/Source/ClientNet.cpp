@@ -202,8 +202,8 @@ void ClientNet::ProcessTcpEvents()
 					m_world->SetLobby(players);
 				break;
 			}
-			if (ev.msgType == msg_ActionRequest) {       // [11/15] 발사 거절 (발사 간격 중·표적 없음·사망)
-				// 승인은 Fire 사건으로 오므로 여기로 오는 것은 거절뿐. 연타 시 자주 오므로 로그는 남기지 않는다
+			if (ev.msgType == msg_ActionRequest) {       // 발사·대시 거절 응답
+				// 성공은 Fire 사건이나 POSE로 반영한다. 거절 응답은 현재 별도로 표시하지 않는다.
 				break;
 			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
@@ -483,6 +483,15 @@ bool ClientNet::RequestFire()
 	return SendFrame(msg_ActionRequest, &request);
 }
 
+bool ClientNet::RequestDash()
+{
+	if (!m_connected)
+		return false;
+
+	MsgActionRequest request(action_dash, permit_request);
+	return SendFrame(msg_ActionRequest, &request);
+}
+
 // [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
 bool ClientNet::SendHello(const char* nickname)
 {
@@ -508,12 +517,6 @@ bool ClientNet::SendReady(bool ready)
 }
 
 //[11/18] 증강 선택 송신
-// [기존 코드 보존]
-// bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
-// {
-	// MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
-	// return SendFrame(msg_UpgradeSelect, &message);
-// }
 bool ClientNet::SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type)
 {
     MsgUpgradeSelect message(
