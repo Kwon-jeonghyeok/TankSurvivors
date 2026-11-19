@@ -121,8 +121,8 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
     int n = state.UList[(num - 1) % 3];
     if (n <= 0 or n > 6) return false;
     int lvl = state.upgrades[n - 1];
-    if (n <= 2 && lvl >= 3) return false;
-    else if (n == 3 && lvl >= 2) return false;
+    if (n == 2 && lvl >= 2) return false;
+    if (n <= 3 && lvl >= 3) return false;
     else if (lvl >= 4) return false;
     state.upgrades[state.UList[(num - 1)%3] - 1]++;
     net::Log("Progression", "증강 적용: playerId=%d,ulevel=%d, type=%d , 현재 (%d,%d,%d,%d,%d,%d)", state.playerId, ulevel, n, state.upgrades[0], state.upgrades[1], state.upgrades[2], state.upgrades[3], state.upgrades[4], state.upgrades[5]);
@@ -149,5 +149,9 @@ void ProgressionSystem::Update(std::vector<Tank>& tanks, float deltaSeconds, std
 
     for (Tank& tank : tanks)
         if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + 60* SERVER_UPGRADECHOICE_WAIT_SECOND < serverTick)
-            RandUpgrade(tank, serverTick,events);
+            if (RandUpgrade(tank, serverTick,events))
+            {
+                if (tank.IfUpgradeLeft()) SetUpgradeSelection(tank, serverTick, events);
+            }
+            
 }
