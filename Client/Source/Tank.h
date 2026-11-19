@@ -56,8 +56,17 @@ public:
 	bool CollisionWithStage(float x, float z);
 	void ApplyKnockback();
 	void Frozen();
-	bool SetUpgradeSelection(bool active,int selection[3]);
-	static int* GetUpgradeSelection();
+	// [11/18] 임시.
+	bool SetUpgradeSelection(bool active, int selection[3])
+	{
+		ifUpgrUI = active;
+		upgradeselection[0] = selection[0];
+		upgradeselection[1] = selection[1];
+		upgradeselection[2] = selection[2];
+	};
+	int* GetUpgradeSelection() { return upgradeselection; }	//[11/18] 수정 필요
+	bool IfUpgrUIActive() { return ifUpgrUI; }
+	bool ApplyUpgrade(int n);
 
 private:
 	bool isFront, isBack;
@@ -103,6 +112,8 @@ private:
 	float width;
 	float depth;
 	
+	bool ifUpgrUI = false;
+	int upgradeselection[3] = { 0, };
 	int upgrades[6] = {0,};			//순서는 멀티샷,대쉬,회전방패,공격력 증가,이동속도 증가,체력 증가 순.
 
 	bool isPstared;

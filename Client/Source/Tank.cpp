@@ -506,3 +506,14 @@ void Tank::Frozen() {
     this->top->SetFrozenColor();
     this->barrel->SetFrozenColor();
 }
+
+bool Tank::ApplyUpgrade(int n) {
+    if (n <= 0 or n > 6) return false;
+    int lvl = this->upgrades[n - 1];
+    if (n <= 2 && lvl <= 3) return false;
+    else if (n == 3 && lvl <= 2) return false;
+    else if (lvl <= 4) return false;
+
+    this->upgrades[n - 1]++;
+    return 1;
+}

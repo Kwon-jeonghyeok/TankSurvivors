@@ -14,7 +14,13 @@ struct PlayerState
     int xp = 0;         // [11/17] 누적 경험치 (ProgressionSystem 이 올린다)
     int level = 1;      // [11/17] 1 ~ GAME_MAX_LEVEL (Shared/Game/Progression.h)
 
-    int upgrades[6] = {0,};			//[11/18]업그레이드 목록. 순서는 공격력,이동속도,체력,멀티샷,대쉬,회전방패 순.
+    std::array<int, 3> UList;       //[11/18]증강 선택지의 목록.
+
+    int lastUpgradeLevel = 1;       //[11/18]마지막으로 증강 선택지를 출력한 레벨.
+    bool WaitSelection = false;     //[11/18]플레이어의 증강 선택을 기다리는 중인가?
+    std::uint32_t SelectionTime = 0;//[11/18]마지막으로 증강 선택지를 출력했던 시점.
+
+    int upgrades[6] = {0,};			//[11/18]적용된 업그레이드 목록. 순서는 공격력,이동속도,체력,멀티샷,대쉬,회전방패 순.
     bool isPstared=false;           //[11/18]
     float pstarTime=0;			    //[11/18]pstarTime은 현재로썬 남은 지속시간. 구현 과정에서 종료 시간으로써 사용해야 할지도.
 };
@@ -39,6 +45,10 @@ public:
     // ---- 경험치 (11/17) ----
     int     GetXp() const { return m_state.xp; }
     int     GetLevel() const { return m_state.level; }
+    // ---- 증강 (11/18) ----
+    std::uint32_t       GetSelectionTimestamp() const { return m_state.SelectionTime; }
+    bool                IfWaitingSelection() const { return m_state.WaitSelection; }
+    bool                IfUpgradeLeft() const { return (m_state.level > m_state.lastUpgradeLevel); }
 
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }
     std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }

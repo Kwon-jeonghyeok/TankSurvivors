@@ -45,6 +45,7 @@ private:
 	void TryBeginBaseline();
 	void HandleBaselineAckMessage(NetEvent& ev);
 	void HandleActionRequestMessage(NetEvent& ev);	// [11/15] 클릭 발사 요청 → ServerWorld::TryFire
+	void HandleUpgradeSelectMessage(NetEvent& ev);
 
 	// 통신 공유 공간 (계획서: ServerChannels). 기존 코드는 아래 두 별칭으로 그대로 접근한다
 	NetChannels	m_channels;

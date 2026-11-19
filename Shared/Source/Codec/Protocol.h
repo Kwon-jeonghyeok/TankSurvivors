@@ -278,22 +278,26 @@ enum MsgEnum_UpgradeChoice : std::uint8_t	//입시 enum, 서버에서 사용하는 enum으�
 };
 
 class MsgUpgrade : public MsgGameEvent
-	//4byte, 플레이어 레벨업 시 강화 옵션 제공.
+	//8byte, 플레이어 레벨업 시 강화 옵션 제공.
 {
 public:
-	MsgUpgrade(MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
-	{ Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
+	MsgUpgrade(std::uint32_t playerid=0, int ulevel=0, MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
+	{ this->id=playerid, this->ulevel=ulevel, Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
+	std::uint32_t id;
+	std::uint8_t ulevel;
 	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
 };
 
 class MsgUpgradeSelect : public MsgGameEvent
-	//1byte, 플레이어의 선택지 번호.
+	//6byte, 플레이어의 선택지 번호.
 	//선택 제한시간은 클라이언트/서버 중 어느 쪽에서 처리 예정?
 {
 public:
-	MsgUpgradeSelect() {};
-	MsgUpgradeSelect(std::uint8_t num) { Choice = num; };
+	MsgUpgradeSelect(std::uint32_t id = 0, std::uint8_t level=0, std::uint8_t num=0, std::uint8_t type=0) { this->id = id; ulevel = level; Choice = num; Type = type; };
+	std::uint32_t id;
+	std::uint8_t ulevel;
 	std::uint8_t Choice;
+	std::uint8_t Type;
 };
 
 //여기서부턴 UDP

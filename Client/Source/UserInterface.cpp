@@ -368,7 +368,7 @@ void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualSta
     if (texID != 0) glDisable(GL_TEXTURE_2D);
     glColor3f(1, 1, 1);
     
-    std::string lvlmsg = "UPRGADE : LEVEL ";
+    std::string lvlmsg = "UPGRADE : LEVEL ";
     lvlmsg += std::to_string(level);
     if (animstate == selanim_idle) RenderText(SelX+7, SelY+116, lvlmsg, GLUT_BITMAP_HELVETICA_18, glm::vec3(1, 1, 0.8));
 

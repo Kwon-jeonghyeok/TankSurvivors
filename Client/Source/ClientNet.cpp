@@ -319,7 +319,7 @@ void ClientNet::ProcessUdpPackets()
 	}
 	if (hasNewest && m_world)
 		m_world->ApplyPose(newest, GetTickCount64());   // 이번 프레임에 받은 가장 새 POSE + 받은 시각
-
+		
 
 }
 
@@ -470,4 +470,11 @@ bool ClientNet::SendReady(bool ready)
 	MsgReady message{};
 	message.ready = ready ? 1 : 0;
 	return SendFrame(msg_Ready, &message);
+}
+
+//[11/18] 증강 선택 송신
+bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
+{
+	MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
+	return SendFrame(msg_UpgradeSelect, &message);
 }

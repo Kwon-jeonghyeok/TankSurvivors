@@ -94,6 +94,9 @@ bool ClientApp::Init(int argc, char** argv)
 	glutCloseFunc(OnClose);
 	glutTimerFunc(0, OnTimer, 0);
 	return true;
+
+	//[11=18] ui 관련 초기화...
+	LvlUpUI_Init();
 }
 
 int ClientApp::Run()
@@ -151,6 +154,8 @@ void ClientApp::StartPlay()
 
 	m_currentScene = SceneState::Play;
 	SetMouseLocked(true);                   // 게임 시작은 항상 고정 상태로
+
+	LvlUpUI_Init();	//[11-18] UI 초기화
 }
 
 // =============================================================================
@@ -429,7 +434,7 @@ void ClientApp::DrawPlay()
 	}
 	if (m_uActive)
 	{
-		DrawSelection(uIconTexture, m_uSelList, 3, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
+		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
 	}
 	glutSwapBuffers();
 }
@@ -564,17 +569,21 @@ void ClientApp::KeyPlayDown(unsigned char key)
 	case ' ':
 		if (myTank) myTank->SetIsJumping(true);
 		break;
+	case '1':
+		if (myTank && m_uInput) m_uInput = false;
+		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(),m_uvisualLvl, 1, m_uSelList[0]);
+		break;
+	case '2':
+		if (myTank && m_uInput) m_uInput = false;
+		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
+		break;
+	case '3':
+		if (myTank && m_uInput) m_uInput = false;
+		m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(),m_uvisualLvl, 3, m_uSelList[2]);
+		break;
 	case 'q':
 		glutLeaveMainLoop();
 		break;
-
-	//[11-18] test용.
-	case 'l':
-		m_uActive = true;
-		m_uSelList[0] = 1;
-		m_uSelList[1] = 2;
-		m_uSelList[2] = 3;
-		m_uVisualType = selanim_idle;
 	}
 	glutPostRedisplay();
 }
@@ -756,6 +765,11 @@ void ClientApp::UpdatePlay()
 			glutSetCursor(GLUT_CURSOR_INHERIT);
 		}
 	}
+	//[11/18] 임시.
+	if (m_uActive)
+	{
+		LvlUpUIUpdate(GetTickCount64(), m_world.GetLastServerTick());
+	}
 }
 
 // =============================================================================
@@ -908,6 +922,56 @@ void ClientApp::ProcessCombatEffects()
 			}
 			break;
 		}
+		//  ---- [11/18] 증강 ----
+		case CombatEventKind::PlayerSelection:{
+			//증강 선택지 디코딩...
+			const int playerId = static_cast<int>(e.targetId);
+			const std::uint32_t mergedData = static_cast<int>(e.value);
+			if (myTank == FindTankByPlayer(playerId))
+			{
+				if (m_uActive == false)
+				{
+					m_uActive = true;
+					m_uvisualLvl = (mergedData / 512) % 8;
+					m_uSelList[0] = (mergedData / 64) % 8;
+					m_uSelList[1] = (mergedData / 8) % 8;
+					m_uSelList[2] = mergedData % 8;
+					std::cout << "업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
+					m_uVisualType = selanim_idle;
+					m_uInput = true;
+				}
+				else
+				{
+					m_uNextvisualLvl = (mergedData / 512) % 8;
+					m_uNextSelList[0] = (mergedData / 64) % 8;
+					m_uNextSelList[1] = (mergedData / 8) % 8;
+					m_uNextSelList[2] = mergedData % 8;
+					std::cout << "업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
+					m_uStashed = true;
+				}
+			}
+			break;
+		}
+		case CombatEventKind::PlayerUpgrade: {
+			//증강 적용 디코딩...
+			const int playerId = static_cast<int>(e.targetId);
+			const int mergedData = static_cast<int>(e.value);
+			const int num = (mergedData / 8) % 8;
+			const int type = mergedData % 8;
+			if (myTank == FindTankByPlayer(playerId))
+			{
+				//m_uvisualLvl= (mergedData / 64) % 8;
+				m_uActive = true;
+				std::cout << "test : " << m_uSelList[(num-1)%3] << ", " << ",type:" << type << "\n";
+				m_uVisualType = selanim_select1+(num-1)%3;
+				std::cout << "업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
+				myTank->ApplyUpgrade(type);
+				float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+				m_uInput = false;					//입력 불가 상태
+				m_uTimestamp = e.serverTick + 20;
+			}
+			break;
+		}
 		default:
 			break;
 		}
@@ -943,3 +1007,46 @@ void ClientApp::DrawXpOrbs() const
 			color, scale, t * SPIN_SPEED, "main");
 	}
 }
+
+// ==================== 
+// [11-18] UI가 특정 시간 이후 사라지도록...
+//
+//
+void ClientApp::LvlUpUIUpdate(std::uint32_t currTime,std::uint32_t m_lastserverTick)
+{
+	if (m_lastserverTick >= m_uTimestamp && m_uVisualType >= selanim_select1)
+	{
+		m_uTimestamp = 0;
+		if (m_uStashed == true)
+		{
+			m_uStashed = false;
+			m_uvisualLvl = m_uNextvisualLvl;
+			m_uSelList[0] = m_uNextSelList[0];
+			m_uSelList[1] = m_uNextSelList[1];
+			m_uSelList[2] = m_uNextSelList[2];
+			m_uVisualType = selanim_idle;
+			m_uInput = true;
+		}
+		else
+		{
+			m_uActive = false;
+			m_uVisualType = selanim_null;
+			m_uInput = false;
+		}
+	}
+}
+
+void ClientApp::LvlUpUI_Init()
+{
+	m_uActive = false;
+	m_uInput = false;
+	m_uvisualLvl = 1;
+	m_uSelList[0] = 0;
+	m_uSelList[1] = 0;
+	m_uSelList[2] = 0;
+	m_uVisualType = 0;
+	m_uTimestamp = 0;
+	m_uStashed = false;
+	m_uNextSelList[0] = 0;
+	m_uNextvisualLvl = 1;
+};

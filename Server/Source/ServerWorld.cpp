@@ -58,6 +58,8 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     SpawnDropsForKills(firstEvent, serverTick);
     m_pickupSystem.Resolve(m_tanks, m_progressionSystem, serverTick, m_events);
 
+    //[11/18] ProgressionSystem::Update. 현재로썬 RandUpgrade 함수 호출. 최적화를 위해 개선 필요.
+    m_progressionSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
     RemoveDeadMonsters();
 }
 
@@ -201,6 +203,30 @@ bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
         }
     }
     return false;
+}
+
+//[11-18] 클라이언트 증강 선택 시
+bool ServerWorld::AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std::uint32_t serverTick)
+{
+    for (Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
+        {
+            if (!m_progressionSystem.GrantUpgrade(tank, ulevel, Choice, serverTick, m_events)) return true;
+        }
+    }
+    return false;
+}
+
+void ServerWorld::TryAnotherUpgrade(PlayerId playerId, std::uint32_t serverTick)
+{
+    for (Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
+        {
+            if (tank.IfUpgradeLeft()) m_progressionSystem.SetUpgradeSelection(tank, serverTick, m_events);
+        }
+    }
 }
 
 void ServerWorld::LogMonsters() const

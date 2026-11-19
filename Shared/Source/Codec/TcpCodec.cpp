@@ -212,12 +212,15 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		case msg_Upgrade:
 		{
 			MsgUpgrade* pDataDerived = static_cast<MsgUpgrade*>(pData);
-			std::uint16_t m_Size = 3;
+			std::uint16_t m_Size = 8;
 			resultStr.resize(m_Size);
 
+			std::uint32_t id_n = htonf(pDataDerived->id);
+			std::memcpy(&resultStr[0], &(id_n), 4);
+			std::memcpy(&resultStr[4], &(pDataDerived->ulevel), 1);
 			for (int i = 0; i < 3; i++)
 			{
-				std::memcpy(&resultStr[i], &(pDataDerived->Choice[i]), 1);
+				std::memcpy(&resultStr[5+i], &(pDataDerived->Choice[i]), 1);
 			}
 			
 			std::memcpy(pResult, resultStr.data(), m_Size);
@@ -227,10 +230,14 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		case msg_UpgradeSelect:
 		{
 			MsgUpgradeSelect* pDataDerived = static_cast<MsgUpgradeSelect*>(pData);
-			std::uint16_t m_Size = 1;
-
+			std::uint16_t m_Size = 6;
 			resultStr.resize(m_Size);
-			std::memcpy(&resultStr[0], &(pDataDerived->Choice), 1);
+
+			std::uint32_t id_n = htonf(pDataDerived->id);
+			std::memcpy(&resultStr[0], &(id_n), 4);
+			std::memcpy(&resultStr[4], &(pDataDerived->ulevel), 1);
+			std::memcpy(&resultStr[5], &(pDataDerived->Choice), 1);
+			//std::memcpy(&resultStr[6], &(pDataDerived->Type), 1);
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -458,9 +465,13 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			pOutput = new MsgUpgrade();
 			MsgUpgrade* downCastMain = dynamic_cast<MsgUpgrade*>(pOutput);
 
+			std::uint32_t id_n;
+			std::memcpy(&id_n, &InputStr[0], 4);
+			downCastMain->id = ntohf(id_n);
+			std::memcpy((&downCastMain->ulevel), &InputStr[4], 1);
 			for (int i=0;i<3;i++)
 			{
-				std::memcpy((&downCastMain->Choice[i]), &InputStr[i], 1);
+				std::memcpy((&downCastMain->Choice[i]), &InputStr[i+5], 1);
 			}
 
 			return true;
@@ -469,7 +480,12 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 		{
 			pOutput = new MsgUpgradeSelect();
 			MsgUpgradeSelect* downCastMain = dynamic_cast<MsgUpgradeSelect*>(pOutput);
-			std::memcpy(&(downCastMain->Choice), &InputStr[0], 1);
+			std::uint32_t id_n;
+			std::memcpy(&id_n, &InputStr[0], 4);
+			downCastMain->id = ntohf(id_n);
+			std::memcpy((&downCastMain->ulevel), &InputStr[4], 1);
+			std::memcpy(&(downCastMain->Choice), &InputStr[5], 1);
+			//std::memcpy(&(downCastMain->Type), &InputStr[6], 1);
 
 			return true;
 		}

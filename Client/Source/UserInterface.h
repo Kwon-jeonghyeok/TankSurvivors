@@ -24,7 +24,7 @@ void DrawInGameUI(float time, float currentHp, float maxHp, float boss_currentHp
 void DrawXpBar(int level, int xp, int scrWidth, int scrHeight);
 
 //[11-18] 선택지 출력 UI 추가.
-enum SelectionVisualState : int
+enum SelectionVisualState : int	//변할 경우 ClientApp::LvlUpUIUpdate()의 조건문 등에 문제가 생길 수 있음.
 {
 	selanim_null,
 	selanim_idle,

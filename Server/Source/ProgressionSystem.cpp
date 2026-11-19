@@ -34,8 +34,114 @@ void ProgressionSystem::GrantXp(Tank& tank, int xp, std::uint32_t serverTick,
 
     if (state.level != oldLevel)
     {
-        // [11/18 신승민] 레벨업 처리(증강 후보 큐 등)는 여기서 시작하면 된다. 여러 단계가 한 번에 오를 수 있음
+        // [11/18 신승민] 레벨업 처리(증강 후보 큐 등) 분리. 플레이어의 선택을 확인하기 전에 증강을 생성해 송신할 경우 최대 단계를 고려할 수 없음.
         net::Log("Progression", "레벨업: playerId=%d Lv%d -> Lv%d (xp=%d)",
             state.playerId, oldLevel, state.level, state.xp);
+        SetUpgradeSelection(tank, serverTick, events);
     }
+}
+
+bool ProgressionSystem::RandUpgrade(Tank& tank, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    PlayerState& state = tank.GetState();
+    static std::mt19937 rng{ std::random_device{}() };
+    std::uniform_int_distribution<int> pickRule(1, 3);
+    GrantUpgrade(tank, state.lastUpgradeLevel, pickRule(rng), serverTick,events);
+    return 1;
+};
+
+bool ProgressionSystem::SetUpgradeSelection(Tank& tank, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    PlayerState& state = tank.GetState();
+    if (state.lastUpgradeLevel < state.level && state.lastUpgradeLevel < 10 && state.WaitSelection == false)
+    {
+        state.lastUpgradeLevel++;
+        static std::mt19937 rng{ std::random_device{}() };
+        std::vector<int> uTmpList = { 1,2,3,4,5,6 };
+        //후보 중 레벨이 최대인 것은 제거
+        for (int i = 0; i < 2; i++)
+        {
+            if (state.upgrades[uTmpList[i]] >= 3) uTmpList[i] = 0;
+        }
+        if (state.upgrades[uTmpList[2]] >= 2) uTmpList[2] = 0;
+        for (int i = 3; i < 6; i++)
+        {
+            if (state.upgrades[uTmpList[i]] >= 4) uTmpList[i] = 0;
+        }
+        uTmpList.erase(                                                         //에러 생기나 확인
+            std::remove_if(uTmpList.begin(), uTmpList.end(), [](int n) {
+                return n == 0;
+                }),
+            uTmpList.end()
+        );
+        //섞기
+        int r = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            std::uniform_int_distribution<int> pickRule(0, uTmpList.size() - 1);
+            r = pickRule(rng);
+            std::swap(uTmpList[i], uTmpList[r]);
+        }
+        std::uint32_t mergednum = state.lastUpgradeLevel * 512 + uTmpList[0] * 64 + uTmpList[1] * 8 + uTmpList[2];
+        state.UList[0] = uTmpList[0];
+        state.UList[1] = uTmpList[1];
+        state.UList[2] = uTmpList[2];
+
+        CombatEvent e;
+        e.kind = CombatEventKind::PlayerSelection;
+        e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+        e.serverTick = serverTick;
+        e.sourceId = static_cast<std::uint32_t>(state.playerId);
+        e.targetId = static_cast<std::uint32_t>(state.playerId);
+        e.value = static_cast<float>(mergednum);
+        e.pos[0] = state.pos[0]; e.pos[1] = state.pos[1]; e.pos[2] = state.pos[2];
+        events.push_back(e);
+
+        net::Log("Progression", "증강 선택지 송신,%d,%d,%d,%d,%d", state.playerId, state.lastUpgradeLevel, uTmpList[0], uTmpList[1], uTmpList[2]);
+        state.WaitSelection = true;
+        state.SelectionTime = serverTick;
+        return 1;
+    }
+    return 0;
+}
+
+bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint32_t serverTick, std::vector<CombatEvent>& events) //num은 1/2/3.
+{
+    PlayerState& state = tank.GetState();
+    if (num<=0||num>3||ulevel<=1||ulevel>10)  //이전 레벨에서 ulevel로 넘어오는 업그레이드에서, num번째 항목을 택함. 입력이 범위를 벗어날 경우 실패.
+    {
+        return 0;
+    }
+    if (state.WaitSelection = false || state.UList[(num-1)%3]==0 || ulevel!=state.lastUpgradeLevel)
+    {
+        return 0;
+    }
+    int mergednum = (num*8 +state.UList[(num-1)%3]);
+
+    CombatEvent e;
+    e.kind = CombatEventKind::PlayerUpgrade;
+    e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+    e.serverTick = serverTick;
+    e.sourceId = static_cast<std::uint32_t>(state.playerId);
+    e.targetId = static_cast<std::uint32_t>(state.playerId);
+    e.value = static_cast<float>(mergednum);
+    e.pos[0] = state.pos[0]; e.pos[1] = state.pos[1]; e.pos[2] = state.pos[2];
+    events.push_back(e);
+
+    state.upgrades[state.UList[(num - 1)%8] + 1]++;
+    net::Log("Progression", "증강 적용, %d,%d,%d", state.playerId, ulevel, state.UList[(num-1)%3]);
+    state.WaitSelection = false;
+    //모든 증강 선택이 완료되지 않았으면 SetUpgradeSelection 재호출하여 다음 증강 목록 송신?
+    return 1;
+}
+
+void ProgressionSystem::Update(std::vector<Tank>& tanks, float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
+{
+    if (deltaSeconds <= 0.0f)
+        return;
+
+    for (Tank& tank : tanks)
+        if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + 100 < serverTick)
+            RandUpgrade(tank, serverTick,events);
 }
