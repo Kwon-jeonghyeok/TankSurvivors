@@ -1,6 +1,7 @@
 ﻿#include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 #include "CombatSystem.h"
 #include "Codec/Protocol.h"     // EntityType
@@ -96,6 +97,44 @@ namespace
         }
 
         outHitT = enterT;
+        return true;
+    }
+
+    // 선분과 구의 최초 교차 지점을 구해 방패 충돌과 같은 비율로 비교한다.
+    bool IntersectSegmentSphere(const std::array<float, 3>& start,
+        const std::array<float, 3>& end, const std::array<float, 3>& center,
+        float radius, float& outHitT)
+    {
+        float lengthSquared = 0.0f;
+        float projection = 0.0f;
+        float distanceSquared = 0.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            const float direction = end[i] - start[i];
+            const float offset = start[i] - center[i];
+            lengthSquared += direction * direction;
+            projection += offset * direction;
+            distanceSquared += offset * offset;
+        }
+
+        const float outside = distanceSquared - radius * radius;
+        if (outside <= 0.0f)
+        {
+            outHitT = 0.0f;
+            return true;
+        }
+        if (lengthSquared == 0.0f || projection >= 0.0f)
+            return false;
+
+        const float discriminant = projection * projection - lengthSquared * outside;
+        if (discriminant < 0.0f)
+            return false;
+
+        const float hitT = (-projection - std::sqrt(discriminant)) / lengthSquared;
+        if (hitT < 0.0f || hitT > 1.0f)
+            return false;
+
+        outHitT = hitT;
         return true;
     }
 
@@ -258,11 +297,22 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
 
     ResolveHits(monsters, deltaSeconds, serverTick, events);
+    UpdateShieldPoses(tanks, serverTick);
     UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
     ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
     UpdatePendingBursts(tanks, monsters, serverTick, events);
-    UpdateShieldPoses(tanks, serverTick);
+
+    // 이번 틱의 공격으로 소유자가 죽은 방패는 접촉 피해와 송신 대상에서 제거한다.
+    m_shields.erase(std::remove_if(m_shields.begin(), m_shields.end(),
+        [&](const ShieldState& shield)
+        {
+            const auto owner = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+            {
+                return static_cast<std::uint32_t>(tank.GetPlayerId()) == shield.pose.ownerPlayerId;
+            });
+            return owner == tanks.end() || !owner->IsAlive();
+        }), m_shields.end());
     ResolveShieldHits(monsters, serverTick, events);
 }
 
@@ -493,15 +543,60 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
         const float moveSeconds = speed > 0.0f ? step / speed : 0.0f;
         const bool expired = step >= remaining || speed <= 0.0f;
 
-        // 이번 틱의 이동 경로를 발사 방향을 따라 순서대로 검사한다.
-        const int samples = std::max(
-            1, static_cast<int>(std::ceil(step / COLLISION_SAMPLE_STEP)));
-        bool hitTerrain = false;
-        Tank* hitTank = nullptr;
+        const std::array<float, 3> endPos = {
+            startPos[0] + velocity[0] * moveSeconds,
+            startPos[1] + velocity[1] * moveSeconds,
+            startPos[2] + velocity[2] * moveSeconds
+        };
 
+        // 탱크와 방패를 같은 이동 선분으로 검사해 가장 먼저 닿는 대상을 고른다.
+        float nearestHitT = std::numeric_limits<float>::infinity();
+        Tank* hitTank = nullptr;
+        const ShieldState* hitShield = nullptr;
+        for (Tank& tank : tanks)
+        {
+            if (!tank.IsAlive())
+                continue;
+
+            std::array<float, 3> center = tank.GetState().pos;
+            center[1] += TANK_CENTER_HEIGHT;
+            float hitT = 0.0f;
+            if (IntersectSegmentSphere(startPos, endPos, center, TANK_HIT_RADIUS, hitT) &&
+                hitT < nearestHitT)
+            {
+                nearestHitT = hitT;
+                hitTank = &tank;
+            }
+        }
+
+        for (const ShieldState& shield : m_shields)
+        {
+            // 앞서 처리한 탄에 소유자가 죽었다면 그 방패로 다음 탄을 막지 않는다.
+            const auto owner = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+            {
+                return static_cast<std::uint32_t>(tank.GetPlayerId()) == shield.pose.ownerPlayerId;
+            });
+            if (owner == tanks.end() || !owner->IsAlive())
+                continue;
+
+            float hitT = 0.0f;
+            if (IntersectSegmentOBB(startPos, endPos, shield.collisionBox, hitT) &&
+                hitT <= nearestHitT)
+            {
+                nearestHitT = hitT;
+                hitShield = &shield;
+                hitTank = nullptr;
+            }
+        }
+
+        // 최초 충돌 지점까지 지형을 검사해 벽 뒤의 방패나 탱크가 먼저 처리되지 않게 한다.
+        const float travelT = std::min(1.0f, nearestHitT);
+        const int samples = std::max(
+            1, static_cast<int>(std::ceil(step * travelT / COLLISION_SAMPLE_STEP)));
+        bool hitTerrain = false;
         for (int i = 0; i <= samples; ++i)
         {
-            const float t = moveSeconds * static_cast<float>(i) / samples;
+            const float t = moveSeconds * travelT * static_cast<float>(i) / samples;
             bullet.pos = {
                 startPos[0] + velocity[0] * t,
                 startPos[1] + velocity[1] * t,
@@ -512,33 +607,13 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
             const bool outsideMap =
                 pos[0] < -HALF_MAP_WIDTH || pos[0] >= HALF_MAP_WIDTH ||
                 pos[2] < -HALF_MAP_WIDTH || pos[2] >= HALF_MAP_WIDTH;
-
             if (outsideMap || pos[1] <= terrain.GetHeight(pos[0], pos[2]))
             {
                 hitTerrain = true;
+                hitTank = nullptr;
+                hitShield = nullptr;
                 break;
             }
-
-            // 탄과 살아 있는 탱크의 몸통 중심 사이 거리를 검사한다.
-            for (Tank& tank : tanks)
-            {
-                if (!tank.IsAlive())
-                    continue;
-
-                const auto& tankPos = tank.GetState().pos;
-                const float dx = pos[0] - tankPos[0];
-                const float dy = pos[1] - (tankPos[1] + TANK_CENTER_HEIGHT);
-                const float dz = pos[2] - tankPos[2];
-
-                if (dx * dx + dy * dy + dz * dz <= TANK_HIT_RADIUS * TANK_HIT_RADIUS)
-                {
-                    hitTank = &tank;
-                    break;
-                }
-            }
-
-            if (hitTank)
-                break;
         }
 
         if (hitTank)
@@ -547,8 +622,8 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
                 serverTick, events, bullet.projectileId);
         }
 
-        // 지형 충돌, 탱크 명중, 사거리 도달 시 탄을 제거한다.
-        if (hitTerrain || hitTank || expired)
+        // 방패에 차단된 탄은 피해 적용 없이 기존 소멸 이벤트로 제거한다.
+        if (hitTerrain || hitShield || hitTank || expired)
         {
             CombatEvent despawn = MakeEvent(
                 CombatEventKind::Despawn, EntityType::Projectile, serverTick,
