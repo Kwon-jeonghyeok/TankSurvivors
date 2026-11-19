@@ -300,23 +300,6 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 
-		// (테스트 후 삭제 예정) 실제 수신 길이를 확인한 뒤 서버의 충돌박스를 복원한다.
-		if (uev.type == msg_ShieldCollisionDebug)
-		{
-			if (!m_world || uev.len != SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE)
-				continue;
-
-			void* decoded = nullptr;
-			const bool success = UdpCodecTryDecode(
-				msg_ShieldCollisionDebug, const_cast<char*>(uev.payload), decoded);
-			std::unique_ptr<ShieldCollisionDebug> message(
-				static_cast<ShieldCollisionDebug*>(decoded));
-			if (success && message)
-				m_world->ApplyShieldCollisionDebug(*message, uev.seq);
-
-			continue;
-		}
-
 		if (uev.type == msg_ShieldState) {
 			if (uev.len < SHIELD_STATE_HEADER_SIZE) {
 				net::Log("ClientNet", "SHIELD_STATE invalid header length: %d", uev.len);

@@ -19,9 +19,6 @@ bool UdpCodecTryDecode(char* pInput, PoseSnapshot*& pOutput);
 constexpr int SHIELD_STATE_HEADER_SIZE = 5;
 constexpr int SHIELD_STATE_ENTRY_SIZE = 21;
 
-// 소유자 ID(4) + 방패 인덱스(1) + 중심(12) + 세 축(36) + 반크기(12). (테스트 후 삭제 예정)
-constexpr int SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE = 65;
-
 std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult);
 // For msg_ShieldState, validate the packet length against its count before calling.
 // On success, pOutput points to a newly allocated ShieldSnapshot.

@@ -52,8 +52,7 @@ enum MessageType : std::uint16_t
 	msg_BossState,
 	msg_ProjectileState,
 	msg_ShieldState,				//UDP: 서버->클라: 방패 위치 스냅샷
-	msg_ShieldCollisionDebug,		//UDP: 서버->클라: 방패 충돌박스 표시용 (테스트 후 삭제 예정)
-	msg_DropState,	
+	msg_DropState = 22,
 	msg_Delobj,						//UDP: 특정 개체 삭제
 	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
 

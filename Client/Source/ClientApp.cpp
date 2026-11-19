@@ -442,10 +442,6 @@ void ClientApp::DrawPlay()
 
 	lap(6);                                  // 하늘
 
-	// (테스트 후 삭제 예정) 최신 서버 충돌박스를 초록색 선으로 표시한다.
-	for (const auto& entry : m_world.GetShieldCollisionBoxes())
-		m_shieldRenderer.DrawCollisionBox(entry.second.collisionBox, "main");
-
 	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
 	const bool netRound = m_world.HasRound();
 	float myHp = myTank ? myTank->GetHP() : 0.0f;

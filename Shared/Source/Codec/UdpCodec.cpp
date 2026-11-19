@@ -242,32 +242,6 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			break;
 		}
-		case msg_ShieldCollisionDebug: // (테스트 후 삭제 예정)
-		{
-			const auto* debug = static_cast<const ShieldCollisionDebug*>(pData);
-			if (debug == nullptr || debug->shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER)
-				return 0;
-
-			m_Size = SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE;
-			resultStr.resize(m_Size);
-			ByteWriter writer(&resultStr[0], m_Size);
-			writer.WriteU32(debug->ownerPlayerId);
-			writer.WriteU8(debug->shieldIndex);
-			for (float value : debug->collisionBox.center)
-				writer.WriteF32(value);
-			for (const auto& axis : debug->collisionBox.axes)
-				for (float value : axis)
-					writer.WriteF32(value);
-			for (float value : debug->collisionBox.halfExtents)
-				writer.WriteF32(value);
-
-			if (!writer.Ok())
-				return 0;
-
-			pResult = new char[m_Size];
-			std::memcpy(pResult, resultStr.data(), m_Size);
-			break;
-		}
 		case msg_ShieldState:
 		{
 			const auto* snapshot = static_cast<const ShieldSnapshot*>(pData);
@@ -408,30 +382,6 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)
 
 			decoded.m_Type = EntityType::Projectile;
 			pOutput = new MsgProjectileDisp(decoded);
-			return true;
-		}
-		case msg_ShieldCollisionDebug: // (테스트 후 삭제 예정)
-		{
-			if (pInput == nullptr)
-				return false;
-
-			ShieldCollisionDebug decoded{};
-			// 실제 수신 길이는 호출부에서 검사한다.
-			ByteReader reader(pInput, SHIELD_COLLISION_DEBUG_PAYLOAD_SIZE);
-			reader.ReadU32(decoded.ownerPlayerId);
-			reader.ReadU8(decoded.shieldIndex);
-			for (float& value : decoded.collisionBox.center)
-				reader.ReadF32(value);
-			for (auto& axis : decoded.collisionBox.axes)
-				for (float& value : axis)
-					reader.ReadF32(value);
-			for (float& value : decoded.collisionBox.halfExtents)
-				reader.ReadF32(value);
-
-			if (!reader.Ok() || decoded.shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER)
-				return false;
-
-			pOutput = new ShieldCollisionDebug(decoded);
 			return true;
 		}
 		case msg_ShieldState:

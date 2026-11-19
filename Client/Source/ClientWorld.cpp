@@ -21,7 +21,6 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();
-	m_shieldCollisionBoxes.clear(); // (테스트 후 삭제 예정)
 	m_rangedBullets.clear();               // [11/17] 이전 판에 날아가던 원거리 탄
 	m_xpOrbs.clear();                      // [11/17] 이전 판 경험치구
 	m_removedDropIds.clear();
@@ -154,37 +153,7 @@ void ClientWorld::ApplyShieldSnapshot(const ShieldSnapshot& snapshot)
 			++it;
 	}
 
-	// (테스트 후 삭제 예정) 사라진 방패의 박스도 함께 정리한다.
-	for (auto it = m_shieldCollisionBoxes.begin(); it != m_shieldCollisionBoxes.end();)
-	{
-		if (m_shields.find(it->first) == m_shields.end())
-			it = m_shieldCollisionBoxes.erase(it);
-		else
-			++it;
-	}
-
 	m_lastShieldTick = snapshot.serverTick;
-}
-
-// (테스트 후 삭제 예정) 보간 없이 서버의 최신 충돌박스를 보관한다.
-void ClientWorld::ApplyShieldCollisionDebug(
-	const ShieldCollisionDebug& message, std::uint32_t serverTick)
-{
-	if (!HasRound() || message.shieldIndex >= GAME_MAX_SHIELDS_PER_PLAYER)
-		return;
-
-	const std::uint64_t key =
-		(static_cast<std::uint64_t>(message.ownerPlayerId) << 8) | message.shieldIndex;
-	// 제거된 방패의 늦은 패킷은 박스를 다시 생성하지 않는다.
-	if (m_shields.find(key) == m_shields.end())
-		return;
-
-	auto it = m_shieldCollisionBoxes.find(key);
-	if (it != m_shieldCollisionBoxes.end() && serverTick <= it->second.serverTick)
-		return;
-
-	m_shieldCollisionBoxes.insert_or_assign(
-		key, ShieldCollisionDebugState{ message.collisionBox, serverTick });
 }
 
 Monster* ClientWorld::CreateMonster(const MonsterPose& pose)
@@ -411,7 +380,6 @@ void ClientWorld::Clear()
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();
-	m_shieldCollisionBoxes.clear(); // (테스트 후 삭제 예정)
 	m_rangedBullets.clear();               // [11/17]
 	m_xpOrbs.clear();                      // [11/17]
 	m_removedDropIds.clear();
