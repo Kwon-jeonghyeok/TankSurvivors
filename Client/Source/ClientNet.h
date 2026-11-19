@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <utility>
+#include "Game/GameTypes.h"
 
 class ClientWorld;
 
@@ -28,7 +29,9 @@ public:
 	bool IsConnected() const { return m_connected; }
 	bool SendFrame(unsigned short type, void* message);                 // 메시지 객체 → 코덱 → TCP 프레임
 	bool RequestFire();                                                 // [11/15] 클릭 발사 요청 (msg_ActionRequest, TCP). 판정은 서버
-	bool SendUpgradeSelect(std::uint32_t id, int level, int num, int type);				// [11/18] 업그레이드 선택지 (msg_UpgradeSelect, TCP), 판정은 서버
+	// [기존 코드 보존]
+	// bool SendUpgradeSelect(std::uint32_t id, int level, int num, int type);				// [11/18] 업그레이드 선택지 (msg_UpgradeSelect, TCP), 판정은 서버
+	bool SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type);				// [11/18] 업그레이드 선택지 (msg_UpgradeSelect, TCP), 판정은 서버
 	bool SendHello(const char* nickname);                               // [11/15] 로비 입장 요청 (기존 t 시험 키)
 	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소 (기존 r 시험 키)
 	bool HasWelcome() const { return m_hasWelcome; }

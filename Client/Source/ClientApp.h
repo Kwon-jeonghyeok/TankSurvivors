@@ -5,6 +5,7 @@
 #include "CombatEffects.h"
 #include "RangedBulletRenderer.h"
 #include "ShieldRenderer.h"
+#include "Game/GameTypes.h"
 #include <vector>
 #include <string>
 #include <unordered_map>
@@ -140,12 +141,16 @@ private:
 	bool m_uActive=false;			//증강 선택지 시각적 활성화 여부.
 	bool m_uInput;			//증강 선택지를 선택 가능한 상태인지.
 	int m_uvisualLvl;		//증강 선택지에 나타나는 레벨.
-	int m_uSelList[3];		//시각적인 증강 선택지.
+	// [기존 코드 보존]
+	// int m_uSelList[3];		//시각적인 증강 선택지.
+	UpgradeType m_uSelList[3]{};		//시각적인 증강 선택지.
 	int m_uVisualType;		//증강 선택지 시각적 state.
 	std::uint32_t m_uTimestamp;			//업그레이드 표시 소멸 시점.
 
 	//선택한 증강이 잠시 화면에 남았다가 사라지는 동안 받는 증강 선택지.
 	bool m_uStashed;			//다음 나올 게 남았는지에 대한 여부.
-	int m_uNextSelList[3];		//다음 나올 시각적인 증강 선택지.
+	// [기존 코드 보존]
+	// int m_uNextSelList[3];		//다음 나올 시각적인 증강 선택지.
+	UpgradeType m_uNextSelList[3]{};		//다음 나올 시각적인 증강 선택지.
 	int m_uNextvisualLvl;		//다음 증강 선택지에 나타나는 레벨.
 };

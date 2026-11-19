@@ -4,6 +4,8 @@
 #include <array>
 #include <cstdint>
 
+#include "Game/GameTypes.h"
+
 struct PlayerState
 {
     int playerId = 0;
@@ -15,7 +17,7 @@ struct PlayerState
     int xp = 0;         // [11/17] 누적 경험치 (ProgressionSystem 이 올린다)
     int level = 1;      // [11/17] 1 ~ GAME_MAX_LEVEL (Shared/Game/Progression.h)
 
-    std::array<int, 3> UList;       //[11/18]증강 선택지의 목록.
+    std::array<UpgradeType, 3> UList;       //[11/18]증강 선택지의 목록.
 
     int lastUpgradeLevel = 1;       //[11/18]마지막으로 증강 선택지를 출력한 레벨.
     bool WaitSelection = false;     //[11/18]플레이어의 증강 선택을 기다리는 중인가?

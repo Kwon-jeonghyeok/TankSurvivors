@@ -1032,21 +1032,41 @@ void ClientApp::ProcessCombatEffects()
 				if (m_uActive == false)
 				{
 					m_uActive = true;
-					m_uvisualLvl = (mergedData / 512) % 8;
-					m_uSelList[0] = (mergedData / 64) % 8;
-					m_uSelList[1] = (mergedData / 8) % 8;
-					m_uSelList[2] = mergedData % 8;
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
+					// [기존 코드 보존]
+					// m_uvisualLvl = (mergedData / 512) % 8;
+					m_uvisualLvl = static_cast<int>(mergedData / 512);
+					// [기존 코드 보존]
+					// m_uSelList[0] = (mergedData / 64) % 8;
+					m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+					// [기존 코드 보존]
+					// m_uSelList[1] = (mergedData / 8) % 8;
+					m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+					// [기존 코드 보존]
+					// m_uSelList[2] = mergedData % 8;
+					m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+					// [기존 코드 보존]
+					// std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
 					m_uVisualType = selanim_idle;
 					m_uInput = true;
 				}
 				else
 				{
-					m_uNextvisualLvl = (mergedData / 512) % 8;
-					m_uNextSelList[0] = (mergedData / 64) % 8;
-					m_uNextSelList[1] = (mergedData / 8) % 8;
-					m_uNextSelList[2] = mergedData % 8;
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
+					// [기존 코드 보존]
+					// m_uNextvisualLvl = (mergedData / 512) % 8;
+					m_uNextvisualLvl = static_cast<int>(mergedData / 512);
+					// [기존 코드 보존]
+					// m_uNextSelList[0] = (mergedData / 64) % 8;
+					m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+					// [기존 코드 보존]
+					// m_uNextSelList[1] = (mergedData / 8) % 8;
+					m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+					// [기존 코드 보존]
+					// m_uNextSelList[2] = mergedData % 8;
+					m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+					// [기존 코드 보존]
+					// std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
 					m_uStashed = true;
 				}
 			}
@@ -1057,13 +1077,19 @@ void ClientApp::ProcessCombatEffects()
 			const int playerId = static_cast<int>(e.targetId);
 			const int mergedData = static_cast<int>(e.value);
 			const int num = (mergedData / 8) % 8;
-			const int type = mergedData % 8;
+			// [기존 코드 보존]
+			// const int type = mergedData % 8;
+			const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
+			if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
+				break;
 			if (myTank == FindTankByPlayer(playerId))
 			{
 				//m_uvisualLvl= (mergedData / 64) % 8;
 				m_uActive = true;
 				m_uVisualType = selanim_select1+(num-1)%3;
-				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
+				// [기존 코드 보존]
+				// std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
+				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
 				myTank->ApplyUpgrade(type);
 				m_uInput = false;					//입력 불가 상태
 				m_uTimestamp = GetTickCount64() + 1500;	//1.5s
@@ -1174,12 +1200,20 @@ void ClientApp::LvlUpUI_Init()
 	m_uActive = false;
 	m_uInput = false;
 	m_uvisualLvl = 1;
-	m_uSelList[0] = 0;
-	m_uSelList[1] = 0;
-	m_uSelList[2] = 0;
+	// [기존 코드 보존]
+	// m_uSelList[0] = 0;
+	// m_uSelList[1] = 0;
+	// m_uSelList[2] = 0;
+	m_uSelList[0] = UpgradeType::upgr_Null;
+	m_uSelList[1] = UpgradeType::upgr_Null;
+	m_uSelList[2] = UpgradeType::upgr_Null;
 	m_uVisualType = 0;
 	m_uTimestamp = 0;
 	m_uStashed = false;
-	m_uNextSelList[0] = 0;
+	// [기존 코드 보존]
+	// m_uNextSelList[0] = 0;
+	m_uNextSelList[0] = UpgradeType::upgr_Null;
+	m_uNextSelList[1] = UpgradeType::upgr_Null;
+	m_uNextSelList[2] = UpgradeType::upgr_Null;
 	m_uNextvisualLvl = 1;
 };

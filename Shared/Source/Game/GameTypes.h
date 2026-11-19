@@ -122,3 +122,14 @@ struct CombatEvent
 	float           value = 0.0f;        // 종류별 값 (남은 HP, 속도, 몬스터 종류)
 	float           pos[3]{};            // 사건 위치
 };
+
+enum UpgradeType : std::uint8_t
+{
+	upgr_Null,
+	upgr_Multishot,
+	upgr_Shield,
+	upgr_Dash,
+	upgr_Attack,
+	upgr_Health,
+	upgr_Speed
+};

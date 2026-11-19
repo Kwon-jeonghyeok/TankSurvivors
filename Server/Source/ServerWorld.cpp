@@ -217,7 +217,7 @@ bool ServerWorld::AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std:
     {
         if (tank.GetPlayerId() == playerId)
         {
-            if (!m_progressionSystem.GrantUpgrade(tank, ulevel, Choice, serverTick, m_events)) return true;
+            return m_progressionSystem.GrantUpgrade(tank, ulevel, Choice, serverTick, m_events);
         }
     }
     return false;

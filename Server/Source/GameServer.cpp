@@ -1040,10 +1040,9 @@ void GameServer::HandleUpgradeSelectMessage(NetEvent& ev)
 	int playerId = 0;
 	if (m_sessionManager.TryGetState(ev.clientId, state) && state == SessionState::InGame && m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 	{
-		if (!m_world.AttemptUpgrade(playerId, msg->ulevel, msg->Choice,m_serverTick))
+		if (m_world.AttemptUpgrade(playerId, msg->ulevel, msg->Choice, m_serverTick))
 		{
 			m_world.TryAnotherUpgrade(playerId, m_serverTick);
-				return;
 		}
 	}
 }

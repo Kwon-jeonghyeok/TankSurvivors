@@ -267,26 +267,17 @@ public:
 	std::uint8_t m_effectType;	//1byte, 특수효과 타입?
 };
 
-enum MsgEnum_UpgradeChoice : std::uint8_t	//입시 enum, 서버에서 사용하는 enum으로 교체 필요.
-{
-	upgr_Null,
-	upgr_Multishot,
-	upgr_Shield,
-	upgr_Dash,
-	upgr_Attack,
-	upgr_Health,
-	upgr_Speed
-};
+
 
 class MsgUpgrade : public MsgGameEvent
 	//8byte, 플레이어 레벨업 시 강화 옵션 제공.
 {
 public:
-	MsgUpgrade(std::uint32_t playerid=0, int ulevel=0, MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
+	MsgUpgrade(std::uint32_t playerid=0, int ulevel=0, UpgradeType choice1=upgr_Null, UpgradeType choice2=upgr_Null, UpgradeType choice3=upgr_Null)
 	{ this->id=playerid, this->ulevel=ulevel, Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
 	std::uint32_t id;
 	std::uint8_t ulevel;
-	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
+	UpgradeType Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
 };
 
 class MsgUpgradeSelect : public MsgGameEvent

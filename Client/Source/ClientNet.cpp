@@ -508,8 +508,18 @@ bool ClientNet::SendReady(bool ready)
 }
 
 //[11/18] 증강 선택 송신
-bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
+// [기존 코드 보존]
+// bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
+// {
+	// MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
+	// return SendFrame(msg_UpgradeSelect, &message);
+// }
+bool ClientNet::SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type)
 {
-	MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
-	return SendFrame(msg_UpgradeSelect, &message);
+    MsgUpgradeSelect message(
+        id,
+        static_cast<std::uint8_t>(level),
+        static_cast<std::uint8_t>(num),
+        static_cast<std::uint8_t>(type));
+    return SendFrame(msg_UpgradeSelect, &message);
 }
