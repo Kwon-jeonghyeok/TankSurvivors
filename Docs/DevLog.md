@@ -684,3 +684,70 @@
   - 체력 업그레이드 기능 추가에 따라 체력 UI 변경 필요. 현재 최대 체력을 100으로 고정해 표시하며, 강화로 회복된 현재 HP와 최대 체력의 클라이언트 반영도 연결 필요
   - 시간 계산 불일치: 20초 선택 대기 설정에 `60 × 시간`을 사용하므로, 현재 30Hz에서는 실제 대기 시간이 약 40초가 됨. `GAME_TICK_HZ` 기준으로 수정 필요
   - (임시): 대시 쿨타임 0초는 테스트 설정. 단계별 쿨타임 감소·충전 회복과 사용 중 무적 판정은 후속 작업
+
+## 2026-11-20 (금)
+### 권정혁
+- 작업 — 계획서와 다른 부분 맞추기 (UDP 보관함·증강 제한 시간·클라 모듈 정리) + 11/20 일정 (대시 충전·스탯 표시, 최대 HP)
+  - 한 줄 요약: UDP 상태 패킷을 송신까지 최신값 보관함으로 바꾸고, 증강 선택 제한 시간 버그를 고치고, ClientApp 에 흩어져 있던 그리기·연출을 계획서 이름(SceneRenderer·EffectSystem·DrawScene)으로 나눴다. 서버가 최대 HP·대시 충전을 알려 주고, 화면에 대시 충전 칸과 증강 단계·능력치 패널을 그린다
+  - 1) UDP 송수신 모두 최신값 보관함 (`[#1]`, 계획서 5장과 같아짐)
+    - 전에는 받는 쪽만 보관함(`stateBox`), 보내는 쪽은 큐(`sendQueue`)였음
+    - `UdpChannel::sendBox` 추가: 상태 패킷(INPUT·POSE·몬스터·투사체·방패)은 키별 최신 1개만, 제어 패킷(UDP_BIND 등)은 계속 큐
+    - 송신 키 = `UdpStateKey(종류, UdpTargetDiscriminator(받는 사람 clientId, 개체 ID))` → 같은 몬스터라도 받는 사람마다 칸이 따로 있음
+    - UDP 스레드(서버·클라 모두): 제어 큐 → 상태 보관함 순서로 꺼내 `SendOne()`. 보관함 잠금은 꺼내는 동안만, `sendto` 는 잠금 밖
+  - 2) 증강 선택 제한 시간 (`[#2]`)
+    - `60 × 20초` 로 계산 → 30Hz 서버에서 실제 약 40초. `GAME_TICK_HZ × 10초` 로 수정 (계획서 10초)
+  - 3) 클라 모듈 정리 (`[#3]`~`[#5]`, 동작은 그대로 두고 위치만 옮김)
+
+    | 계획서 이름 | 지금 코드 | 맡는 일 |
+    |---|---|---|
+    | `ClientApp::DrawScene()` | `Display()` 에서 이름 변경 | 화면 상태(타이틀·로비·플레이·결과)별로 무엇을 그릴지 고름 |
+    | `SceneRenderer::Draw()` | 새 파일 `SceneRenderer.h/.cpp` | 3D 월드: 조명·하늘색 → 지형 → 탱크·방패 → 몬스터 → 원거리 탄·경험치구 → 포탄·파티클 → 보스·스테이지·얼음 → 하늘. 원거리 탄·방패 모델 소유, `[그리기]` 구간 측정 |
+    | TankView 역할 | `SceneRenderer` | 다른 플레이어 탱크 생성·위치 따라가기·포탑 조준 (`ClientApp` 에서 옮김) |
+    | `EffectSystem` | `CombatEffects` 에서 이름 변경 | `ApplyEvents()`: 사건별 파티클·포신 반동·레벨업 효과 (`ProcessCombatEffects` 에서 옮김, 색·개수 값 그대로) |
+    | `UIRenderer` | `UserInterface.cpp` 전역 함수 (그대로) | HP·경험치·대시·스탯·증강 선택지 |
+
+    - `DrawPlay()` 는 그리기만: 프레임 시간(`gDeltaTime`)·판 경과 시간·보스 집결 시작·전원 사망 실패 판정(`CheckRoundFailed()`)은 `UpdatePlay()` 로
+    - 증강 사건(PlayerSelection·PlayerUpgrade)은 UI 라 `ClientApp::HandleUpgradeEvent()` 에 남김
+  - 4) 작은 버그 (`[#3]`)
+    - `Init()` 의 `return true;` 뒤에 있어 실행되지 않던 `LvlUpUI_Init()`
+    - `m_rangedBulletRenderer.Init()` 조건에 `!` 가 빠져 모델을 잘 읽어도 실패 로그
+    - `m_uInput` 초기값 없음
+  - 5) 최대 HP·대시 충전 알림 (`[#6]`)
+    - 새 사건 2종 (`CombatEventKind` 끝에 추가, 메시지 형식·길이 변화 없음)
+
+      | 종류 | targetType | targetId | sourceId | value | 보내는 때 |
+      |---|---|---|---|---|---|
+      | `PlayerHp` | Player | playerId | 최대 HP | 현재 HP | 최대 HP 가 바뀔 때 (체력 강화) |
+      | `PlayerDash` | Player | playerId | 최대 충전 수 | 남은 충전 수 | 충전·최대 충전이 바뀔 때 (사용·회복·대시 증강) |
+
+    - `ServerWorld::CollectPlayerStatusEvents()`: 틱 끝에 지난번 보낸 값과 비교해 바뀐 것만 (TCP 요청 처리 중 바뀐 것도 다음 틱에 잡힘). 판 첫 틱에 기준값 한 번
+    - `COMBAT_EVENT_KIND_LAST` 상수: `EventCodec` 의 "모르는 종류" 검사가 이 값을 씀 → **사건 종류를 추가하면 이 상수도 같이 바꿀 것**
+  - 6) 대시 충전·스탯 표시, 최대 HP (`[#7]`, 11/20 일정)
+    - `ClientWorld`: `WorldPlayer` 에 `maxHp`·`dashCharges`·`dashMaxCharges`
+    - HP 바: 최대 HP 를 100 고정 → 서버 값 (체력 강화 후 `HP: 125 / 125`)
+    - `DrawDashCharges()`: HP 글자 위 `DASH [Shift]` + 충전 칸 (남은 것 하늘색, 쓴 것 어둡게, 대시 증강 전에는 안 보임)
+    - `DrawStatPanel()`: 오른쪽 아래 6줄 — 멀티샷(발 수)·방패(개수)·대시(충전 수)·공격력·체력(최대 HP)·속도 + `Lv 현재/최대`. 0단계 회색, 최대 단계 금색. 공격력·속도 숫자는 `RulesConfig.h` (서버와 같은 표)
+- 브랜치 / PR — `feature/jh-plan-align` (커밋 `a9c73e1` ~ `a1c641b`, `[#1]`~`[#7]`), PR #번호
+- 검증
+
+  | 항목 | 방법 | 결과 |
+  |---|---|---|
+  | 빌드 | Debug 솔루션 전체 (커밋마다) |✅|
+  | UDP 보관함 | 2~3인 접속, 이동·몬스터·적 탄·방패 표시, `[보간]` 버퍼 부족 |✅|
+  | 증강 제한 시간 | 선택지가 뜬 뒤 입력 없이 약 10초 → 무작위 선택, 밀린 선택지가 이어서 뜸 |✅|
+  | 연출 (EffectSystem) | 포구 섬광·반동·포탄·명중/처치/피격/사망·구슬 획득·레벨업 효과가 전과 같음 |✅|
+  | 그리기 (SceneRenderer) | 혼자 하기·서버 판 모두 하늘색 변화·지형·탱크·몬스터·탄·구슬 같음, `[SceneRenderer] [그리기]` 로그 |✅|
+  | 다른 플레이어 탱크 | 생성·따라 움직임·포탑 조준·반동, 전원 사망 → 실패 화면 |✅|
+  | HP·대시 알림 | 서버 로그 `HP: ... / 최대 125`, `대시 충전: 1 / 2` → `2 / 2` |✅|
+  | 대시·스탯 UI | 대시 증강 후 충전 칸, Shift 로 1칸 어두워졌다 회복, 스탯 패널 숫자 |✅|
+  | 경험치 바 | 서버 `p` 값과 화면 `Lv·XP` 같음 |✅|
+- 팀원이 알아 둘 것
+  - **이재민 (대시 J02)**: `TankDashState::cooldownRemainingSeconds` 를 `EndDash()` 에서 정하기만 하고 **줄이는 곳이 없음**. 지금은 쿨타임 0초라 바로 충전이 차서 문제가 안 보이지만, 쿨타임을 0보다 크게 하면 `TryStartDash()` 가 계속 거절됨 → 매 틱 줄이고 0 이 되면 충전을 채우는 처리 필요. 충전이 바뀌면 `PlayerDash` 사건은 자동으로 나감
+  - **신승민 (코덱)**: 사건 종류를 추가할 때 `GameTypes.h` 의 `COMBAT_EVENT_KIND_LAST` 도 같이 바꿀 것
+  - 클라 그리기 코드 위치가 바뀜: 3D 는 `SceneRenderer.cpp`, 연출은 `EffectSystem.cpp`, 2D UI 는 `UserInterface.cpp`. `ClientApp::DrawPlay()` 에는 그리기 순서만 남음
+- 문제·메모
+  - **[계획서 변경 필요] UIRenderer** — 계획서 6장의 `UIRenderer` 클래스 대신 `UserInterface.cpp` 전역 함수를 그대로 씀 (역할은 같음)
+  - **[계획서 변경 필요] 입력·위치 주기** — 계획서 UDP 입력 20Hz·위치 10Hz → 실제 입력 약 30Hz·위치 30Hz (11/17 끊김 수정 때 변경)
+  - 실패 판정은 아직 클라가 함 (`CheckRoundFailed`). 서버 승패 판정·GAME_RESULT 는 11/26 일정
+  - 대시 쿨타임 진행 표시는 서버 쿨타임 처리 뒤에 추가 예정
+  - 서버 `Tank.h` 가 BOM 없는 UTF-8 → MSVC 가 cp949 로 읽어 한글 주석이 깨져 보임 (코드에는 영향 없음, 다음에 BOM 으로 다시 저장 권장)
