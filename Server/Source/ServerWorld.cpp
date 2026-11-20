@@ -17,6 +17,7 @@ void ServerWorld::PrepareRound(
     // [11/15] 이전 판의 몬스터·포탄·사건을 비운다 (몬스터 ID 도 1부터 다시)
     m_monsters.clear();
     m_events.clear();
+    m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
     m_monsterSystem.Reset();
     m_combatSystem.Reset();
     m_pickupSystem.Reset();     // [11/17] 이전 판 경험치구
@@ -62,6 +63,50 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     //[11/18] ProgressionSystem::Update. 현재로썬 RandUpgrade 함수 호출. 최적화를 위해 개선 필요.
     m_progressionSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
     RemoveDeadMonsters();
+    CollectPlayerStatusEvents(serverTick);      // [11/20] 최대 HP·대시 충전이 바뀌었으면 알림
+}
+
+// [11/20] 최대 HP·대시 충전이 바뀐 플레이어만 사건으로 알린다 (클라 HP 바·대시 충전 표시용)
+//   - 체력 강화(최대 HP + 회복)·대시 시작(충전 -1)은 TCP 요청 처리 중에, 대시 끝(충전 회복)은 틱 안에서 바뀐다
+//     → 어디서 바뀌었든 틱 끝에 지난번 보낸 값과 비교한다
+//   - 현재 HP 는 피격 때마다 PlayerHit 으로 이미 가므로, 여기서는 최대 HP 가 바뀔 때만 같이 보낸다
+void ServerWorld::CollectPlayerStatusEvents(std::uint32_t serverTick)
+{
+    for (const Tank& tank : m_tanks)
+    {
+        SentPlayerStatus& sent = m_sentStatus[tank.GetPlayerId()];
+        const PlayerState& state = tank.GetState();
+
+        CombatEvent e;
+        e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+        e.serverTick = serverTick;
+        e.targetId = static_cast<std::uint32_t>(tank.GetPlayerId());
+        e.pos[0] = state.pos[0];
+        e.pos[1] = state.pos[1];
+        e.pos[2] = state.pos[2];
+
+        const int maxHp = static_cast<int>(tank.GetMaxHp() + 0.5f);
+        if (maxHp != sent.maxHp)
+        {
+            e.kind = CombatEventKind::PlayerHp;
+            e.value = tank.GetHp();
+            e.sourceId = static_cast<std::uint32_t>(maxHp);
+            m_events.push_back(e);
+            sent.maxHp = maxHp;
+        }
+
+        const int charges = tank.GetDashState().charges;
+        const int maxCharges = tank.GetMaxDashCharges();
+        if (charges != sent.dashCharges || maxCharges != sent.dashMaxCharges)
+        {
+            e.kind = CombatEventKind::PlayerDash;
+            e.value = static_cast<float>(charges);
+            e.sourceId = static_cast<std::uint32_t>(maxCharges);
+            m_events.push_back(e);
+            sent.dashCharges = charges;
+            sent.dashMaxCharges = maxCharges;
+        }
+    }
 }
 
 bool ServerWorld::TryFire(PlayerId playerId, std::uint32_t serverTick)

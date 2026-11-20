@@ -108,8 +108,14 @@ enum class CombatEventKind : std::uint8_t
 	PlayerXp,         // targetType=Player, target=playerId, value=누적 경험치, source=레벨 (1~10)
 		// ---- 증강 (11/18 신승민) ----
 	PlayerSelection,	//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지 3개의 복합값
-	PlayerUpgrade		//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지의 복합값
+	PlayerUpgrade,		//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지의 복합값
+		// ---- [11/20] 상태 표시 (권정혁) : 값이 바뀐 틱에만 보낸다 ----
+	PlayerHp,           // targetType=Player, target=playerId, value=현재 HP, sourceId=최대 HP (체력 강화로 최대 HP 가 바뀔 때)
+	PlayerDash          // targetType=Player, target=playerId, value=남은 대시 충전 수, sourceId=최대 충전 수 (사용·회복·대시 증강 때)
 };
+
+// [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerDash;
 
 struct CombatEvent
 {

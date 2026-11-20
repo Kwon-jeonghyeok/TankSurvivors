@@ -74,6 +74,16 @@ private:
     // 이번 틱에 일어난 사건 (생성·발사·명중·처치·피격·삭제). TakeEvents 로 비운다
     std::vector<CombatEvent> m_events;
 
+    // [11/20] 마지막으로 알린 플레이어 상태. 바뀌면 PlayerHp·PlayerDash 사건 (클라 HP 바·대시 충전 표시용)
+    struct SentPlayerStatus
+    {
+        int maxHp = -1;             // -1: 아직 안 보냄 → 판 첫 틱에 한 번씩 보낸다
+        int dashCharges = -1;
+        int dashMaxCharges = -1;
+    };
+    std::unordered_map<PlayerId, SentPlayerStatus> m_sentStatus;
+    void CollectPlayerStatusEvents(std::uint32_t serverTick);
+
     void RemoveDeadMonsters();      // 처치된 몬스터를 목록에서 지운다 (MonsterKill 사건은 이미 기록됨)
     // [11/17] m_events[firstEvent..] 중 MonsterKill 마다 그 자리에 경험치구 생성 (몬스터를 지우기 전에 호출: 종류 확인)
     void SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serverTick);
