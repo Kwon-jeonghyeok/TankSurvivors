@@ -22,6 +22,13 @@
 #include "Boss.h"
 #include "Stage.h"
 #include "Ice.h"
+#include "Monster.h"
+#include <iostream>
+
+namespace
+{
+	constexpr float TURRET_AIM_RANGE = 80.0f;   // [11/15] 포탑 표시 조준 거리 (서버 CombatSystem::FIRE_RANGE 와 같게)
+}
 
 // =============================================================================
 // [11/20] ClientApp::DrawPlay 의 3D 그리기 부분을 그대로 옮겨 옴 (그리는 순서·값 변경 없음)
@@ -45,8 +52,7 @@ void SceneRenderer::Release()
 	m_shieldRenderer.Release();               // 기존 ClientApp::OnClose 와 같이 방패만 해제 (창이 닫히기 전에)
 }
 
-void SceneRenderer::DrawWorld(float inGameTime, const ClientWorld& world, const EffectSystem& effects,
-	const std::vector<Tank*>& otherTanks)
+void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects)
 {
 	// 1. 시간 흐름 계산 (3분 = 180초)
 	float maxTime = boss_time;
@@ -130,8 +136,11 @@ void SceneRenderer::DrawWorld(float inGameTime, const ClientWorld& world, const 
 
 	if (myTank) {
 		myTank->DrawAllPart("main");
-		for (Tank* other : otherTanks)          // 다른 플레이어 탱크 ([11/20] ClientApp 이 넘겨 줌)
-			other->DrawAllPart("main");
+		for (RemoteTank& rt : m_remoteTanks) {  // 다른 플레이어 탱크
+			if (world.FindPlayer(rt.playerId) == nullptr)
+				continue;                    // 목록에 없음 (연결 끊김 등) → 그리지 않음
+			rt.tank->DrawAllPart("main");
+		}
 	}
 	for (const auto& entry : world.GetShields()) {
 		const Shield& shield = entry.second;
@@ -251,4 +260,82 @@ void SceneRenderer::NoteUiTime(double ms, const ClientWorld& world, const Effect
 		effects.GetShellCount(), effects.GetParticleCount());
 	for (int i = 0; i < DRAW_SECTION_COUNT; ++i) m_drawSectionMax[i] = 0.0;
 	m_drawSectionLogMs = now;
+}
+
+// =============================================================================
+// [11/20] 다른 플레이어 탱크 · 포탑 조준 (ClientApp 에서 옮겨 옴, 내용 그대로)
+// =============================================================================
+void SceneRenderer::CreateRemoteTanks(const ClientWorld& world)
+{
+	DestroyRemoteTanks();                    // 이전 판 탱크 정리
+
+	for (const WorldPlayer& p : world.GetPlayers()) {
+		if (p.isLocal)
+			continue;                        // 나는 myTank
+
+		RemoteTank rt;
+		rt.playerId = p.playerId;
+		rt.tank = CreateTankObject(false);   // 카메라를 만들지 않는 탱크
+		rt.tank->SetNetTarget(glm::vec3(p.renderPos[0], p.renderPos[1], p.renderPos[2]), p.renderYaw);
+		m_remoteTanks.push_back(rt);
+	}
+	std::cout << "[SceneRenderer] 다른 플레이어 탱크 " << m_remoteTanks.size() << "대 생성" << std::endl;
+}
+
+void SceneRenderer::DestroyRemoteTanks()
+{
+	for (RemoteTank& rt : m_remoteTanks)
+		delete rt.tank;
+	m_remoteTanks.clear();
+}
+
+void SceneRenderer::UpdateRemoteTanks(const ClientWorld& world)
+{
+	for (RemoteTank& rt : m_remoteTanks) {
+		const WorldPlayer* p = world.FindPlayer(rt.playerId);
+		if (p == nullptr)
+			continue;                        // 목록에 없음 (연결 끊김 등) → 멈춘 채 두고 그리지도 않음
+
+		rt.tank->SetNetTarget(glm::vec3(p->renderPos[0], p->renderPos[1], p->renderPos[2]), p->renderYaw);
+		rt.tank->Update();
+	}
+}
+
+Tank* SceneRenderer::FindTank(int playerId, int localPlayerId)
+{
+	if (playerId == localPlayerId)
+		return myTank;
+	for (RemoteTank& rt : m_remoteTanks)
+		if (rt.playerId == playerId)
+			return rt.tank;
+	return nullptr;
+}
+
+// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
+void SceneRenderer::UpdateTurretAims(const ClientWorld& world, int localPlayerId)
+{
+	if (!world.HasRound())
+		return;                              // 혼자 시작: 기존 LocalMonster 조준
+
+	for (const WorldPlayer& p : world.GetPlayers()) {
+		Tank* tank = FindTank(p.playerId, localPlayerId);
+		if (tank == nullptr)
+			continue;
+
+		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
+		const Monster* best = nullptr;
+		float bestSq = TURRET_AIM_RANGE * TURRET_AIM_RANGE;
+		for (const auto& entry : world.GetMonsters()) {
+			const glm::vec3 d = entry.second.GetRenderPosition() - me;
+			const float sq = glm::dot(d, d);
+			if (sq < bestSq) {
+				bestSq = sq;
+				best = &entry.second;
+			}
+		}
+		if (best)
+			tank->SetAimPoint(best->GetRenderPosition());
+		else
+			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
+	}
 }

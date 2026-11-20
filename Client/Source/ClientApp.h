@@ -53,7 +53,7 @@ private:
 	static void OnClose();
 
 	// ---- 콜백 본문 ----
-	void Display();
+	void DrawScene();                           // [11/20] 계획서 이름 (기존 Display): 화면 상태별로 그릴 것을 고른다
 	void Keyboard(unsigned char key);
 	void KeyboardUp(unsigned char key);
 	void SpecialKey(int key);
@@ -80,18 +80,14 @@ private:
 	void KeyPlayUp(unsigned char key);
 	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
 
-	void CreateRemoteTanks();                   // 이번 판의 다른 플레이어마다 Tank 생성 (StartPlay 에서)
-	void DestroyRemoteTanks();
-	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
-	void CollectRemoteTanks(std::vector<Tank*>& out);   // [11/20] 그릴 다른 플레이어 탱크 목록 (그리기는 SceneRenderer)
+	void CheckRoundFailed();                    // [11/20] 전원 사망(혼자면 내 탱크 사망) → 실패 화면 (DrawPlay 에서 옮김)
 
 	// [11/18] UI 업데이트
 	void LvlUpUIUpdate(std::uint32_t currTime);
 	void LvlUpUI_Init();
 
 	// [11/15] 전투 표시
-	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크
-	void  UpdateTurretAims();                   // 각 탱크 포탑이 가장 가까운 서버 몬스터를 보게
+	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크 ([11/20] SceneRenderer 에 물어봄)
 	void  ProcessCombatEvents();                // [11/20] ClientWorld 에 쌓인 사건 → 연출은 EffectSystem, 증강은 UI
 	void  HandleUpgradeEvent(const CombatEvent& e);   // [11/20] 증강 선택지·적용 사건 → 선택 UI (ProcessCombatEffects 에서 분리)
 
@@ -110,16 +106,10 @@ private:
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
 	bool m_dashKeyDown = false; // 누른 채로 유지해도 대시 요청은 한 번만 보낸다.
-	// 다른 플레이어의 화면 탱크 (내 탱크는 기존 전역 myTank)
-	struct RemoteTank
-	{
-		int   playerId = 0;
-		Tank* tank = nullptr;                   // ClientApp 소유 (DestroyRemoteTanks 에서 delete)
-	};
-	std::vector<RemoteTank> m_remoteTanks;
+	float m_inGameTime = 0.0f;                  // [11/20] 판 시작 뒤 지난 시간(초). UpdatePlay 가 계산, 그리기(하늘·UI)가 사용
 
 	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
-	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
+	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 + 다른 플레이어 탱크 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
 
 	// [11/17] 프레임 예약 (고정 60fps, 처리 시간을 빼고 기다림)
 	void   ScheduleNextFrame();

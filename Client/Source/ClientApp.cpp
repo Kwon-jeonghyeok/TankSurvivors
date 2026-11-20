@@ -35,8 +35,6 @@ float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
 
-static constexpr float CombatEffectsAimRange = 80.0f;   // [11/15] 포탑 표시 조준 거리 (서버 CombatSystem::FIRE_RANGE 와 같게)
-
 ClientApp::ClientApp()
 {
 	s_instance = this;
@@ -128,7 +126,7 @@ void ClientApp::OnDisplay()
 {
 	if (!s_instance) return;
 	const double t0 = NetNowMs();
-	s_instance->Display();                  // 그리기 + glutSwapBuffers
+	s_instance->DrawScene();                // 그리기 + glutSwapBuffers
 	s_instance->m_world.NoteFrameCost(0.0, NetNowMs() - t0);   // [11/17] 측정
 }
 void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
@@ -161,7 +159,7 @@ void ClientApp::StartPlay()
 		return;
 
 	ResetGame();
-	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
+	m_scene.CreateRemoteTanks(m_world);     // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
 	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
 	if (!m_world.HasRound())
 		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
@@ -169,6 +167,7 @@ void ClientApp::StartPlay()
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
 	gDeltaTime = 0.0f;
+	m_inGameTime = 0.0f;
 
 	m_currentScene = SceneState::Play;
 	SetMouseLocked(true);                   // 게임 시작은 항상 고정 상태로
@@ -179,7 +178,8 @@ void ClientApp::StartPlay()
 // =============================================================================
 // 그리기
 // =============================================================================
-void ClientApp::Display()
+// [11/20] 계획서의 DrawScene (기존 Display): 화면 상태별로 그릴 것을 고르기만 한다
+void ClientApp::DrawScene()
 {
 	switch (m_currentScene) {
 	case SceneState::Title:		DrawTitle();	return;
@@ -282,50 +282,18 @@ void ClientApp::DrawClear()
 
 void ClientApp::DrawPlay()
 {
-	float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+	// [11/20] 그리기만 한다. 시간 계산·보스 집결 시작·실패 판정은 UpdatePlay 로 옮김
+	const float inGameTime = m_inGameTime;
 
-	float inGameTime = currentTime - gameStartTime;
-	gDeltaTime = currentTime - lastFrame;
-	lastFrame = currentTime;
-
-	if (inGameTime > boss_time && !gAssembleTime && !gAssembleActive) {
-		gAssembleTime = true;
-		gAssembleActive = true;
-		for (auto r : myMonsters) {
-			r->SpeedUp();
-		}
-	}
-
-
-	// [11/20] 3D 월드 (조명·하늘색 계산 ~ 스카이박스) 는 SceneRenderer 가 그린다
-	std::vector<Tank*> otherTanks;
-	if (myTank)
-		CollectRemoteTanks(otherTanks);
-	m_scene.DrawWorld(inGameTime, m_world, m_effects, otherTanks);
+	m_scene.Draw(inGameTime, m_world, m_effects);   // 3D 월드 (조명·하늘색 계산 ~ 스카이박스)
 	const double uiStartMs = NetNowMs();     // UI 구간 시간 측정 시작 (구간별 그리기 시간의 마지막 구간)
 
-	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
+	// [11/15] 판 진행 중이면 HP 표시는 서버 값(ClientWorld) 기준 (실패 판정은 [11/20] CheckRoundFailed 로)
 	const bool netRound = m_world.HasRound();
 	float myHp = myTank ? myTank->GetHP() : 0.0f;
 	if (netRound) {
 		const WorldPlayer* me = m_world.FindLocalPlayer();
 		myHp = me ? me->hp : 0.0f;
-	}
-
-	bool failed = false;
-	if (netRound) {
-		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
-		bool anyAlive = false;
-		for (const WorldPlayer& p : m_world.GetPlayers())
-			anyAlive = anyAlive || p.alive;
-		failed = !m_world.GetPlayers().empty() && !anyAlive;
-	}
-	else {
-		failed = (myTank && myTank->GetHP() <= 0.0f);
-	}
-	if (failed) {
-		m_currentScene = SceneState::Failure;
-		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 
 	// 3. 인게임 UI 그리기
@@ -670,15 +638,29 @@ void ClientApp::ScheduleNextFrame()
 
 void ClientApp::UpdatePlay()
 {
+	// [11/20] 시간 계산·보스 집결 시작은 DrawPlay(그리기) 에서 옮겨 옴 (내용 그대로)
+	const float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+	m_inGameTime = currentTime - gameStartTime;
+	gDeltaTime = currentTime - lastFrame;
+	lastFrame = currentTime;
+
+	if (m_inGameTime > boss_time && !gAssembleTime && !gAssembleActive) {
+		gAssembleTime = true;
+		gAssembleActive = true;
+		for (auto r : myMonsters) {
+			r->SpeedUp();
+		}
+	}
+
 	m_world.Interpolate();                   // 서버 위치 → 이번 프레임에 그릴 위치 ([11/17] 서버 틱 기준)
 	// 내 탱크: 서버 위치를 따라감 (판이 없으면 = 서버 없이 혼자 시작하면 기존처럼 로컬 이동)
 	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
 		if (myTank)
 			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
 	}
-	UpdateTurretAims();                      // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
+	m_scene.UpdateTurretAims(m_world, m_world.GetLocalPlayerId());   // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
 	if (myTank) myTank->Update();
-	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
+	m_scene.UpdateRemoteTanks(m_world);      // 다른 플레이어 탱크도 서버 위치를 따라감
 	ProcessCombatEvents();                   // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
@@ -748,96 +730,36 @@ void ClientApp::UpdatePlay()
 	{
 		LvlUpUIUpdate(GetTickCount64());
 	}
+
+	CheckRoundFailed();                      // [11/20] DrawPlay 에서 옮김 (판정은 갱신 쪽에서)
 }
 
-// =============================================================================
-// 다른 플레이어 탱크
-// =============================================================================
-void ClientApp::CreateRemoteTanks()
+// [11/20] DrawPlay 에서 옮겨 옴 (내용 그대로)
+void ClientApp::CheckRoundFailed()
 {
-	DestroyRemoteTanks();                    // 이전 판 탱크 정리
-
-	for (const WorldPlayer& p : m_world.GetPlayers()) {
-		if (p.isLocal)
-			continue;                        // 나는 myTank
-
-		RemoteTank rt;
-		rt.playerId = p.playerId;
-		rt.tank = CreateTankObject(false);   // 카메라를 만들지 않는 탱크
-		rt.tank->SetNetTarget(glm::vec3(p.renderPos[0], p.renderPos[1], p.renderPos[2]), p.renderYaw);
-		m_remoteTanks.push_back(rt);
+	bool failed = false;
+	if (m_world.HasRound()) {
+		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
+		bool anyAlive = false;
+		for (const WorldPlayer& p : m_world.GetPlayers())
+			anyAlive = anyAlive || p.alive;
+		failed = !m_world.GetPlayers().empty() && !anyAlive;
 	}
-	std::cout << "[ClientApp] 다른 플레이어 탱크 " << m_remoteTanks.size() << "대 생성" << std::endl;
-}
-
-void ClientApp::DestroyRemoteTanks()
-{
-	for (RemoteTank& rt : m_remoteTanks)
-		delete rt.tank;
-	m_remoteTanks.clear();
-}
-
-void ClientApp::UpdateRemoteTanks()
-{
-	for (RemoteTank& rt : m_remoteTanks) {
-		const WorldPlayer* p = m_world.FindPlayer(rt.playerId);
-		if (p == nullptr)
-			continue;                        // 목록에 없음 (연결 끊김 등) → 멈춘 채 두고 그리지도 않음
-
-		rt.tank->SetNetTarget(glm::vec3(p->renderPos[0], p->renderPos[1], p->renderPos[2]), p->renderYaw);
-		rt.tank->Update();
+	else {
+		failed = (myTank && myTank->GetHP() <= 0.0f);
 	}
-}
-
-void ClientApp::CollectRemoteTanks(std::vector<Tank*>& out)
-{
-	for (RemoteTank& rt : m_remoteTanks) {
-		if (m_world.FindPlayer(rt.playerId) == nullptr)
-			continue;                        // 목록에 없음 (연결 끊김 등) → 그리지 않음
-		out.push_back(rt.tank);
+	if (failed) {
+		m_currentScene = SceneState::Failure;
+		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 }
 
 // =============================================================================
-// [11/15] 전투 표시: 포탑 조준 · 사건 연출
+// [11/15] 전투 표시: 사건 연출 ([11/20] 다른 플레이어 탱크·포탑 조준은 SceneRenderer 로)
 // =============================================================================
 Tank* ClientApp::FindTankByPlayer(int playerId)
 {
-	if (playerId == m_world.GetLocalPlayerId())
-		return myTank;
-	for (RemoteTank& rt : m_remoteTanks)
-		if (rt.playerId == playerId)
-			return rt.tank;
-	return nullptr;
-}
-
-// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
-void ClientApp::UpdateTurretAims()
-{
-	if (!m_world.HasRound())
-		return;                              // 혼자 시작: 기존 LocalMonster 조준
-
-	for (const WorldPlayer& p : m_world.GetPlayers()) {
-		Tank* tank = FindTankByPlayer(p.playerId);
-		if (tank == nullptr)
-			continue;
-
-		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
-		const Monster* best = nullptr;
-		float bestSq = CombatEffectsAimRange * CombatEffectsAimRange;
-		for (const auto& entry : m_world.GetMonsters()) {
-			const glm::vec3 d = entry.second.GetRenderPosition() - me;
-			const float sq = glm::dot(d, d);
-			if (sq < bestSq) {
-				bestSq = sq;
-				best = &entry.second;
-			}
-		}
-		if (best)
-			tank->SetAimPoint(best->GetRenderPosition());
-		else
-			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
-	}
+	return m_scene.FindTank(playerId, m_world.GetLocalPlayerId());
 }
 
 void ClientApp::ProcessCombatEvents()
