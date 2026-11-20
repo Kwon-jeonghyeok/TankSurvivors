@@ -2,7 +2,7 @@
 #include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
 #include "ClientWorld.h"
 #include "InputController.h"
-#include "CombatEffects.h"
+#include "EffectSystem.h"       // [11/20] CombatEffects → EffectSystem
 #include "RangedBulletRenderer.h"
 #include "ShieldRenderer.h"
 #include "Game/GameTypes.h"
@@ -93,7 +93,8 @@ private:
 	// [11/15] 전투 표시
 	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크
 	void  UpdateTurretAims();                   // 각 탱크 포탑이 가장 가까운 서버 몬스터를 보게
-	void  ProcessCombatEffects();               // ClientWorld 에 쌓인 사건 → 포탄·반동·파티클
+	void  ProcessCombatEvents();                // [11/20] ClientWorld 에 쌓인 사건 → 연출은 EffectSystem, 증강은 UI
+	void  HandleUpgradeEvent(const CombatEvent& e);   // [11/20] 증강 선택지·적용 사건 → 선택 UI (ProcessCombatEffects 에서 분리)
 
 	static ClientApp* s_instance;
 
@@ -118,7 +119,7 @@ private:
 	};
 	std::vector<RemoteTank> m_remoteTanks;
 
-	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
+	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
 	RangedBulletRenderer m_rangedBulletRenderer;
 	ShieldRenderer m_shieldRenderer;
 
@@ -138,11 +139,10 @@ private:
 	double m_drawSectionMax[DRAW_SECTION_COUNT] = {};
 	double m_drawSectionLogMs = 0.0;
 	void   NoteDrawSection(int index, double ms);
-	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
 
 	// [11/18] 증강 선택지
 	bool m_uActive=false;			//증강 선택지 시각적 활성화 여부.
-	bool m_uInput;			//증강 선택지를 선택 가능한 상태인지.
+	bool m_uInput = false;	//증강 선택지를 선택 가능한 상태인지. ([11/20] 초기값 없이 읽히던 문제 수정)
 	int m_uvisualLvl;		//증강 선택지에 나타나는 레벨.
 	UpgradeType m_uSelList[3]{};		//시각적인 증강 선택지.
 	int m_uVisualType;		//증강 선택지 시각적 state.

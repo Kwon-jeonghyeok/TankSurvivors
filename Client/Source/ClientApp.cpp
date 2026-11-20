@@ -81,7 +81,7 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	if (m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델
+	if (!m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델 ([11/20] 성공했는데 실패 로그가 찍히던 조건 수정)
 		net::Log("ClientApp", "RangedBullet renderer initialization failed");
 		
 	if (!m_shieldRenderer.Init("shield.obj"))
@@ -102,10 +102,10 @@ bool ClientApp::Init(int argc, char** argv)
 	glutMotionFunc(OnPassiveMotion);        // [11/17] 버튼을 누른 채 움직일 때도 같은 처리 (없으면 클릭 중엔 중앙 고정이 안 돼 커서가 창 밖으로 나감)
 	glutCloseFunc(OnClose);
 	glutTimerFunc(0, OnTimer, 0);
-	return true;
 
-	//[11=18] ui 관련 초기화...
+	//[11=18] ui 관련 초기화... ([11/20] return 뒤에 있어 실행되지 않던 것을 앞으로)
 	LvlUpUI_Init();
+	return true;
 }
 
 int ClientApp::Run()
@@ -166,8 +166,7 @@ void ClientApp::StartPlay()
 
 	ResetGame();
 	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
-	m_effects.Clear();
-	m_shownLevel.clear();                   // [11/17] 새 판은 모두 1레벨부터
+	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
 	if (!m_world.HasRound())
 		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
@@ -823,7 +822,7 @@ void ClientApp::UpdatePlay()
 	UpdateTurretAims();                      // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
 	if (myTank) myTank->Update();
 	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
-	ProcessCombatEffects();                  // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
+	ProcessCombatEvents();                   // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Update();
@@ -984,122 +983,81 @@ void ClientApp::UpdateTurretAims()
 	}
 }
 
-void ClientApp::ProcessCombatEffects()
+void ClientApp::ProcessCombatEvents()
 {
 	std::vector<CombatEvent> events;
 	m_world.TakeCombatEvents(events);
 
+	// [11/20] 연출(포탄·파티클·반동·레벨업)은 EffectSystem 이 한 번에 처리
+	m_effects.ApplyEvents(events, m_world.GetLocalPlayerId(),
+		[this](int playerId) { return FindTankByPlayer(playerId); });
+
+	// 증강 선택지·적용은 UI 상태라 ClientApp 이 처리
 	for (const CombatEvent& e : events) {
-		const glm::vec3 at(e.pos[0], e.pos[1], e.pos[2]);
-		switch (e.kind) {
-		case CombatEventKind::Fire: {
-			Tank* shooter = FindTankByPlayer(static_cast<int>(e.sourceId));
-			glm::vec3 muzzle = at;
-			if (shooter) {
-				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
-				shooter->PlayRecoil();                 // 포신 반동
-			}
-			m_effects.OnFire(e.projectileId, e.targetId, muzzle, e.value);
-			break;
-		}
-		case CombatEventKind::MonsterHit:
-			m_effects.OnProjectileEnd(e.projectileId);
-			m_effects.SpawnBurst(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
-			break;
-		case CombatEventKind::MonsterKill:
-			m_effects.SpawnBurst(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
-			break;
-		case CombatEventKind::MonsterSpawn:
-			m_effects.SpawnBurst(at, glm::vec3(0.7f, 0.3f, 1.0f), 10, 6.0f, 0.5f, 1.2f);     // 생성: 보라
-			break;
-		case CombatEventKind::PlayerHit:
-			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.1f, 0.1f), 6, 8.0f, 0.3f, 1.0f);   // 피격: 빨강
-			break;
-		case CombatEventKind::PlayerDead:
-			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(0.3f, 0.3f, 0.3f), 30, 12.0f, 1.0f, 2.0f); // 사망: 회색 연기
-			break;
-		case CombatEventKind::Despawn:
-			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
-				m_effects.OnProjectileEnd(e.targetId);
-			break;
-		// ---- [11/17] 경험치 ----
-		case CombatEventKind::DropPickup: {
-			// 구슬이 있던 자리에서 하늘색 조각. 내가 주웠으면 더 크게
-			const bool mine = (static_cast<int>(e.sourceId) == m_world.GetLocalPlayerId());
-			m_effects.SpawnBurst(at + glm::vec3(0, 0.8f, 0), glm::vec3(0.3f, 0.9f, 1.0f),
-				mine ? 14 : 6, mine ? 9.0f : 6.0f, 0.4f, mine ? 1.4f : 1.0f);
-			break;
-		}
-		case CombatEventKind::PlayerXp: {
-			// 레벨이 오른 순간에만 탱크 위에서 금색 효과 (경험치만 오를 때는 없음)
-			const int playerId = static_cast<int>(e.targetId);
-			const int level = static_cast<int>(e.sourceId);
-			auto it = m_shownLevel.try_emplace(playerId, 1).first;
-			if (level > it->second) {
-				glm::vec3 p = at;
-				if (Tank* tank = FindTankByPlayer(playerId))
-					p = tank->GetCenter();
-				m_effects.SpawnBurst(p + glm::vec3(0, 1.5f, 0), glm::vec3(1.0f, 0.85f, 0.2f), 30, 10.0f, 0.8f, 1.6f);
-				it->second = level;
-			}
-			break;
-		}
-		//  ---- [11/18] 증강 ----
-		case CombatEventKind::PlayerSelection:{
-			//증강 선택지 디코딩...
-			const int playerId = static_cast<int>(e.targetId);
-			const std::uint32_t mergedData = static_cast<int>(e.value);
-			if (myTank == FindTankByPlayer(playerId))
-			{
-				if (m_uActive == false)
-				{
-					m_uActive = true;
-					m_uvisualLvl = static_cast<int>(mergedData / 512);
-					m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
-					m_uVisualType = selanim_idle;
-					m_uInput = true;
-				}
-				else
-				{
-					m_uNextvisualLvl = static_cast<int>(mergedData / 512);
-					m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
-					m_uStashed = true;
-				}
-			}
-			break;
-		}
-		case CombatEventKind::PlayerUpgrade: {
-			//증강 적용 디코딩...
-			const int playerId = static_cast<int>(e.targetId);
-			const int mergedData = static_cast<int>(e.value);
-			const int num = (mergedData / 8) % 8;
-			const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
-			if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
-				break;
-			if (myTank == FindTankByPlayer(playerId))
-			{
-				//m_uvisualLvl= (mergedData / 64) % 8;
-				m_uActive = true;
-				m_uVisualType = selanim_select1+(num-1)%3;
-				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
-				myTank->ApplyUpgrade(type);
-				m_uInput = false;					//입력 불가 상태
-				m_uTimestamp = GetTickCount64() + 1500;	//1.5s
-			}
-			break;
-		}
-		default:
-			break;
-		}
+		if (e.kind == CombatEventKind::PlayerSelection || e.kind == CombatEventKind::PlayerUpgrade)
+			HandleUpgradeEvent(e);
 	}
 
 	m_effects.Update(gDeltaTime, m_world);
+}
+
+// [11/20] ProcessCombatEffects 의 증강 부분을 그대로 옮김 (내용 변경 없음)
+void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
+{
+	switch (e.kind) {
+	//  ---- [11/18] 증강 ----
+	case CombatEventKind::PlayerSelection:{
+		//증강 선택지 디코딩...
+		const int playerId = static_cast<int>(e.targetId);
+		const std::uint32_t mergedData = static_cast<int>(e.value);
+		if (myTank == FindTankByPlayer(playerId))
+		{
+			if (m_uActive == false)
+			{
+				m_uActive = true;
+				m_uvisualLvl = static_cast<int>(mergedData / 512);
+				m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+				m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+				m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+				std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
+				m_uVisualType = selanim_idle;
+				m_uInput = true;
+			}
+			else
+			{
+				m_uNextvisualLvl = static_cast<int>(mergedData / 512);
+				m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+				m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+				m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+				std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
+				m_uStashed = true;
+			}
+		}
+		break;
+	}
+	case CombatEventKind::PlayerUpgrade: {
+		//증강 적용 디코딩...
+		const int playerId = static_cast<int>(e.targetId);
+		const int mergedData = static_cast<int>(e.value);
+		const int num = (mergedData / 8) % 8;
+		const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
+		if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
+			break;
+		if (myTank == FindTankByPlayer(playerId))
+		{
+			//m_uvisualLvl= (mergedData / 64) % 8;
+			m_uActive = true;
+			m_uVisualType = selanim_select1+(num-1)%3;
+			std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
+			myTank->ApplyUpgrade(type);
+			m_uInput = false;					//입력 불가 상태
+			m_uTimestamp = GetTickCount64() + 1500;	//1.5s
+		}
+		break;
+	}
+	default:
+		break;
+	}
 }
 
 // =============================================================================
