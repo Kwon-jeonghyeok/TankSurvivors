@@ -1,6 +1,7 @@
 ﻿#include <cstddef>
 
 #include "ServerWorld.h"
+#include "Game/GameTypes.h"
 #include "Net/NetError.h"
 #include "Codec/Protocol.h"     // EntityType
 #include "Game/Progression.h"   // XpForMonster
@@ -69,6 +70,16 @@ bool ServerWorld::TryFire(PlayerId playerId, std::uint32_t serverTick)
     {
         if (tank.GetPlayerId() == playerId)
             return m_combatSystem.TryFire(tank, m_monsters, serverTick, m_events);
+    }
+    return false;
+}
+
+bool ServerWorld::TryStartDash(PlayerId playerId)
+{
+    for (Tank& tank : m_tanks)
+    {
+        if (tank.GetPlayerId() == playerId)
+            return m_movementSystem.TryStartDash(tank);
     }
     return false;
 }
@@ -212,7 +223,7 @@ bool ServerWorld::AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std:
     {
         if (tank.GetPlayerId() == playerId)
         {
-            if (!m_progressionSystem.GrantUpgrade(tank, ulevel, Choice, serverTick, m_events)) return true;
+            return m_progressionSystem.GrantUpgrade(tank, ulevel, Choice, serverTick, m_events);
         }
     }
     return false;

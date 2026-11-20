@@ -6,6 +6,7 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
 #include <ctime>
 #include <algorithm>
 #include <cmath>                // [11/17] std::sin (경험치구 둥둥)
@@ -80,7 +81,11 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	m_rangedBulletRenderer.Init("bullet.obj");
+	if (m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델
+		net::Log("ClientApp", "RangedBullet renderer initialization failed");
+		
+	if (!m_shieldRenderer.Init("shield.obj"))
+		net::Log("ClientApp", "Shield renderer initialization failed");
 
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
@@ -133,8 +138,8 @@ void ClientApp::OnDisplay()
 void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
 void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
 void ClientApp::OnKeyboardUp(unsigned char key, int, int)     { if (s_instance) s_instance->KeyboardUp(key); }
-void ClientApp::OnSpecialKey(int, int, int)                   { glutPostRedisplay(); }
-void ClientApp::OnSpecialKeyUp(int, int, int)                 { glutPostRedisplay(); }
+void ClientApp::OnSpecialKey(int key, int, int)               { if (s_instance) s_instance->SpecialKey(key); }
+void ClientApp::OnSpecialKeyUp(int key, int, int)             { if (s_instance) s_instance->SpecialKeyUp(key); }
 void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
 void ClientApp::OnTimer(int)
@@ -147,8 +152,10 @@ void ClientApp::OnTimer(int)
 
 void ClientApp::OnClose()
 {
-	if (s_instance)
+	if (s_instance) {
+		s_instance->m_shieldRenderer.Release();
 		s_instance->m_world.Clear();
+	}
 }
 
 // 사용자 등록 콜백
@@ -379,6 +386,11 @@ void ClientApp::DrawPlay()
 		myTank->DrawAllPart("main");
 		DrawRemoteTanks();
 	}
+	for (const auto& entry : m_world.GetShields()) {
+		const Shield& shield = entry.second;
+		const auto& pos = shield.GetRenderPosition();
+		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
+	}
 	lap(1);                                  // 탱크
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
@@ -506,6 +518,24 @@ void ClientApp::KeyboardUp(unsigned char key)
 	KeyPlayUp(key);     // 기존과 같이 씬과 상관없이 처리 (뗀 키는 항상 비트를 끈다)
 }
 
+void ClientApp::SpecialKey(int key)
+{
+	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
+	{
+		m_dashKeyDown = true;
+		if (m_currentScene == SceneState::Play && m_world.HasRound())
+			m_net.RequestDash();
+	}
+	glutPostRedisplay();
+}
+
+void ClientApp::SpecialKeyUp(int key)
+{
+	if (key == GLUT_KEY_SHIFT_L)
+		m_dashKeyDown = false;
+	glutPostRedisplay();
+}
+
 // [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
 bool ClientApp::HandleTestKeys(unsigned char key)
 {
@@ -595,6 +625,8 @@ void ClientApp::KeyResult(unsigned char key)
 
 void ClientApp::KeyPlayDown(unsigned char key)
 {
+	// Shift를 누른 상태의 WASD도 동일한 이동 입력으로 처리한다.
+	key = static_cast<unsigned char>(std::tolower(key));
 	m_input.OnKeyDown(key);                 // 서버로 보낼 INPUT 비트
 
 	switch (key) {                          // 로컬 탱크 조작 (서버 판정 전까지 유지)
@@ -641,6 +673,7 @@ void ClientApp::KeyPlayDown(unsigned char key)
 
 void ClientApp::KeyPlayUp(unsigned char key)
 {
+	key = static_cast<unsigned char>(std::tolower(key));
 	m_input.OnKeyUp(key);                   // 점프 키를 뗀 상태도 보내야 함
 
 	switch (key) {
@@ -1021,21 +1054,21 @@ void ClientApp::ProcessCombatEffects()
 				if (m_uActive == false)
 				{
 					m_uActive = true;
-					m_uvisualLvl = (mergedData / 512) % 8;
-					m_uSelList[0] = (mergedData / 64) % 8;
-					m_uSelList[1] = (mergedData / 8) % 8;
-					m_uSelList[2] = mergedData % 8;
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << m_uSelList[0] << "," << m_uSelList[1] << "," << m_uSelList[2] << ")\n";
+					m_uvisualLvl = static_cast<int>(mergedData / 512);
+					m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+					m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+					m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
 					m_uVisualType = selanim_idle;
 					m_uInput = true;
 				}
 				else
 				{
-					m_uNextvisualLvl = (mergedData / 512) % 8;
-					m_uNextSelList[0] = (mergedData / 64) % 8;
-					m_uNextSelList[1] = (mergedData / 8) % 8;
-					m_uNextSelList[2] = mergedData % 8;
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << m_uNextSelList[0] << "," << m_uNextSelList[1] << "," << m_uNextSelList[2] << ")\n";
+					m_uNextvisualLvl = static_cast<int>(mergedData / 512);
+					m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+					m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+					m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
 					m_uStashed = true;
 				}
 			}
@@ -1046,13 +1079,15 @@ void ClientApp::ProcessCombatEffects()
 			const int playerId = static_cast<int>(e.targetId);
 			const int mergedData = static_cast<int>(e.value);
 			const int num = (mergedData / 8) % 8;
-			const int type = mergedData % 8;
+			const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
+			if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
+				break;
 			if (myTank == FindTankByPlayer(playerId))
 			{
 				//m_uvisualLvl= (mergedData / 64) % 8;
 				m_uActive = true;
 				m_uVisualType = selanim_select1+(num-1)%3;
-				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << type << "\n";
+				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
 				myTank->ApplyUpgrade(type);
 				m_uInput = false;					//입력 불가 상태
 				m_uTimestamp = GetTickCount64() + 1500;	//1.5s
@@ -1163,12 +1198,14 @@ void ClientApp::LvlUpUI_Init()
 	m_uActive = false;
 	m_uInput = false;
 	m_uvisualLvl = 1;
-	m_uSelList[0] = 0;
-	m_uSelList[1] = 0;
-	m_uSelList[2] = 0;
+	m_uSelList[0] = UpgradeType::upgr_Null;
+	m_uSelList[1] = UpgradeType::upgr_Null;
+	m_uSelList[2] = UpgradeType::upgr_Null;
 	m_uVisualType = 0;
 	m_uTimestamp = 0;
 	m_uStashed = false;
-	m_uNextSelList[0] = 0;
+	m_uNextSelList[0] = UpgradeType::upgr_Null;
+	m_uNextSelList[1] = UpgradeType::upgr_Null;
+	m_uNextSelList[2] = UpgradeType::upgr_Null;
 	m_uNextvisualLvl = 1;
 };

@@ -192,10 +192,14 @@ void GameServer::UpdateGame(float dt)
 	// 사건(TCP)을 먼저 요청하고 위치(UDP)를 보낸다
 	BroadcastEvents(targets);
 	BroadcastPose(targets);
+	BroadcastShieldState(targets);
 	BroadcastMonsters(targets);
 	BroadcastRangedBullet(targets);
 }
 
+// ============================================================
+//  [Broadcast 함수]
+// ============================================================
 void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 {
 	// 월드의 플레이어 상태 → PoseSnapshot (본문은 모두에게 같으므로 한 번만 인코딩)
@@ -248,9 +252,6 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 			m_serverTick, count, targets.size());
 }
 
-// ============================================================
-//  [Broadcast 함수] 
-// ============================================================
 void GameServer::BroadcastMonsters(
 	const std::vector<RoundUdpTarget>& targets)
 {
@@ -386,6 +387,44 @@ void GameServer::BroadcastLobbyState()
 	m_sessionManager.GetLobbyClientIds(clientIds);
 	for (int clientId : clientIds)
 		SendToClient(m_tcpChannel, clientId, frame, frameLen);
+}
+
+void GameServer::BroadcastShieldState(const std::vector<RoundUdpTarget>& targets)
+{
+	static_assert(SHIELD_STATE_HEADER_SIZE + GAME_MAX_SHIELDS * SHIELD_STATE_ENTRY_SIZE <=
+		UDP_MAX_PAYLOAD);
+
+	// 방패가 0개인 스냅샷도 보내 클라이언트가 이전 방패를 지울 수 있게 한다.
+	ShieldSnapshot snapshot{};
+	snapshot.serverTick = m_serverTick;
+	for (const ShieldState& shield : m_world.GetShields())
+	{
+		if (snapshot.count >= GAME_MAX_SHIELDS)
+			break;
+
+		snapshot.shields[snapshot.count++] = shield.pose;
+	}
+	char* encoded = nullptr;
+	const std::uint16_t payloadLen = UdpCodecEncode(&snapshot, msg_ShieldState, encoded);
+	std::unique_ptr<char[]> payload(encoded);
+	if (payloadLen == 0 || !payload)
+	{
+		net::Log("GameServer", "Shield state encode failed: tick=%u", snapshot.serverTick);
+		return;
+	}
+
+	for (const RoundUdpTarget& target : targets)
+	{
+		UdpSendRequest req{};
+		req.to.sin_family = AF_INET;
+		req.to.sin_addr.s_addr = target.ip;
+		req.to.sin_port = target.port;
+		req.len = BuildUdpPacket(msg_ShieldState, snapshot.serverTick, target.token,
+			payload.get(), payloadLen, req.data, sizeof(req.data));
+
+		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			net::Log("GameServer", "Shield state send request failed: clientId=%d", target.clientId);
+	}
 }
 
 void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& targets)
@@ -939,7 +978,7 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	}
 }
 
-// [11/15] 전투: 발사 요청 · 사건 전송
+// 플레이어의 발사·대시 행동 요청을 처리한다.
 void GameServer::HandleActionRequestMessage(NetEvent& ev)
 {
 	if (ev.len != 2)
@@ -962,14 +1001,25 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 		!m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 		return;
 
-	if (request->m_Type != action_shoot)
-		return;                                         // 점프·대시 요청은 이후 일정
+	switch (request->m_Type)
+	{
+	case action_shoot:
+		if (m_world.TryFire(playerId, m_serverTick))
+			return;
+		break;
 
-	if (m_world.TryFire(playerId, m_serverTick))
-		return;                                         // 승인: Fire 사건이 모두에게 간다 (따로 응답하지 않음)
+	case action_dash:
+		if (m_world.TryStartDash(playerId))
+			return;
+		break;
 
-	// 거절 (발사 간격 중·표적 없음·사망): 요청한 사람에게만 알린다
-	MsgActionRequest deny(action_shoot, permit_deny);
+	default:
+		return;
+	}
+
+	// 거절된 행동의 종류를 요청한 클라이언트에게 돌려준다.
+	MsgActionRequest deny(
+		static_cast<msgEnum_PlayerAction>(request->m_Type), permit_deny);
 	char payload[TCP_MAX_PAYLOAD];
 	const int payloadLen = TcpCodecEncode(&deny, msg_ActionRequest, payload);
 	char frame[TCP_MAX_FRAME];
@@ -1001,10 +1051,9 @@ void GameServer::HandleUpgradeSelectMessage(NetEvent& ev)
 	int playerId = 0;
 	if (m_sessionManager.TryGetState(ev.clientId, state) && state == SessionState::InGame && m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 	{
-		if (!m_world.AttemptUpgrade(playerId, msg->ulevel, msg->Choice,m_serverTick))
+		if (m_world.AttemptUpgrade(playerId, msg->ulevel, msg->Choice, m_serverTick))
 		{
 			m_world.TryAnotherUpgrade(playerId, m_serverTick);
-				return;
 		}
 	}
 }

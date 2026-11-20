@@ -47,15 +47,16 @@ enum MessageType : std::uint16_t
 	msg_Upgrade, msg_UpgradeSelect,	//TCP: 각각 플레이어 업그레이드 시 서버->클라로 강화 선택지 전달,플레이어 강화 선택 시 클라->서버로 선택 번호를 전달
 
 	msg_UserInput,					//UDP: 클라이언트에서 받은 플레이어의 입력
-	msg_PlayerPose,				//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
+	msg_PlayerPose,					//UDP: 한 장면을 이루는 개체 개개를 나타내는 구조체들
 	msg_MonsterState,
 	msg_BossState,
 	msg_ProjectileState,
-	msg_DropState,	
+	msg_ShieldState,				//UDP: 서버->클라: 방패 위치 스냅샷
+	msg_DropState = 22,
 	msg_Delobj,						//UDP: 특정 개체 삭제
 	//장면에 새로운 ID의 개체가 있다면 해당 개체가 소환된 취급을 받지만 개체가 다음 장면에서 등장하지 않는다면 이동/행동을 하지 않은 것으로 취급한다.
 
-		// ---- 연결 제어 (권정혁, 11/6) ----
+	// ---- 연결 제어 (권정혁, 11/6) ----
 	msg_Welcome,					//TCP 서버→클라: HELLO 승인, playerId·token 전달
 	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
 	msg_UdpBindAck,					//TCP 서버→클라: UDP_BIND 확인 (UDP 경로 열림)
@@ -63,10 +64,10 @@ enum MessageType : std::uint16_t
 	// ---- 연결 제어 (이재민, 11/9, 11/10) ----
 	msg_Ready,						//TCP 클라->서버: session.m_ready 변경 (모든 플레이어가 준비완료되면 게임 시작)
 	msg_Baseline,					//TCP 서버->클라: 월드의 초기 상태 전달 (맵 생성을 위한 시드, 플레이어 초기 위치.회전 정보 등)
-	msg_BaselineAck,					//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
+	msg_BaselineAck,				//TCP 클라->서버: 월드의 초기 상태 적용 완료 알림
 
 	// ---- 전투 이벤트 (권정혁, 11/15) ----
-	msg_CombatEvent,					//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
+	msg_CombatEvent,				//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
 	msg_LobbyState					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
@@ -161,7 +162,8 @@ enum msgEnum_PlayerAction : std::uint8_t
 {
 	action_null,
 	action_shoot,
-	action_jump
+	action_jump,
+	action_dash
 };
 
 class MsgActionRequest : public MsgGameEvent
@@ -266,26 +268,17 @@ public:
 	std::uint8_t m_effectType;	//1byte, 특수효과 타입?
 };
 
-enum MsgEnum_UpgradeChoice : std::uint8_t	//입시 enum, 서버에서 사용하는 enum으로 교체 필요.
-{
-	upgr_Null,
-	upgr_Multishot,
-	upgr_Shield,
-	upgr_Dash,
-	upgr_Attack,
-	upgr_Health,
-	upgr_Speed
-};
+
 
 class MsgUpgrade : public MsgGameEvent
 	//8byte, 플레이어 레벨업 시 강화 옵션 제공.
 {
 public:
-	MsgUpgrade(std::uint32_t playerid=0, int ulevel=0, MsgEnum_UpgradeChoice choice1=upgr_Null, MsgEnum_UpgradeChoice choice2=upgr_Null, MsgEnum_UpgradeChoice choice3=upgr_Null)
+	MsgUpgrade(std::uint32_t playerid=0, int ulevel=0, UpgradeType choice1=upgr_Null, UpgradeType choice2=upgr_Null, UpgradeType choice3=upgr_Null)
 	{ this->id=playerid, this->ulevel=ulevel, Choice[0] = choice1; Choice[1] = choice2; Choice[2] = choice3; };
 	std::uint32_t id;
 	std::uint8_t ulevel;
-	MsgEnum_UpgradeChoice Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
+	UpgradeType Choice[3];	//종류의 개수에 따라 코덱에서 2byte 안에 선택지 3개를 모두 집어넣는 시도를 할 예정.
 };
 
 class MsgUpgradeSelect : public MsgGameEvent

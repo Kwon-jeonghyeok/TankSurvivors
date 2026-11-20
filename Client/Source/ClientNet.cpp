@@ -202,8 +202,8 @@ void ClientNet::ProcessTcpEvents()
 					m_world->SetLobby(players);
 				break;
 			}
-			if (ev.msgType == msg_ActionRequest) {       // [11/15] 발사 거절 (발사 간격 중·표적 없음·사망)
-				// 승인은 Fire 사건으로 오므로 여기로 오는 것은 거절뿐. 연타 시 자주 오므로 로그는 남기지 않는다
+			if (ev.msgType == msg_ActionRequest) {       // 발사·대시 거절 응답
+				// 성공은 Fire 사건이나 POSE로 반영한다. 거절 응답은 현재 별도로 표시하지 않는다.
 				break;
 			}
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
@@ -296,6 +296,39 @@ void ClientNet::ProcessUdpPackets()
 
 				m_world->ApplyMonsterPose(pose);
 			}
+
+			continue;
+		}
+
+		if (uev.type == msg_ShieldState) {
+			if (uev.len < SHIELD_STATE_HEADER_SIZE) {
+				net::Log("ClientNet", "SHIELD_STATE invalid header length: %d", uev.len);
+				continue;
+			}
+
+			const auto count = static_cast<std::uint8_t>(uev.payload[SHIELD_STATE_HEADER_SIZE - 1]);
+			if (count > GAME_MAX_SHIELDS ||
+				uev.len != SHIELD_STATE_HEADER_SIZE + count * SHIELD_STATE_ENTRY_SIZE) {
+				net::Log("ClientNet", "SHIELD_STATE invalid payload: length=%d count=%u",
+					uev.len, static_cast<unsigned int>(count));
+				continue;
+			}
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(
+				msg_ShieldState, const_cast<char*>(uev.payload), decoded);
+			const std::unique_ptr<ShieldSnapshot> snapshot(static_cast<ShieldSnapshot*>(decoded));
+			if (!success || !snapshot) {
+				net::Log("ClientNet", "SHIELD_STATE decode failed");
+				continue;
+			}
+
+			if (m_world)
+				m_world->ApplyShieldSnapshot(*snapshot);
+
+			if (snapshot->serverTick % GAME_TICK_HZ == 0)
+				net::Log("ClientNet", "SHIELD_STATE received: tick=%u count=%d",
+					snapshot->serverTick, snapshot->count);
 
 			continue;
 		}
@@ -450,6 +483,15 @@ bool ClientNet::RequestFire()
 	return SendFrame(msg_ActionRequest, &request);
 }
 
+bool ClientNet::RequestDash()
+{
+	if (!m_connected)
+		return false;
+
+	MsgActionRequest request(action_dash, permit_request);
+	return SendFrame(msg_ActionRequest, &request);
+}
+
 // [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
 bool ClientNet::SendHello(const char* nickname)
 {
@@ -475,8 +517,12 @@ bool ClientNet::SendReady(bool ready)
 }
 
 //[11/18] 증강 선택 송신
-bool ClientNet::SendUpgradeSelect(std::uint32_t id,int level, int num, int type)
+bool ClientNet::SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type)
 {
-	MsgUpgradeSelect message = MsgUpgradeSelect(id,level,num,type);
-	return SendFrame(msg_UpgradeSelect, &message);
+    MsgUpgradeSelect message(
+        id,
+        static_cast<std::uint8_t>(level),
+        static_cast<std::uint8_t>(num),
+        static_cast<std::uint8_t>(type));
+    return SendFrame(msg_UpgradeSelect, &message);
 }

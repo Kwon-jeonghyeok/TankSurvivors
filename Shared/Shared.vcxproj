@@ -37,8 +37,10 @@
     <ClInclude Include="Source\Codec\TcpCodec.h" />
     <ClInclude Include="Source\Codec\UdpCodec.h" />
     <ClInclude Include="Source\Codec\EventCodec.h" />
+    <ClInclude Include="Source\Game\CollisionTypes.h" />
     <ClInclude Include="Source\Game\GameTypes.h" />
     <ClInclude Include="Source\Game\Progression.h" />
+    <ClInclude Include="Source\Game\RulesConfig.h" />
     <ClInclude Include="Source\Net\ByteStream.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
     <ClInclude Include="Source\Net\NetControl.h" />

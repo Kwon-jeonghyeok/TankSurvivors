@@ -6,6 +6,13 @@
 #include "Tank.h"
 #include "Terrain.h"
 
+namespace
+{
+    // 일반 이동과 대시에서 같은 탱크 충돌 크기를 사용한다.
+    constexpr float TANK_WIDTH = 1.0f;
+    constexpr float TANK_DEPTH = 2.0f;
+}
+
 void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds)
 {
     if (deltaSeconds <= 0.0f)
@@ -14,14 +21,38 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
     for (Tank& tank : tanks)
     {
         if (!tank.IsAlive())
-            continue;                       // [11/15] 쓰러진 탱크는 움직이지 않음
+        {
+            if (tank.IsDashing())
+                EndDash(tank);
+            continue;
+        }
         MoveTank(tank, terrain, deltaSeconds);
     }
 }
 
+bool MovementSystem::TryStartDash(Tank& tank)
+{
+    TankDashState& dash = tank.GetDashState();
+    if (!tank.IsAlive() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
+        dash.active || dash.cooldownRemainingSeconds > 0.0f)
+    {
+        return false;
+    }
+
+    // 초기 방향 규칙은 탱크 전방이다. 대시 도중 방향은 바꾸지 않는다.
+    constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
+    const float yawRadians = tank.GetState().yaw * DEG_TO_RAD;
+    dash.directionXZ = { std::sin(yawRadians), std::cos(yawRadians) };
+    dash.distanceRemaining = DASH_DISTANCE;
+    dash.active = true;
+    --dash.charges;
+    tank.SetForwardSpeed(0.0f);
+    return true;
+}
+
 bool MovementSystem::TryStartJump(Tank& tank)
 {
-    if (!tank.IsGrounded())
+    if (!tank.IsGrounded() || tank.IsDashing())
         return false;
 
     constexpr float JUMP_SPEED = 20.0f;
@@ -30,71 +61,120 @@ bool MovementSystem::TryStartJump(Tank& tank)
     return true;
 }
 
+void MovementSystem::MoveDash(Tank& tank, const Terrain& terrain, float deltaSeconds)
+{
+    constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
+
+    TankDashState& dash = tank.GetDashState();
+    auto& pos = tank.GetState().pos;
+    const auto start = pos;
+    const float step = std::min(DASH_SPEED * deltaSeconds, dash.distanceRemaining);
+    const int sampleCount = std::max(
+        1, static_cast<int>(std::ceil(step / COLLISION_SAMPLE_STEP)));
+    float traveled = 0.0f;
+    bool blocked = false;
+
+    for (int i = 1; i <= sampleCount; ++i)
+    {
+        const float distance = step * (static_cast<float>(i) / sampleCount);
+        const float nextX = start[0] + dash.directionXZ[0] * distance;
+        const float nextZ = start[2] + dash.directionXZ[1] * distance;
+        if (terrain.CheckCollision(nextX, nextZ, start[1], TANK_WIDTH, TANK_DEPTH))
+        {
+            blocked = true;
+            break;
+        }
+
+        pos[0] = nextX;
+        pos[2] = nextZ;
+        traveled = distance;
+    }
+
+    dash.distanceRemaining = std::max(0.0f, dash.distanceRemaining - traveled);
+    if (blocked || dash.distanceRemaining <= 0.0f)
+        EndDash(tank);
+}
+
+void MovementSystem::EndDash(Tank& tank)
+{
+    TankDashState& dash = tank.GetDashState();
+    dash.active = false;
+    dash.distanceRemaining = 0.0f;
+    dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
+
+    // 쿨타임이 없으면 종료 즉시 충전을 회복해 다음 입력에 사용할 수 있게 한다.
+    if (dash.cooldownRemainingSeconds <= 0.0f)
+        dash.charges = tank.GetMaxDashCharges();
+}
+
 void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)
 {
     constexpr float CLIENT_REFERENCE_HZ = 60.0f;
-    constexpr float MAX_SPEED = 0.5f * CLIENT_REFERENCE_HZ;
     constexpr float ACCELERATION = 1.0f * CLIENT_REFERENCE_HZ;
     constexpr float DECELERATION = 1.0f * CLIENT_REFERENCE_HZ;
     constexpr float GRAVITY = -1.0f * CLIENT_REFERENCE_HZ;
 
     constexpr float TURN_RADIUS = 0.15f;
     constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
-    constexpr float TANK_WIDTH = 1.0f;
-    constexpr float TANK_DEPTH = 2.0f;
     constexpr float HALF_MAP_WIDTH = Terrain::MAP_SIZE * Terrain::BLOCK_SIZE * 0.5f;
 
     PlayerState& state = tank.GetState();
     const std::uint8_t input = tank.GetInputBits();
 
-    // 1. W/S 입력으로 목표 속도를 정하고 가속·감속한다.
-    const bool forward = (input & INPUT_FORWARD) != 0;
-    const bool backward = (input & INPUT_BACKWARD) != 0;
-    const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
-    const float targetSpeed = moveDirection * MAX_SPEED;
-
-    const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
-    const float maxSpeedChange = rate * deltaSeconds;
-    float speed = tank.GetForwardSpeed();
-    speed += std::clamp(targetSpeed - speed, -maxSpeedChange, maxSpeedChange);
-    tank.SetForwardSpeed(speed);
-
-    // 2. 틱 시작 시점의 방향으로 이동 후보를 계산한다. yaw 0도는 +Z다.
-    const float yawRadians = state.yaw * DEG_TO_RAD;
-    const float distance = speed * deltaSeconds;
-    const float nextX = state.pos[0] + std::sin(yawRadians) * distance;
-    const float nextZ = state.pos[2] + std::cos(yawRadians) * distance;
-
-    // 3. X와 Z를 각각 검사해 한쪽이 막혀도 다른 쪽으로 이동할 수 있게 한다.
-    if (nextX >= -HALF_MAP_WIDTH && nextX < HALF_MAP_WIDTH &&
-        !terrain.CheckCollision(nextX, state.pos[2], state.pos[1],
-            TANK_WIDTH, TANK_DEPTH))
+    const bool wasDashing = tank.IsDashing();
+    if (wasDashing)
+        MoveDash(tank, terrain, deltaSeconds);
+    else
     {
-        state.pos[0] = nextX;
+        // 1. W/S 입력으로 목표 속도를 정하고 가속·감속한다.
+        const bool forward = (input & INPUT_FORWARD) != 0;
+        const bool backward = (input & INPUT_BACKWARD) != 0;
+        const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
+        const float targetSpeed = moveDirection * tank.GetMaxMoveSpeed();
+
+        const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
+        const float maxSpeedChange = rate * deltaSeconds;
+        float speed = tank.GetForwardSpeed();
+        speed += std::clamp(targetSpeed - speed, -maxSpeedChange, maxSpeedChange);
+        tank.SetForwardSpeed(speed);
+
+        // 2. 틱 시작 시점의 방향으로 이동 후보를 계산한다. yaw 0도는 +Z다.
+        const float yawRadians = state.yaw * DEG_TO_RAD;
+        const float distance = speed * deltaSeconds;
+        const float nextX = state.pos[0] + std::sin(yawRadians) * distance;
+        const float nextZ = state.pos[2] + std::cos(yawRadians) * distance;
+
+        // 3. X와 Z를 각각 검사해 한쪽이 막혀도 다른 쪽으로 이동할 수 있게 한다.
+        if (nextX >= -HALF_MAP_WIDTH && nextX < HALF_MAP_WIDTH &&
+            !terrain.CheckCollision(nextX, state.pos[2], state.pos[1],
+                TANK_WIDTH, TANK_DEPTH))
+        {
+            state.pos[0] = nextX;
+        }
+
+        if (nextZ >= -HALF_MAP_WIDTH && nextZ < HALF_MAP_WIDTH &&
+            !terrain.CheckCollision(state.pos[0], nextZ, state.pos[1],
+                TANK_WIDTH, TANK_DEPTH))
+        {
+            state.pos[2] = nextZ;
+        }
+
+        // 4. 기존 클라이언트처럼 A는 양의 회전, D는 음의 회전을 적용한다.
+        const bool left = (input & INPUT_LEFT) != 0;
+        const bool right = (input & INPUT_RIGHT) != 0;
+        const int turnDirection = static_cast<int>(left) - static_cast<int>(right);
+
+        state.yaw += turnDirection * (speed / TURN_RADIUS) * deltaSeconds;
+        state.yaw = std::fmod(state.yaw, 360.0f);
+        if (state.yaw < 0.0f)
+            state.yaw += 360.0f;
     }
-
-    if (nextZ >= -HALF_MAP_WIDTH && nextZ < HALF_MAP_WIDTH &&
-        !terrain.CheckCollision(state.pos[0], nextZ, state.pos[1],
-            TANK_WIDTH, TANK_DEPTH))
-    {
-        state.pos[2] = nextZ;
-    }
-
-    // 4. 기존 클라이언트처럼 A는 양의 회전, D는 음의 회전을 적용한다.
-    const bool left = (input & INPUT_LEFT) != 0;
-    const bool right = (input & INPUT_RIGHT) != 0;
-    const int turnDirection = static_cast<int>(left) - static_cast<int>(right);
-
-    state.yaw += turnDirection * (speed / TURN_RADIUS) * deltaSeconds;
-    state.yaw = std::fmod(state.yaw, 360.0f);
-    if (state.yaw < 0.0f)
-        state.yaw += 360.0f;
 
     // Start a jump on the press, once per held key.
     const bool jumpDown = (input & INPUT_JUMP) != 0;
     const bool jumpPressed = jumpDown && !tank.WasJumpDown();
     tank.SetJumpDown(jumpDown);
-    if (jumpPressed)
+    if (jumpPressed && !wasDashing)
         TryStartJump(tank);
 
     // 5. 이동 후 지형 높이를 기준으로 중력과 착지를 처리한다.

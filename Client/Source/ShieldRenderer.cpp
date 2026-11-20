@@ -1,0 +1,118 @@
+#include "ShieldRenderer.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <memory>
+
+#include <gl/glm/gtc/matrix_transform.hpp>
+#include <gl/glm/gtc/type_ptr.hpp>
+
+#include "CameraMain.h"
+#include "MyExtern.h"
+#include "MyStruct.h"
+#include "MyUtils.h"
+
+bool ShieldRenderer::Init(const char* modelPath)
+{
+    if (m_indexCount != 0)
+        return true;
+    if (modelPath == nullptr || modelPath[0] == '\0')
+        return false;
+
+    // OBJ 로더는 파일을 열지 못하면 프로그램을 종료한다.
+    std::FILE* file = nullptr;
+    if (fopen_s(&file, modelPath, "r") != 0)
+        return false;
+    std::fclose(file);
+
+    Model model{};
+    read_obj_file(modelPath, &model);
+
+    std::unique_ptr<Vertex, decltype(&std::free)> vertices(model.vertices, &std::free);
+    std::unique_ptr<Vertex, decltype(&std::free)> normals(model.normals, &std::free);
+    std::unique_ptr<Face, decltype(&std::free)> faces(model.faces, &std::free);
+
+    constexpr auto MAX_FACE_COUNT =
+        static_cast<std::size_t>((std::numeric_limits<GLsizei>::max)()) / 3;
+    if (!vertices || !normals || !faces || model.vertex_count == 0 ||
+        model.normal_count == 0 || model.face_count == 0 || model.face_count > MAX_FACE_COUNT)
+    {
+        return false;
+    }
+
+    for (std::size_t i = 0; i < model.face_count; ++i)
+    {
+        const Face& face = model.faces[i];
+        if (face.v1 >= model.vertex_count || face.v2 >= model.vertex_count ||
+            face.v3 >= model.vertex_count || face.vn1 >= model.normal_count ||
+            face.vn2 >= model.normal_count || face.vn3 >= model.normal_count)
+        {
+            return false;
+        }
+    }
+
+    InitBuffers(m_vao, m_positionVbo, m_normalVbo, m_ebo,
+        vertices.get(), normals.get(), faces.get(),
+        model.vertex_count, model.face_count, model.normal_count);
+    if (m_vao == 0 || m_positionVbo == 0 || m_normalVbo == 0 || m_ebo == 0)
+    {
+        Release();
+        return false;
+    }
+
+    m_indexCount = static_cast<GLsizei>(model.face_count * 3);
+    return true;
+}
+
+void ShieldRenderer::Draw(const glm::vec3& pos, float yawDeg, const std::string& camera) const
+{
+    if (m_indexCount == 0)
+        return;
+
+    constexpr float SHIELD_SCALE = 3.3f;
+    const glm::vec3 color{ 1.0f, 0.75f, 0.2f };
+    const glm::mat4 model = glm::translate(glm::mat4(1.0f), pos) *
+        glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *
+        glm::scale(glm::mat4(1.0f), glm::vec3(SHIELD_SCALE));
+
+    glm::vec3 cameraPos{ 0.0f };
+    if (camera == "main" && myMainCamera)
+        cameraPos = myMainCamera->GetEye();
+
+    glUseProgram(shaderProgramID);
+    glBindVertexArray(m_vao);
+
+    glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "model"),
+        1, GL_FALSE, glm::value_ptr(model));
+    glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "view"),
+        1, GL_FALSE, glm::value_ptr(gViewMat));
+    glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"),
+        1, GL_FALSE, glm::value_ptr(gProjMat));
+    glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
+    glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
+    glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));
+    glUniform3fv(glGetUniformLocation(shaderProgramID, "objectColor"), 1, glm::value_ptr(color));
+    glUniform1f(glGetUniformLocation(shaderProgramID, "alpha"), 1.0f);
+
+    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+}
+
+void ShieldRenderer::Release()
+{
+    if (m_vao != 0)
+        glDeleteVertexArrays(1, &m_vao);
+
+    if (m_positionVbo != 0 || m_normalVbo != 0 || m_ebo != 0)
+    {
+        const GLuint buffers[] = { m_positionVbo, m_normalVbo, m_ebo };
+        glDeleteBuffers(3, buffers);
+    }
+
+    m_vao = 0;
+    m_positionVbo = 0;
+    m_normalVbo = 0;
+    m_ebo = 0;
+    m_indexCount = 0;
+}

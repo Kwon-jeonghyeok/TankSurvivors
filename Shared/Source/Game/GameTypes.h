@@ -42,6 +42,25 @@ struct PoseSnapshot
 	PlayerPose players[GAME_MAX_PLAYERS]{};
 };
 
+// One snapshot contains the shields of every player at the same server tick.
+constexpr int GAME_MAX_SHIELDS_PER_PLAYER = 4;
+constexpr int GAME_MAX_SHIELDS = GAME_MAX_PLAYERS * GAME_MAX_SHIELDS_PER_PLAYER;
+
+struct ShieldPose
+{
+	std::uint32_t ownerPlayerId = 0;
+	std::uint8_t shieldIndex = 0;
+	float pos[3]{};
+	float yaw = 0.0f;            // Degrees around +Y, 0 degrees = +Z.
+};
+
+struct ShieldSnapshot
+{
+	std::uint32_t serverTick = 0;
+	int count = 0;
+	ShieldPose shields[GAME_MAX_SHIELDS]{};
+};
+
 // ---- 몬스터 상태 1마리분 -------------------------------------------------------------
 enum class MonsterType : std::uint8_t
 {
@@ -102,4 +121,15 @@ struct CombatEvent
 	std::uint32_t   projectileId = 0;    // 포탄 사건이면 포탄 ID, 아니면 0
 	float           value = 0.0f;        // 종류별 값 (남은 HP, 속도, 몬스터 종류)
 	float           pos[3]{};            // 사건 위치
+};
+
+enum UpgradeType : std::uint8_t
+{
+	upgr_Null,
+	upgr_Multishot,
+	upgr_Shield,
+	upgr_Dash,
+	upgr_Attack,
+	upgr_Health,
+	upgr_Speed
 };

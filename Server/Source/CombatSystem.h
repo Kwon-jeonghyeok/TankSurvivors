@@ -5,12 +5,20 @@
 #include <unordered_map>
 
 #include "Game/GameTypes.h"
+#include "Game/CollisionTypes.h"
 #include "Projectile.h"
 #include "RangedBullet.h"
 
 class Tank;
 class Monster;
 class Terrain;
+
+// 서버가 관리하는 방패 상태. 송신할 때 pose만 스냅샷에 담는다.
+struct ShieldState
+{
+    ShieldPose pose{};
+    OrientedBox collisionBox{};
+};
 
 // =============================================================================
 // CombatSystem - 발사·명중·피해 판정 (계획서 6장: TryFire / ResolveHits / ApplyDamage)
@@ -27,11 +35,13 @@ public:
     static constexpr float FIRE_INTERVAL_SECONDS = 0.3f;   // 발사 간격
     static constexpr float FIRE_RANGE            = 80.0f;  // 자동 조준 사거리
     static constexpr float PROJECTILE_SPEED      = 60.0f;
-    static constexpr float PROJECTILE_DAMAGE     = 10.0f;
     static constexpr float PROJECTILE_LIFE       = 3.0f;   // 초
     static constexpr float HIT_RADIUS            = 1.0f;   // 포탄 중심 ~ 몬스터 중심 명중 거리
     static constexpr float MUZZLE_HEIGHT         = 1.0f;   // 탱크 바닥 기준 포탄 생성 높이
     static constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
+    static constexpr float SHIELD_DAMAGE = 10.0f;
+    static constexpr std::uint32_t SHIELD_HIT_INTERVAL_TICKS =
+        (GAME_TICK_HZ + 1) / 2; // 동일 플레이어의 동일 몬스터 타격 간격: 약 0.5초
 
     // 발사 요청 1회. 발사했으면 true (Fire 이벤트 추가), 거절이면 false
     bool TryFire(Tank& shooter, const std::unordered_map<std::uint32_t, Monster>& monsters,
@@ -49,10 +59,28 @@ public:
     std::size_t GetProjectileCount() const { return m_projectiles.size(); }
 
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
+    const std::vector<ShieldState>& GetShields() const { return m_shields; }
 
 private:
     const Monster* SelectTarget(const Tank& shooter,
         const std::unordered_map<std::uint32_t, Monster>& monsters) const;
+
+    // 플레이어 포탄 한 발을 생성해 고유 ID를 부여하고 Fire 이벤트를 등록한다.
+    void SpawnPlayerProjectile(const Tank& shooter, const Monster& target,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    // 매 틱 연발 예약을 확인해 2틱 간격으로 후속탄을 쏜다.
+    // 발사자나 표적이 죽거나 사라지면 남은 발사를 취소한다.
+    void UpdatePendingBursts(const std::vector<Tank>& tanks,
+        const std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    // 이번 틱의 탱크 위치를 기준으로 방패의 위치, 방향, 충돌박스를 갱신한다.
+    void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
+
+    // 방패 OBB와 몬스터의 구를 검사한다. 같은 소유자의 방패들은 타격 간격을 공유한다.
+    void ResolveShieldHits(std::unordered_map<std::uint32_t, Monster>& monsters,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
@@ -77,7 +105,21 @@ private:
     // 몬스터 피해. 이번 피해로 처치되면 true
     bool ApplyDamage(Monster& monster, float damage);
 
-    std::vector<Projectile> m_projectiles;
-    std::vector<RangedBullet> m_rangedBullets;
-    std::uint32_t           m_nextProjectileId = 1;
+    // 한 번의 다중공격에서 첫발을 쏜 뒤 남은 후속탄의 예약.
+    // 발사자와 표적은 후속탄을 처리할 때 ID로 다시 조회한다.
+    struct PendingBurst
+    {
+        int playerId;
+        std::uint32_t targetMonsterId;
+        std::uint32_t lastFireTick;
+        int remainingShots;
+    };
+
+    std::vector<ShieldState>    m_shields;
+    // 상위 32비트는 방패 소유자 ID, 하위 32비트는 몬스터 ID. 값은 마지막 타격 틱.
+    std::unordered_map<std::uint64_t, std::uint32_t> m_shieldLastHitTicks;
+    std::vector<PendingBurst>   m_pendingBursts;
+    std::vector<Projectile>     m_projectiles;
+    std::vector<RangedBullet>   m_rangedBullets;
+    std::uint32_t               m_nextProjectileId = 1;
 };

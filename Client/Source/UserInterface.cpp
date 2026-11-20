@@ -327,7 +327,7 @@ void DrawXpBar(int level, int xp, int scrWidth, int scrHeight) {
 }
 
 
-void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualState animstate, int scrWidth, int scrHeight)
+void DrawSelection(GLuint texID, const UpgradeType selection[3], int level, SelectionVisualState animstate, int scrWidth, int scrHeight)
 {
     //화면 오른쪽 중앙
     const float SelW = 256, SelH = 36;  //높이는 32 + 사이 간격 4칸
@@ -355,7 +355,34 @@ void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualSta
     for (int i = 0; i < 3; i++) if (animstate == selanim_idle || animstate == selanim_select1 + i)
     {
         float iconY = SelY + 68 - (i * 68);
-        int texnum = (selection[i]) * 2;
+        // 기존 아이콘 이미지의 배치를 유지하고 증강 종류를 아이콘 번호에 연결한다.
+        int iconIndex = 0;
+
+        switch (selection[i])
+        {
+        case UpgradeType::upgr_Multishot:
+            iconIndex = 1;
+            break;
+        case UpgradeType::upgr_Shield:
+            iconIndex = 3;
+            break;
+        case UpgradeType::upgr_Dash:
+            iconIndex = 2;
+            break;
+        case UpgradeType::upgr_Attack:
+            iconIndex = 4;
+            break;
+        case UpgradeType::upgr_Health:
+            iconIndex = 6;
+            break;
+        case UpgradeType::upgr_Speed:
+            iconIndex = 5;
+            break;
+        default:
+            break;
+        }
+
+        const int texnum = iconIndex * 2;
         float texU = (float)(texnum % 4)*0.25,texV=(float)(3 - (texnum / 4)) * 0.25;
         if (animstate == selanim_select1 + i) texU += 0.25;
         glBegin(GL_QUADS);
@@ -381,31 +408,27 @@ void DrawSelection(GLuint texID, int selection[3], int level, SelectionVisualSta
     {
         switch (selection[i])
         {
-        case 1: {
+        case UpgradeType::upgr_Multishot:
             upgrText = "Multishot";
             break;
-        }
-        case 2: {
-            upgrText = "Dash";
-            break;
-        }
-        case 3: {
+        case UpgradeType::upgr_Shield:
             upgrText = "Orbital Shield";
             break;
-        }
-        case 4: {
+        case UpgradeType::upgr_Dash:
+            upgrText = "Dash";
+            break;
+        case UpgradeType::upgr_Attack:
             upgrText = "Bullet Damage";
             break;
-        }
-        case 5: {
-            upgrText = "Movement Speed";
-            break;
-        }
-        case 6: {
+        case UpgradeType::upgr_Health:
             upgrText = "Max Health";
             break;
-        }
-        default: { break; }
+        case UpgradeType::upgr_Speed:
+            upgrText = "Movement Speed";
+            break;
+        default:
+            upgrText = "Error";
+            break;
         }
         float barY = SelY + 36 - (i * 68);
         if (animstate==selanim_select1+i)
