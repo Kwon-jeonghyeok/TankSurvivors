@@ -45,6 +45,9 @@ struct WorldPlayer
 	bool          alive = true;            // PlayerDead 사건으로 false
 	int           xp = 0;                  // [11/17] 누적 경험치 (PlayerXp 사건, 서버 값 그대로)
 	int           level = 1;               // [11/17] 1 ~ GAME_MAX_LEVEL
+	float         maxHp = 100.0f;          // [11/20] 최대 HP (BASELINE 시작 HP → PlayerHp 사건으로 갱신)
+	int           dashCharges = 0;         // [11/20] 남은 대시 충전 수 (PlayerDash 사건)
+	int           dashMaxCharges = 0;      // [11/20] 최대 대시 충전 수 (대시 증강 전에는 0)
 };
 
 // [11/17] 경험치구 1개. 정적 드롭이라 생성 사건(DropSpawn)의 위치에 그대로 있다 (UDP 위치 없음)

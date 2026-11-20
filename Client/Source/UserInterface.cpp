@@ -3,6 +3,7 @@
 #include "MyExtern.h"
 #include <cstdio>
 #include "Game/Progression.h"   // [11/17] GAME_MAX_LEVEL, GAME_LEVEL_XP_TOTAL
+#include "Game/RulesConfig.h"   // [11/20] 단계별 공격력·이동 속도 (스탯 패널)
 
 void Begin2D() {
     glDisable(GL_DEPTH_TEST); // UI는 깊이 검사 끄기 (항상 위에 그림)
@@ -441,6 +442,106 @@ void DrawSelection(GLuint texID, const UpgradeType selection[3], int level, Sele
         DrawRect(barX-(barW/2), barY, barW, barH, color_barRim);                 // 테두리
         DrawRect(barX - (barW / 2) + 2, barY + 2, barW - 4, barH - 4, color_barFill);          // 내부
         if (animstate==selanim_idle||animstate==selanim_select1+i) RenderText(barX - 73.0f, barY + 39.0f, upgrText, GLUT_BITMAP_HELVETICA_18, color_text);
+    }
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}
+
+// =============================================================================
+// [11/20] 대시 충전 칸: HP 바 글자 위에 "DASH" + 충전 수만큼 칸 (남은 것은 하늘색, 쓴 것은 어둡게)
+//   값은 서버가 PlayerDash 사건으로 알려 준 것. 쿨타임 진행 표시는 서버 쿨타임 구현(J02) 뒤에 추가
+// =============================================================================
+void DrawDashCharges(int charges, int maxCharges, int scrWidth, int scrHeight) {
+    if (maxCharges <= 0)
+        return;                                   // 대시 증강 전
+
+    glUseProgram(0);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, scrWidth, 0, scrHeight, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+
+    const float x = 20.0f, y = 72.0f;             // HP 글자(y=45) 위
+    const float boxW = 30.0f, boxH = 14.0f, gap = 6.0f;
+    RenderText(x, y + 1.0f, "DASH [Shift]", GLUT_BITMAP_HELVETICA_12, glm::vec3(0.75f, 0.9f, 1.0f));
+    const float boxX = x + 85.0f;
+    for (int i = 0; i < maxCharges; ++i) {
+        const bool ready = (i < charges);
+        DrawRect(boxX + i * (boxW + gap), y, boxW, boxH,
+            ready ? glm::vec3(0.3f, 0.85f, 1.0f) : glm::vec3(0.22f, 0.24f, 0.3f));
+    }
+
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}
+
+// =============================================================================
+// [11/20] 증강 단계·능력치 패널 (오른쪽 아래)
+//   한 줄 = 이름 / 단계(Lv 현재/최대) / 지금 효과. 0단계는 회색, 최대 단계는 금색
+//   공격력·이동 속도는 RulesConfig 의 단계별 값(서버와 같은 표), 최대 HP 는 서버가 보낸 값
+// =============================================================================
+void DrawStatPanel(const int levels[6], float maxHp, int scrWidth, int scrHeight) {
+    if (levels == nullptr)
+        return;
+
+    // 클라 Tank::ApplyUpgrade 의 최대 단계와 같게 (멀티샷 3, 방패 3, 대시 2, 스탯 4)
+    static const int  MAX_LEVEL[6] = { 3, 3, 2, RulesConfig::MAX_STAT_LEVEL, RulesConfig::MAX_STAT_LEVEL, RulesConfig::MAX_STAT_LEVEL };
+    static const char* NAME[6] = { "MULTI-SHOT", "SHIELD", "DASH", "ATTACK", "HEALTH", "SPEED" };
+
+    auto clampLevel = [](int lv, int maxLv) { return lv < 0 ? 0 : (lv > maxLv ? maxLv : lv); };
+
+    char effect[6][32];
+    {
+        const int ms = clampLevel(levels[0], MAX_LEVEL[0]);
+        const int sh = clampLevel(levels[1], MAX_LEVEL[1]);
+        const int da = clampLevel(levels[2], MAX_LEVEL[2]);
+        const int at = clampLevel(levels[3], MAX_LEVEL[3]);
+        const int sp = clampLevel(levels[5], MAX_LEVEL[5]);
+        sprintf_s(effect[0], "%d shot%s", ms + 1, ms > 0 ? "s" : "");                // 1·2·3단계 = 2·3·4발
+        if (sh > 0) sprintf_s(effect[1], "%d orbit", sh + 1); else sprintf_s(effect[1], "-");   // 1·2·3단계 = 2·3·4개
+        if (da > 0) sprintf_s(effect[2], "%d charges", da + 1); else sprintf_s(effect[2], "-"); // 1·2단계 = 최대 2·3회
+        sprintf_s(effect[3], "%.0f dmg", RulesConfig::ATTACK_BY_LEVEL[at]);
+        sprintf_s(effect[4], "%.0f max", maxHp);
+        sprintf_s(effect[5], "%.0f", RulesConfig::SPEED_BY_LEVEL[sp]);
+    }
+
+    glUseProgram(0);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, scrWidth, 0, scrHeight, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+
+    const float lineH = 20.0f, pad = 10.0f, w = 270.0f;
+    const float h = lineH * 6 + pad * 2.0f;
+    const float x = scrWidth - w - 20.0f, yBottom = 20.0f;
+    DrawRect(x, yBottom, w, h, glm::vec3(0.08f, 0.08f, 0.12f));
+
+    float y = yBottom + h - pad - 14.0f;
+    for (int i = 0; i < 6; ++i) {
+        const int lv = clampLevel(levels[i], MAX_LEVEL[i]);
+        const glm::vec3 color = (lv == 0) ? glm::vec3(0.55f, 0.55f, 0.6f)
+            : (lv >= MAX_LEVEL[i]) ? glm::vec3(1.0f, 0.85f, 0.3f) : glm::vec3(1.0f, 1.0f, 1.0f);
+        char lvBuf[16];
+        sprintf_s(lvBuf, "Lv %d/%d", lv, MAX_LEVEL[i]);
+        RenderText(x + pad, y, NAME[i], GLUT_BITMAP_HELVETICA_12, color);
+        RenderText(x + pad + 95.0f, y, lvBuf, GLUT_BITMAP_HELVETICA_12, color);
+        RenderText(x + pad + 160.0f, y, effect[i], GLUT_BITMAP_HELVETICA_12, color);
+        y -= lineH;
     }
 
     glMatrixMode(GL_PROJECTION);

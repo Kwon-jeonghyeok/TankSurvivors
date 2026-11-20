@@ -60,6 +60,7 @@ public:
 	void Frozen();
 	// [11/18] 업그레이드 반영.
 	bool ApplyUpgrade(UpgradeType type);
+	const int* GetUpgradeLevels() const { return upgrades; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
 
 private:
 	bool isFront, isBack;

@@ -38,6 +38,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		p.playerId = (int)src.playerId;
 		p.isLocal = (p.playerId == m_localPlayerId);
 		p.hp = src.hp;
+		p.maxHp = src.hp;                      // [11/20] 시작 HP = 최대 HP (체력 강화 뒤에는 PlayerHp 사건으로 갱신)
 		for (int k = 0; k < 3; k++) p.latest.pos[k] = src.pos[k];   // 시작 위치를 첫 POSE 로 취급
 		p.latest.yaw = src.yaw;
 		interp::Snap seed;
@@ -268,13 +269,32 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 
+	case CombatEventKind::PlayerHp:              // [11/20] value = 현재 HP, sourceId = 최대 HP (체력 강화)
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->hp = e.value;
+				p->maxHp = static_cast<float>(e.sourceId);
+			}
+		}
+		break;
+
+	case CombatEventKind::PlayerDash:            // [11/20] value = 남은 충전 수, sourceId = 최대 충전 수
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->dashCharges = static_cast<int>(e.value);
+				p->dashMaxCharges = static_cast<int>(e.sourceId);
+			}
+		}
+		break;
+
 	default:
 		break;   // Fire: 상태 변화 없음 (연출만)
 	}
 
 	m_pendingEffects.push_back(e);
 	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
-		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp)
+		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp ||
+		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash)   // [11/20]
 	{
 		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
 			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);
