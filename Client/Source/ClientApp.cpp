@@ -81,11 +81,7 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	if (!m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델 ([11/20] 성공했는데 실패 로그가 찍히던 조건 수정)
-		net::Log("ClientApp", "RangedBullet renderer initialization failed");
-		
-	if (!m_shieldRenderer.Init("shield.obj"))
-		net::Log("ClientApp", "Shield renderer initialization failed");
+	m_scene.Init();     // [11/20] 원거리 탄·경험치구·방패 모델 (실패하면 SceneRenderer 가 로그)
 
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
@@ -153,7 +149,7 @@ void ClientApp::OnTimer(int)
 void ClientApp::OnClose()
 {
 	if (s_instance) {
-		s_instance->m_shieldRenderer.Release();
+		s_instance->m_scene.Release();
 		s_instance->m_world.Clear();
 	}
 }
@@ -301,151 +297,12 @@ void ClientApp::DrawPlay()
 	}
 
 
-	// 1. 시간 흐름 계산 (3분 = 180초)
-	float maxTime = boss_time;
-	float ratio = inGameTime / maxTime;
-
-	if (ratio > 1.0f) ratio = 1.0f;
-
-	// 2. 조명 색상 (지형용)
-	glm::vec3 dayLight(1.0f, 1.0f, 1.0f);       // 흰색 빛
-	glm::vec3 sunsetLight(1.0f, 0.85f, 0.7f);    // 붉은 빛
-	lightColor = glm::mix(dayLight, sunsetLight, ratio);
-
-	// 3. 조명 위치 (해가 떨어짐)
-	float sunHeight = glm::mix(500.0f, 100.0f, ratio); // 500에서 지평선 아래(-100)까지
-	lightPos = glm::vec3(500.0f, sunHeight, 500.0f);
-
-	// 4. [추가] 하늘 색상 (배경용)
-	// 낮: 밝은 하늘색 (Sky Blue)
-	glm::vec3 daySky(0.53f, 0.81f, 0.92f);
-	// 노을: 진한 주황/보라색 (Sunset)
-	glm::vec3 sunsetSky(0.7f, 0.3f, 0.1f);
-
-	glm::vec3 currentSkyColor = glm::mix(daySky, sunsetSky, ratio);
-
-
-	// --- 렌더링 시작 ---
-	glClearColor(currentSkyColor.r, currentSkyColor.g, currentSkyColor.b, 1.0f); // 배경 초기화색도 맞춤
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-	// change view & projection matrix
-	// draw main screen
-	if (myMainCamera) {
-		myMainCamera->ChangeViewMat();
-		SetProjMatMain();
-	}
-
-	// [11/17] 구간별 그리기 시간 측정 (끊김 원인 찾기용, 5초마다 [그리기] 로그)
-	double secT = NetNowMs();
-	auto lap = [&](int i) { const double t = NetNowMs(); NoteDrawSection(i, t - secT); secT = t; };
-
-	// 1. 지형 및 객체 렌더링
-	glUseProgram(mainShader);
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightPos"), 1, glm::value_ptr(lightPos));
-	glm::vec3 cameraPos = myMainCamera->GetEye();
-	glUniform3fv(glGetUniformLocation(mainShader, "viewPos"), 1, glm::value_ptr(cameraPos));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightColor"), 1, glm::value_ptr(lightColor));
-
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, grassTexture);
-
-	GLint modelLoc = glGetUniformLocation(mainShader, "model");
-	GLint uvScaleLoc = glGetUniformLocation(mainShader, "uvScale");
-
-	if (terrainVertexCount > 0) {
-		// [11/17] 합친 지형 메시: 위치·UV 가 정점에 이미 적용돼 있어 모델 행렬·uvScale 은 기본값으로 한 번만 그림
-		const glm::mat4 identity(1.0f);
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
-		glUniform2f(uvScaleLoc, 1.0f, 1.0f);
-		glBindVertexArray(terrainVAO);
-		glDrawArrays(GL_TRIANGLES, 0, terrainVertexCount);
-	}
-	else {
-	glBindVertexArray(cubeVAO);
-	for (const auto& chunk : renderList) {
-		glm::mat4 model = glm::mat4(1.0f);
-		float h = (float)chunk.height;
-		float totalH = h + 1.0f;
-		float centerY = (h / 2.0f) - 0.5f;
-
-		model = glm::translate(model, glm::vec3(chunk.x, centerY, chunk.z));
-		model = glm::scale(model, glm::vec3(chunk.w * BLOCK_SIZE, totalH, chunk.d * BLOCK_SIZE));
-
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-		glUniform2f(uvScaleLoc, chunk.w * 0.5f, chunk.d * 0.5f);
-		glDrawArrays(GL_TRIANGLES, 0, 36);
-	}
-	}
-	lap(0);                                  // 지형
-
-	if (myTank) {
-		myTank->DrawAllPart("main");
-		DrawRemoteTanks();
-	}
-	for (const auto& entry : m_world.GetShields()) {
-		const Shield& shield = entry.second;
-		const auto& pos = shield.GetRenderPosition();
-		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
-	}
-	lap(1);                                  // 탱크
-	if (!myBullets.empty()) {
-		for (auto r : myBullets) {
-			r->Draw("main");
-		}
-	}
-	if (!m_world.HasRound()) {               // 혼자 시작: 로컬 몬스터
-		for (auto r : myMonsters) {
-			r->Draw("main");
-		}
-	}
-	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
-		entry.second.Draw("main");
-	}
-	lap(2);                                  // 몬스터
-	for (const auto& entry : m_world.GetRangedBullets()) {
-		const auto& pos = entry.second.GetRenderPosition();
-		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
-	}
-	DrawXpOrbs();                            // [11/17] 경험치구
-	lap(3);                                  // 원거리 탄·구슬
-	m_effects.Draw();                        // [11/15] 포탄·파티클
-	lap(4);                                  // 포탄·파티클
-
-	if (myBoss) {
-		myBoss->Draw("main");
-	}
-	if (myStage) {
-		myStage->DrawStage("main");
-	}
-	if (!myIces.empty()) {
-		for (auto r : myIces) {
-			r->Draw("main");
-		}
-	}
-
-	lap(5);                                  // 보스·스테이지·얼음
-
-	// 2. 스카이박스 렌더링
-	glDepthFunc(GL_LEQUAL);
-	glUseProgram(skyboxShader);
-
-	// [핵심] 계산된 하늘 색상을 셰이더로 전달
-	glUniform3fv(glGetUniformLocation(skyboxShader, "skyColor"), 1, glm::value_ptr(currentSkyColor));
-
-	glm::mat4 viewSky = glm::mat4(glm::mat3(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(viewSky));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
-
-	glBindVertexArray(skyboxVAO);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
-	glDrawArrays(GL_TRIANGLES, 0, 36);
-	glDepthFunc(GL_LESS);
-
-	lap(6);                                  // 하늘
+	// [11/20] 3D 월드 (조명·하늘색 계산 ~ 스카이박스) 는 SceneRenderer 가 그린다
+	std::vector<Tank*> otherTanks;
+	if (myTank)
+		CollectRemoteTanks(otherTanks);
+	m_scene.DrawWorld(inGameTime, m_world, m_effects, otherTanks);
+	const double uiStartMs = NetNowMs();     // UI 구간 시간 측정 시작 (구간별 그리기 시간의 마지막 구간)
 
 	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
 	const bool netRound = m_world.HasRound();
@@ -486,7 +343,7 @@ void ClientApp::DrawPlay()
 	{
 		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
 	}
-	lap(7);                                  // UI (글자·바)
+	m_scene.NoteUiTime(NetNowMs() - uiStartMs, m_world, m_effects);   // UI (글자·바)
 	{
 		const double tSwap = NetNowMs();      // [11/17] 화면 교체 시간 (길면 GPU 가 그리기를 못 따라가는 것)
 		glutSwapBuffers();
@@ -932,12 +789,12 @@ void ClientApp::UpdateRemoteTanks()
 	}
 }
 
-void ClientApp::DrawRemoteTanks()
+void ClientApp::CollectRemoteTanks(std::vector<Tank*>& out)
 {
 	for (RemoteTank& rt : m_remoteTanks) {
 		if (m_world.FindPlayer(rt.playerId) == nullptr)
-			continue;
-		rt.tank->DrawAllPart("main");
+			continue;                        // 목록에 없음 (연결 끊김 등) → 그리지 않음
+		out.push_back(rt.tank);
 	}
 }
 
@@ -1060,34 +917,6 @@ void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 	}
 }
 
-// =============================================================================
-// [11/17] 경험치구: 서버가 정한 위치(바닥) 위에서 위아래로 둥둥 + 천천히 회전
-//   - 위치는 움직이지 않으므로(정적 드롭) 화면 효과만 클라가 계산한다. 판정에는 영향 없음
-// =============================================================================
-void ClientApp::DrawXpOrbs() const
-{
-	constexpr float BASE_HEIGHT = 0.8f;      // 바닥에서 띄우는 높이
-	constexpr float BOB_HEIGHT  = 0.3f;      // 위아래 폭 (+-)
-	constexpr float BOB_PERIOD  = 1.6f;      // 한 번 오르내리는 시간(초)
-	constexpr float SPIN_SPEED  = 90.0f;     // 초당 회전(도)
-	constexpr float TWO_PI = 6.2831853f;
-
-	const std::uint64_t nowMs = GetTickCount64();
-	for (const auto& entry : m_world.GetXpOrbs()) {
-		const XpOrb& orb = entry.second;
-		const float t = (float)(nowMs - orb.spawnMs) / 1000.0f;
-		const float phase = (float)(entry.first % 8) * (TWO_PI / 8.0f);   // 구슬마다 박자를 조금씩 다르게
-		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase);
-
-		// 경험치가 많은 구슬일수록 조금 크고 진한 색 (1 ~ 4)
-		const float scale = 5.0f + 1.0f * (float)(orb.xp > 4 ? 4 : orb.xp);
-		const glm::vec3 color = (orb.xp >= 3) ? glm::vec3(0.2f, 1.0f, 0.6f) : glm::vec3(0.4f, 0.95f, 1.0f);
-
-		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
-			color, scale, t * SPIN_SPEED, "main");
-	}
-}
-
 // [11/17] 프레임 박자 정하기: 수직 동기화(wglSwapIntervalEXT(1))가 되면 모니터 주사율에 맞춰 그리고,
 //   안 되면 ScheduleNextFrame 의 60fps 타이머로 맞춘다
 //   (지형이 느릴 때(46ms) 켰다가 더 나빠져 껐었으나, 지형 메시 합치기 뒤에는 그리기가 7ms 안쪽이라 다시 켬)
@@ -1097,31 +926,6 @@ void ClientApp::SetupFramePacing()
 	SwapIntervalFn swapInterval = reinterpret_cast<SwapIntervalFn>(wglGetProcAddress("wglSwapIntervalEXT"));
 	m_vsync = (swapInterval != nullptr) && swapInterval(1);
 	net::Log("ClientApp", "화면 프레임: %s", m_vsync ? "수직 동기화 (모니터 주사율)" : "60fps 타이머");
-}
-
-// [11/17] 구간별 그리기 시간: 5초 동안 구간마다 최대값을 모아 한 줄로 출력
-void ClientApp::NoteDrawSection(int index, double ms)
-{
-	if (index < 0 || index >= DRAW_SECTION_COUNT)
-		return;
-	if (ms > m_drawSectionMax[index])
-		m_drawSectionMax[index] = ms;
-	if (index != DRAW_SECTION_COUNT - 1)
-		return;
-
-	const double now = NetNowMs();
-	if (m_drawSectionLogMs == 0.0)
-		m_drawSectionLogMs = now;
-	if (now - m_drawSectionLogMs < 5000.0)
-		return;
-
-	const double* m = m_drawSectionMax;
-	net::Log("ClientApp", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 포탄 %zu, 파티클 %zu",
-		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
-		m_world.GetMonsters().size(), m_world.GetRangedBullets().size(), m_world.GetXpOrbs().size(),
-		m_effects.GetShellCount(), m_effects.GetParticleCount());
-	for (int i = 0; i < DRAW_SECTION_COUNT; ++i) m_drawSectionMax[i] = 0.0;
-	m_drawSectionLogMs = now;
 }
 
 // ==================== 

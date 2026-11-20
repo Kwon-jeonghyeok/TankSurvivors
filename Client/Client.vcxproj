@@ -105,6 +105,7 @@
     <ClCompile Include="Source\MyUtils.cpp" />
     <ClCompile Include="Source\RangedBullet.cpp" />
     <ClCompile Include="Source\RangedBulletRenderer.cpp" />
+    <ClCompile Include="Source\SceneRenderer.cpp" />
     <ClCompile Include="Source\Shield.cpp" />
     <ClCompile Include="Source\ShieldRenderer.cpp" />
     <ClCompile Include="Source\Stage.cpp" />
@@ -135,6 +136,7 @@
     <ClInclude Include="Source\ShieldRenderer.h" />
     <ClInclude Include="Source\SnapshotBuffer.h" />
     <ClInclude Include="Source\RangedBulletRenderer.h" />
+    <ClInclude Include="Source\SceneRenderer.h" />
     <ClInclude Include="Source\Stage.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TankPart.h" />

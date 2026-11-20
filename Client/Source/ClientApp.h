@@ -3,8 +3,7 @@
 #include "ClientWorld.h"
 #include "InputController.h"
 #include "EffectSystem.h"       // [11/20] CombatEffects → EffectSystem
-#include "RangedBulletRenderer.h"
-#include "ShieldRenderer.h"
+#include "SceneRenderer.h"      // [11/20] 3D 월드 그리기
 #include "Game/GameTypes.h"
 #include <vector>
 #include <string>
@@ -84,7 +83,7 @@ private:
 	void CreateRemoteTanks();                   // 이번 판의 다른 플레이어마다 Tank 생성 (StartPlay 에서)
 	void DestroyRemoteTanks();
 	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
-	void DrawRemoteTanks();
+	void CollectRemoteTanks(std::vector<Tank*>& out);   // [11/20] 그릴 다른 플레이어 탱크 목록 (그리기는 SceneRenderer)
 
 	// [11/18] UI 업데이트
 	void LvlUpUIUpdate(std::uint32_t currTime);
@@ -120,11 +119,7 @@ private:
 	std::vector<RemoteTank> m_remoteTanks;
 
 	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
-	RangedBulletRenderer m_rangedBulletRenderer;
-	ShieldRenderer m_shieldRenderer;
-
-	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
-	void  DrawXpOrbs() const;
+	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
 
 	// [11/17] 프레임 예약 (고정 60fps, 처리 시간을 빼고 기다림)
 	void   ScheduleNextFrame();
@@ -133,12 +128,6 @@ private:
 	bool   m_vsync = false;                 // 수직 동기화로 프레임을 맞추는 중
 	double m_lastScheduleMs = 0.0;
 	int    m_shortFrames = 0;               // 3ms 보다 짧은 프레임 (수직 동기화가 실제로 걸리는지 판단)
-
-	// [11/17] 구간별 그리기 시간 측정 (지형·탱크·몬스터·탄·구슬·포탄·파티클·보스·스테이지·하늘·UI)
-	static constexpr int DRAW_SECTION_COUNT = 8;
-	double m_drawSectionMax[DRAW_SECTION_COUNT] = {};
-	double m_drawSectionLogMs = 0.0;
-	void   NoteDrawSection(int index, double ms);
 
 	// [11/18] 증강 선택지
 	bool m_uActive=false;			//증강 선택지 시각적 활성화 여부.
