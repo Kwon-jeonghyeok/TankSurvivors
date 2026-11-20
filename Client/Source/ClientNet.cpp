@@ -462,6 +462,12 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 		net::Log("ClientNet", "UDP 패킷 생성 실패 (%d바이트)", len);
 		return false;
 	}
+	// [11/20] INPUT(지금 눌린 키 = 상태)은 송신 보관함: UDP 스레드가 늦어도 마지막 입력 1개만 나간다
+	//   UDP_BIND 같은 제어 패킷은 하나도 빠지면 안 되므로 큐로
+	if (type == msg_UserInput) {
+		m_udp.sendBox.Replace(UdpStateKey(type, 0), req, m_udpSeq);
+		return true;
+	}
 	if (!m_udp.sendQueue.Push(req)) {
 		net::Log("ClientNet", "UDP 송신 큐가 가득 참: 요청 버림");
 		return false;

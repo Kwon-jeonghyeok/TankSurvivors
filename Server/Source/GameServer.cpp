@@ -242,7 +242,9 @@ void GameServer::BroadcastPose(const std::vector<RoundUdpTarget>& targets)
 		req.to.sin_port = t.port;
 		req.len = BuildUdpPacket(msg_PlayerPose, m_poseSeq, t.token,
 			payload, plen, req.data, sizeof(req.data));
-		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+		// [11/20] 상태 패킷은 송신 보관함: 받는 사람·개체별 최신 1개만 (UDP 스레드가 늦어도 쌓이지 않음)
+		if (req.len < 0 || !m_udpChannel.sendBox.Replace(
+			UdpStateKey(msg_PlayerPose, UdpTargetDiscriminator(t.clientId, 0)), req, m_poseSeq))
 			net::Log("GameServer", "POSE 송신 요청 실패: clientId=%d", t.clientId);
 	}
 
@@ -311,7 +313,9 @@ void GameServer::BroadcastMonsters(
 				req.data,
 				sizeof(req.data));
 
-			if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			// [11/20] 상태 패킷은 송신 보관함: 받는 사람·개체별 최신 1개만 (UDP 스레드가 늦어도 쌓이지 않음)
+			if (req.len < 0 || !m_udpChannel.sendBox.Replace(
+				UdpStateKey(msg_MonsterState, UdpTargetDiscriminator(target.clientId, state.monsterId)), req, seq))
 			{
 				net::Log("GameServer",
 					"몬스터 송신 요청 실패: id=%u, clientId=%d",
@@ -422,7 +426,9 @@ void GameServer::BroadcastShieldState(const std::vector<RoundUdpTarget>& targets
 		req.len = BuildUdpPacket(msg_ShieldState, snapshot.serverTick, target.token,
 			payload.get(), payloadLen, req.data, sizeof(req.data));
 
-		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+		// [11/20] 상태 패킷은 송신 보관함: 받는 사람·개체별 최신 1개만 (UDP 스레드가 늦어도 쌓이지 않음)
+		if (req.len < 0 || !m_udpChannel.sendBox.Replace(
+			UdpStateKey(msg_ShieldState, UdpTargetDiscriminator(target.clientId, 0)), req, snapshot.serverTick))
 			net::Log("GameServer", "Shield state send request failed: clientId=%d", target.clientId);
 	}
 }
@@ -462,7 +468,9 @@ void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& target
 				msg_ProjectileState, seq, target.token,
 				payload.get(), payloadLen, req.data, sizeof(req.data));
 
-			if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			// [11/20] 상태 패킷은 송신 보관함: 받는 사람·개체별 최신 1개만 (UDP 스레드가 늦어도 쌓이지 않음)
+			if (req.len < 0 || !m_udpChannel.sendBox.Replace(
+				UdpStateKey(msg_ProjectileState, UdpTargetDiscriminator(target.clientId, bullet.projectileId)), req, seq))
 			{
 				net::Log("GameServer",
 					"Projectile send request failed: id=%u, clientId=%d",

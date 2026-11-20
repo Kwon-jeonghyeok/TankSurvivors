@@ -96,6 +96,7 @@ int UdpNetwork::Run()
 }
 
 // 메인의 송신 요청을 꺼내 sendto (UDP 는 부분 송신이 없으므로 바로 보낸다)
+//   [11/20] ① 제어 큐(UDP_BIND 응답 등, 하나도 빠지면 안 됨) → ② 상태 보관함(받는 사람·개체별 최신 1개)
 void UdpNetwork::DrainSendRequests()
 {
 	UdpSendRequest req;
@@ -103,13 +104,23 @@ void UdpNetwork::DrainSendRequests()
 	while (count < 64 && ch->sendQueue.TryPop(req))
 	{
 		count++;
-		int retval = sendto(sock, req.data, req.len, 0,
-			(struct sockaddr*)&req.to, sizeof(req.to));
-		if (retval == SOCKET_ERROR)
-		{
-			if (WSAGetLastError() != WSAEWOULDBLOCK)  // 소켓 버퍼가 가득 찬 경우는 그냥 버림
-				err_display("sendto()");
-		}
+		SendOne(req);
+	}
+
+	stateSendBuf.clear();
+	ch->sendBox.TakeAll(stateSendBuf);           // 잠금은 꺼내는 동안만. sendto 는 잠금 밖에서
+	for (const UdpSendRequest& state : stateSendBuf)
+		SendOne(state);
+}
+
+void UdpNetwork::SendOne(const UdpSendRequest& req)
+{
+	int retval = sendto(sock, req.data, req.len, 0,
+		(struct sockaddr*)&req.to, sizeof(req.to));
+	if (retval == SOCKET_ERROR)
+	{
+		if (WSAGetLastError() != WSAEWOULDBLOCK)  // 소켓 버퍼가 가득 찬 경우는 그냥 버림
+			err_display("sendto()");
 	}
 }
 
