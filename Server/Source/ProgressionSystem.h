@@ -7,7 +7,7 @@
 
 #include "Game/GameTypes.h"     // CombatEvent
 
-constexpr int SERVER_UPGRADECHOICE_WAIT_SECOND = 20;        //선택지를 보낸 후 이 시간 동안 선택하지 않으면 무작위로 선택된다. 2개 이상의 업그레이드의 경우 공유되며, 선택마다 초기화된다.
+constexpr int SERVER_UPGRADECHOICE_WAIT_SECOND = 10;        //선택지를 보낸 후 이 시간 동안 선택하지 않으면 무작위로 선택된다. 2개 이상의 업그레이드의 경우 공유되며, 선택마다 초기화된다.
 
 class Tank;
 

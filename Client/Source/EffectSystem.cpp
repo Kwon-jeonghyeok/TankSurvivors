@@ -1,5 +1,5 @@
 ﻿#include "Net/NetError.h"          // winsock 계열을 먼저 (ClientWorld → Monster → glew 순서 문제 방지)
-#include "CombatEffects.h"
+#include "EffectSystem.h"
 
 #include <cstdlib>
 #include <cmath>
@@ -12,6 +12,8 @@
 #include "MyStruct.h"
 #include "MyUtils.h"
 #include "MyExtern.h"
+#include "Tank.h"                // [11/20] 포구 위치·포신 반동·탱크 중심
+#include "Codec/Protocol.h"      // EntityType
 
 namespace
 {
@@ -22,7 +24,7 @@ namespace
 	float Rand01() { return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX); }
 }
 
-CombatEffects::~CombatEffects()
+EffectSystem::~EffectSystem()
 {
 	// 종료 시점에는 GL 컨텍스트가 이미 닫혔을 수 있어 GL 해제는 하지 않는다 (기존 myTank 와 같은 정책)
 	if (m_model != nullptr) {
@@ -33,7 +35,7 @@ CombatEffects::~CombatEffects()
 	}
 }
 
-bool CombatEffects::Init()
+bool EffectSystem::Init()
 {
 	if (m_model != nullptr)
 		return true;
@@ -41,7 +43,7 @@ bool CombatEffects::Init()
 	m_model = new Model{};
 	read_obj_file("bullet.obj", m_model);
 	if (!m_model->normals || m_model->normal_count == 0) {
-		net::Log("CombatEffects", "bullet.obj 를 읽지 못함 - 전투 연출 꺼짐");
+		net::Log("EffectSystem", "bullet.obj 를 읽지 못함 - 전투 연출 꺼짐");
 		return false;
 	}
 
@@ -52,13 +54,83 @@ bool CombatEffects::Init()
 	return true;
 }
 
-void CombatEffects::Clear()
+void EffectSystem::Clear()
 {
 	m_shells.clear();
 	m_particles.clear();
+	m_shownLevel.clear();                   // 새 판은 모두 1레벨부터
 }
 
-void CombatEffects::OnFire(std::uint32_t projectileId, std::uint32_t targetMonsterId,
+// [11/20] ClientApp::ProcessCombatEffects 에서 옮겨 옴 (사건 종류별 연출. 색·개수·크기 값은 그대로)
+void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int localPlayerId, const TankLookup& findTank)
+{
+	for (const CombatEvent& e : events) {
+		const glm::vec3 at(e.pos[0], e.pos[1], e.pos[2]);
+		switch (e.kind) {
+		case CombatEventKind::Fire: {
+			Tank* shooter = findTank(static_cast<int>(e.sourceId));
+			glm::vec3 muzzle = at;
+			if (shooter)
+				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
+			PlayRecoil(shooter);                       // 포신 반동
+			OnFire(e.projectileId, e.targetId, muzzle, e.value);
+			break;
+		}
+		case CombatEventKind::MonsterHit:
+			OnProjectileEnd(e.projectileId);
+			SpawnParticle(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
+			break;
+		case CombatEventKind::MonsterKill:
+			SpawnParticle(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
+			break;
+		case CombatEventKind::MonsterSpawn:
+			SpawnParticle(at, glm::vec3(0.7f, 0.3f, 1.0f), 10, 6.0f, 0.5f, 1.2f);     // 생성: 보라
+			break;
+		case CombatEventKind::PlayerHit:
+			SpawnParticle(at + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.1f, 0.1f), 6, 8.0f, 0.3f, 1.0f);   // 피격: 빨강
+			break;
+		case CombatEventKind::PlayerDead:
+			SpawnParticle(at + glm::vec3(0, 1.0f, 0), glm::vec3(0.3f, 0.3f, 0.3f), 30, 12.0f, 1.0f, 2.0f); // 사망: 회색 연기
+			break;
+		case CombatEventKind::Despawn:
+			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
+				OnProjectileEnd(e.targetId);
+			break;
+		// ---- [11/17] 경험치 ----
+		case CombatEventKind::DropPickup: {
+			// 구슬이 있던 자리에서 하늘색 조각. 내가 주웠으면 더 크게
+			const bool mine = (static_cast<int>(e.sourceId) == localPlayerId);
+			SpawnParticle(at + glm::vec3(0, 0.8f, 0), glm::vec3(0.3f, 0.9f, 1.0f),
+				mine ? 14 : 6, mine ? 9.0f : 6.0f, 0.4f, mine ? 1.4f : 1.0f);
+			break;
+		}
+		case CombatEventKind::PlayerXp: {
+			// 레벨이 오른 순간에만 탱크 위에서 금색 효과 (경험치만 오를 때는 없음)
+			const int playerId = static_cast<int>(e.targetId);
+			const int level = static_cast<int>(e.sourceId);
+			auto it = m_shownLevel.try_emplace(playerId, 1).first;
+			if (level > it->second) {
+				glm::vec3 p = at;
+				if (Tank* tank = findTank(playerId))
+					p = tank->GetCenter();
+				SpawnParticle(p + glm::vec3(0, 1.5f, 0), glm::vec3(1.0f, 0.85f, 0.2f), 30, 10.0f, 0.8f, 1.6f);
+				it->second = level;
+			}
+			break;
+		}
+		default:                            // 증강 선택지·적용은 UI (ClientApp) 가 처리
+			break;
+		}
+	}
+}
+
+void EffectSystem::PlayRecoil(Tank* tank)
+{
+	if (tank)
+		tank->PlayRecoil();
+}
+
+void EffectSystem::OnFire(std::uint32_t projectileId, std::uint32_t targetMonsterId,
 	const glm::vec3& muzzle, float speed)
 {
 	Shell s;
@@ -68,16 +140,16 @@ void CombatEffects::OnFire(std::uint32_t projectileId, std::uint32_t targetMonst
 	s.speed = speed > 0.0f ? speed : 60.0f;
 	m_shells.push_back(s);
 
-	SpawnBurst(muzzle, glm::vec3(1.0f, 0.85f, 0.4f), 5, 6.0f, 0.15f, 0.8f);   // 포구 섬광
+	SpawnParticle(muzzle, glm::vec3(1.0f, 0.85f, 0.4f), 5, 6.0f, 0.15f, 0.8f);   // 포구 섬광
 }
 
-void CombatEffects::OnProjectileEnd(std::uint32_t projectileId)
+void EffectSystem::OnProjectileEnd(std::uint32_t projectileId)
 {
 	m_shells.erase(std::remove_if(m_shells.begin(), m_shells.end(),
 		[&](const Shell& s) { return s.projectileId == projectileId; }), m_shells.end());
 }
 
-void CombatEffects::SpawnBurst(const glm::vec3& pos, const glm::vec3& color, int count,
+void EffectSystem::SpawnParticle(const glm::vec3& pos, const glm::vec3& color, int count,
 	float speed, float lifeSeconds, float scale)
 {
 	for (int i = 0; i < count; i++) {
@@ -94,7 +166,7 @@ void CombatEffects::SpawnBurst(const glm::vec3& pos, const glm::vec3& color, int
 	}
 }
 
-void CombatEffects::Update(float dt, const ClientWorld& world)
+void EffectSystem::Update(float dt, const ClientWorld& world)
 {
 	if (dt <= 0.0f)
 		return;
@@ -132,7 +204,7 @@ void CombatEffects::Update(float dt, const ClientWorld& world)
 	}
 }
 
-void CombatEffects::Draw() const
+void EffectSystem::Draw() const
 {
 	if (m_indexCount == 0)
 		return;
@@ -150,7 +222,7 @@ void CombatEffects::Draw() const
 	}
 }
 
-void CombatEffects::DrawMesh(const glm::mat4& modelMat, const glm::vec3& color, float alpha) const
+void EffectSystem::DrawMesh(const glm::mat4& modelMat, const glm::vec3& color, float alpha) const
 {
 	glUseProgram(shaderProgramID);
 	glBindVertexArray(m_vao);

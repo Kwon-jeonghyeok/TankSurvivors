@@ -273,7 +273,7 @@ void ProgressionSystem::Update(std::vector<Tank>& tanks, float deltaSeconds, std
         return;
 
     for (Tank& tank : tanks)
-        if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + 60* SERVER_UPGRADECHOICE_WAIT_SECOND < serverTick)
+        if (tank.IfWaitingSelection() && tank.GetSelectionTimestamp() + GAME_TICK_HZ* SERVER_UPGRADECHOICE_WAIT_SECOND < serverTick)
             if (RandUpgrade(tank, serverTick,events))
             {
                 if (tank.IfUpgradeLeft()) SetUpgradeSelection(tank, serverTick, events);

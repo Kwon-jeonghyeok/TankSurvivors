@@ -115,17 +115,28 @@ int ClientUdpNetwork::Run()
 }
 
 // 클라의 UDP 상대는 서버 하나뿐이므로 요청의 to 와 관계없이 서버 주소로 보낸다
+//   [11/20] ① 제어 큐(UDP_BIND, 하나도 빠지면 안 됨) → ② 상태 보관함(INPUT 최신 1개)
 void ClientUdpNetwork::DrainSendRequests()
 {
 	UdpSendRequest req;
 	int count = 0;
 	while (count < 64 && ch->sendQueue.TryPop(req)) {
 		count++;
-		int retval = sendto(sock, req.data, req.len, 0,
-			(struct sockaddr*)&serveraddr, sizeof(serveraddr));
-		if (retval == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)
-			err_display("sendto()");
+		SendOne(req);
 	}
+
+	stateSendBuf.clear();
+	ch->sendBox.TakeAll(stateSendBuf);           // 잠금은 꺼내는 동안만. sendto 는 잠금 밖에서
+	for (const UdpSendRequest& state : stateSendBuf)
+		SendOne(state);
+}
+
+void ClientUdpNetwork::SendOne(const UdpSendRequest& req)
+{
+	int retval = sendto(sock, req.data, req.len, 0,
+		(struct sockaddr*)&serveraddr, sizeof(serveraddr));
+	if (retval == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)
+		err_display("sendto()");
 }
 
 void ClientUdpNetwork::ReceivePackets()

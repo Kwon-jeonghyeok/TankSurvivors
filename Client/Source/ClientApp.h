@@ -2,9 +2,8 @@
 #include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
 #include "ClientWorld.h"
 #include "InputController.h"
-#include "CombatEffects.h"
-#include "RangedBulletRenderer.h"
-#include "ShieldRenderer.h"
+#include "EffectSystem.h"       // [11/20] CombatEffects → EffectSystem
+#include "SceneRenderer.h"      // [11/20] 3D 월드 그리기
 #include "Game/GameTypes.h"
 #include <vector>
 #include <string>
@@ -54,7 +53,7 @@ private:
 	static void OnClose();
 
 	// ---- 콜백 본문 ----
-	void Display();
+	void DrawScene();                           // [11/20] 계획서 이름 (기존 Display): 화면 상태별로 그릴 것을 고른다
 	void Keyboard(unsigned char key);
 	void KeyboardUp(unsigned char key);
 	void SpecialKey(int key);
@@ -81,19 +80,16 @@ private:
 	void KeyPlayUp(unsigned char key);
 	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
 
-	void CreateRemoteTanks();                   // 이번 판의 다른 플레이어마다 Tank 생성 (StartPlay 에서)
-	void DestroyRemoteTanks();
-	void UpdateRemoteTanks();                   // 보간 위치 → 다른 플레이어 탱크
-	void DrawRemoteTanks();
+	void CheckRoundFailed();                    // [11/20] 전원 사망(혼자면 내 탱크 사망) → 실패 화면 (DrawPlay 에서 옮김)
 
 	// [11/18] UI 업데이트
 	void LvlUpUIUpdate(std::uint32_t currTime);
 	void LvlUpUI_Init();
 
 	// [11/15] 전투 표시
-	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크
-	void  UpdateTurretAims();                   // 각 탱크 포탑이 가장 가까운 서버 몬스터를 보게
-	void  ProcessCombatEffects();               // ClientWorld 에 쌓인 사건 → 포탄·반동·파티클
+	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크 ([11/20] SceneRenderer 에 물어봄)
+	void  ProcessCombatEvents();                // [11/20] ClientWorld 에 쌓인 사건 → 연출은 EffectSystem, 증강은 UI
+	void  HandleUpgradeEvent(const CombatEvent& e);   // [11/20] 증강 선택지·적용 사건 → 선택 UI (ProcessCombatEffects 에서 분리)
 
 	static ClientApp* s_instance;
 
@@ -110,20 +106,10 @@ private:
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
 	bool m_dashKeyDown = false; // 누른 채로 유지해도 대시 요청은 한 번만 보낸다.
-	// 다른 플레이어의 화면 탱크 (내 탱크는 기존 전역 myTank)
-	struct RemoteTank
-	{
-		int   playerId = 0;
-		Tank* tank = nullptr;                   // ClientApp 소유 (DestroyRemoteTanks 에서 delete)
-	};
-	std::vector<RemoteTank> m_remoteTanks;
+	float m_inGameTime = 0.0f;                  // [11/20] 판 시작 뒤 지난 시간(초). UpdatePlay 가 계산, 그리기(하늘·UI)가 사용
 
-	CombatEffects m_effects;                    // [11/15] 포탄·파티클 연출
-	RangedBulletRenderer m_rangedBulletRenderer;
-	ShieldRenderer m_shieldRenderer;
-
-	// [11/17] 경험치구 그리기 (위아래로 둥둥 + 천천히 회전). 모델은 원거리 탄과 같은 bullet.obj
-	void  DrawXpOrbs() const;
+	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
+	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 + 다른 플레이어 탱크 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
 
 	// [11/17] 프레임 예약 (고정 60fps, 처리 시간을 빼고 기다림)
 	void   ScheduleNextFrame();
@@ -133,16 +119,9 @@ private:
 	double m_lastScheduleMs = 0.0;
 	int    m_shortFrames = 0;               // 3ms 보다 짧은 프레임 (수직 동기화가 실제로 걸리는지 판단)
 
-	// [11/17] 구간별 그리기 시간 측정 (지형·탱크·몬스터·탄·구슬·포탄·파티클·보스·스테이지·하늘·UI)
-	static constexpr int DRAW_SECTION_COUNT = 8;
-	double m_drawSectionMax[DRAW_SECTION_COUNT] = {};
-	double m_drawSectionLogMs = 0.0;
-	void   NoteDrawSection(int index, double ms);
-	std::unordered_map<int, int> m_shownLevel;  // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
-
 	// [11/18] 증강 선택지
 	bool m_uActive=false;			//증강 선택지 시각적 활성화 여부.
-	bool m_uInput;			//증강 선택지를 선택 가능한 상태인지.
+	bool m_uInput = false;	//증강 선택지를 선택 가능한 상태인지. ([11/20] 초기값 없이 읽히던 문제 수정)
 	int m_uvisualLvl;		//증강 선택지에 나타나는 레벨.
 	UpgradeType m_uSelList[3]{};		//시각적인 증강 선택지.
 	int m_uVisualType;		//증강 선택지 시각적 state.

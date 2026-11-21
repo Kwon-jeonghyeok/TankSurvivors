@@ -54,7 +54,7 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 		r.ReadF32(e.pos[1]);
 		r.ReadF32(e.pos[2]);
 
-		if (kind == 0 || kind > static_cast<std::uint8_t>(CombatEventKind::PlayerUpgrade))
+		if (kind == 0 || kind > static_cast<std::uint8_t>(COMBAT_EVENT_KIND_LAST))   // [11/20] 마지막 종류 상수로
 			return false;                           // 모르는 종류
 		e.kind = static_cast<CombatEventKind>(kind);
 		decoded.push_back(e);

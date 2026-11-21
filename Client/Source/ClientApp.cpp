@@ -35,8 +35,6 @@ float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
 
-static constexpr float CombatEffectsAimRange = 80.0f;   // [11/15] 포탑 표시 조준 거리 (서버 CombatSystem::FIRE_RANGE 와 같게)
-
 ClientApp::ClientApp()
 {
 	s_instance = this;
@@ -81,11 +79,7 @@ bool ClientApp::Init(int argc, char** argv)
 	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
 	CreateTank();
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	if (m_rangedBulletRenderer.Init("bullet.obj"))	// 임시모델
-		net::Log("ClientApp", "RangedBullet renderer initialization failed");
-		
-	if (!m_shieldRenderer.Init("shield.obj"))
-		net::Log("ClientApp", "Shield renderer initialization failed");
+	m_scene.Init();     // [11/20] 원거리 탄·경험치구·방패 모델 (실패하면 SceneRenderer 가 로그)
 
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
@@ -102,10 +96,10 @@ bool ClientApp::Init(int argc, char** argv)
 	glutMotionFunc(OnPassiveMotion);        // [11/17] 버튼을 누른 채 움직일 때도 같은 처리 (없으면 클릭 중엔 중앙 고정이 안 돼 커서가 창 밖으로 나감)
 	glutCloseFunc(OnClose);
 	glutTimerFunc(0, OnTimer, 0);
-	return true;
 
-	//[11=18] ui 관련 초기화...
+	//[11=18] ui 관련 초기화... ([11/20] return 뒤에 있어 실행되지 않던 것을 앞으로)
 	LvlUpUI_Init();
+	return true;
 }
 
 int ClientApp::Run()
@@ -132,7 +126,7 @@ void ClientApp::OnDisplay()
 {
 	if (!s_instance) return;
 	const double t0 = NetNowMs();
-	s_instance->Display();                  // 그리기 + glutSwapBuffers
+	s_instance->DrawScene();                // 그리기 + glutSwapBuffers
 	s_instance->m_world.NoteFrameCost(0.0, NetNowMs() - t0);   // [11/17] 측정
 }
 void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
@@ -153,7 +147,7 @@ void ClientApp::OnTimer(int)
 void ClientApp::OnClose()
 {
 	if (s_instance) {
-		s_instance->m_shieldRenderer.Release();
+		s_instance->m_scene.Release();
 		s_instance->m_world.Clear();
 	}
 }
@@ -165,15 +159,15 @@ void ClientApp::StartPlay()
 		return;
 
 	ResetGame();
-	CreateRemoteTanks();                    // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
-	m_effects.Clear();
-	m_shownLevel.clear();                   // [11/17] 새 판은 모두 1레벨부터
+	m_scene.CreateRemoteTanks(m_world);     // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
+	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
 	if (!m_world.HasRound())
 		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
 	gDeltaTime = 0.0f;
+	m_inGameTime = 0.0f;
 
 	m_currentScene = SceneState::Play;
 	SetMouseLocked(true);                   // 게임 시작은 항상 고정 상태로
@@ -184,7 +178,8 @@ void ClientApp::StartPlay()
 // =============================================================================
 // 그리기
 // =============================================================================
-void ClientApp::Display()
+// [11/20] 계획서의 DrawScene (기존 Display): 화면 상태별로 그릴 것을 고르기만 한다
+void ClientApp::DrawScene()
 {
 	switch (m_currentScene) {
 	case SceneState::Title:		DrawTitle();	return;
@@ -287,207 +282,39 @@ void ClientApp::DrawClear()
 
 void ClientApp::DrawPlay()
 {
-	float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+	// [11/20] 그리기만 한다. 시간 계산·보스 집결 시작·실패 판정은 UpdatePlay 로 옮김
+	const float inGameTime = m_inGameTime;
 
-	float inGameTime = currentTime - gameStartTime;
-	gDeltaTime = currentTime - lastFrame;
-	lastFrame = currentTime;
+	m_scene.Draw(inGameTime, m_world, m_effects);   // 3D 월드 (조명·하늘색 계산 ~ 스카이박스)
+	const double uiStartMs = NetNowMs();     // UI 구간 시간 측정 시작 (구간별 그리기 시간의 마지막 구간)
 
-	if (inGameTime > boss_time && !gAssembleTime && !gAssembleActive) {
-		gAssembleTime = true;
-		gAssembleActive = true;
-		for (auto r : myMonsters) {
-			r->SpeedUp();
-		}
-	}
-
-
-	// 1. 시간 흐름 계산 (3분 = 180초)
-	float maxTime = boss_time;
-	float ratio = inGameTime / maxTime;
-
-	if (ratio > 1.0f) ratio = 1.0f;
-
-	// 2. 조명 색상 (지형용)
-	glm::vec3 dayLight(1.0f, 1.0f, 1.0f);       // 흰색 빛
-	glm::vec3 sunsetLight(1.0f, 0.85f, 0.7f);    // 붉은 빛
-	lightColor = glm::mix(dayLight, sunsetLight, ratio);
-
-	// 3. 조명 위치 (해가 떨어짐)
-	float sunHeight = glm::mix(500.0f, 100.0f, ratio); // 500에서 지평선 아래(-100)까지
-	lightPos = glm::vec3(500.0f, sunHeight, 500.0f);
-
-	// 4. [추가] 하늘 색상 (배경용)
-	// 낮: 밝은 하늘색 (Sky Blue)
-	glm::vec3 daySky(0.53f, 0.81f, 0.92f);
-	// 노을: 진한 주황/보라색 (Sunset)
-	glm::vec3 sunsetSky(0.7f, 0.3f, 0.1f);
-
-	glm::vec3 currentSkyColor = glm::mix(daySky, sunsetSky, ratio);
-
-
-	// --- 렌더링 시작 ---
-	glClearColor(currentSkyColor.r, currentSkyColor.g, currentSkyColor.b, 1.0f); // 배경 초기화색도 맞춤
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-	// change view & projection matrix
-	// draw main screen
-	if (myMainCamera) {
-		myMainCamera->ChangeViewMat();
-		SetProjMatMain();
-	}
-
-	// [11/17] 구간별 그리기 시간 측정 (끊김 원인 찾기용, 5초마다 [그리기] 로그)
-	double secT = NetNowMs();
-	auto lap = [&](int i) { const double t = NetNowMs(); NoteDrawSection(i, t - secT); secT = t; };
-
-	// 1. 지형 및 객체 렌더링
-	glUseProgram(mainShader);
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightPos"), 1, glm::value_ptr(lightPos));
-	glm::vec3 cameraPos = myMainCamera->GetEye();
-	glUniform3fv(glGetUniformLocation(mainShader, "viewPos"), 1, glm::value_ptr(cameraPos));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightColor"), 1, glm::value_ptr(lightColor));
-
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, grassTexture);
-
-	GLint modelLoc = glGetUniformLocation(mainShader, "model");
-	GLint uvScaleLoc = glGetUniformLocation(mainShader, "uvScale");
-
-	if (terrainVertexCount > 0) {
-		// [11/17] 합친 지형 메시: 위치·UV 가 정점에 이미 적용돼 있어 모델 행렬·uvScale 은 기본값으로 한 번만 그림
-		const glm::mat4 identity(1.0f);
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
-		glUniform2f(uvScaleLoc, 1.0f, 1.0f);
-		glBindVertexArray(terrainVAO);
-		glDrawArrays(GL_TRIANGLES, 0, terrainVertexCount);
-	}
-	else {
-	glBindVertexArray(cubeVAO);
-	for (const auto& chunk : renderList) {
-		glm::mat4 model = glm::mat4(1.0f);
-		float h = (float)chunk.height;
-		float totalH = h + 1.0f;
-		float centerY = (h / 2.0f) - 0.5f;
-
-		model = glm::translate(model, glm::vec3(chunk.x, centerY, chunk.z));
-		model = glm::scale(model, glm::vec3(chunk.w * BLOCK_SIZE, totalH, chunk.d * BLOCK_SIZE));
-
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-		glUniform2f(uvScaleLoc, chunk.w * 0.5f, chunk.d * 0.5f);
-		glDrawArrays(GL_TRIANGLES, 0, 36);
-	}
-	}
-	lap(0);                                  // 지형
-
-	if (myTank) {
-		myTank->DrawAllPart("main");
-		DrawRemoteTanks();
-	}
-	for (const auto& entry : m_world.GetShields()) {
-		const Shield& shield = entry.second;
-		const auto& pos = shield.GetRenderPosition();
-		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
-	}
-	lap(1);                                  // 탱크
-	if (!myBullets.empty()) {
-		for (auto r : myBullets) {
-			r->Draw("main");
-		}
-	}
-	if (!m_world.HasRound()) {               // 혼자 시작: 로컬 몬스터
-		for (auto r : myMonsters) {
-			r->Draw("main");
-		}
-	}
-	for (const auto& entry : m_world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
-		entry.second.Draw("main");
-	}
-	lap(2);                                  // 몬스터
-	for (const auto& entry : m_world.GetRangedBullets()) {
-		const auto& pos = entry.second.GetRenderPosition();
-		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
-	}
-	DrawXpOrbs();                            // [11/17] 경험치구
-	lap(3);                                  // 원거리 탄·구슬
-	m_effects.Draw();                        // [11/15] 포탄·파티클
-	lap(4);                                  // 포탄·파티클
-
-	if (myBoss) {
-		myBoss->Draw("main");
-	}
-	if (myStage) {
-		myStage->DrawStage("main");
-	}
-	if (!myIces.empty()) {
-		for (auto r : myIces) {
-			r->Draw("main");
-		}
-	}
-
-	lap(5);                                  // 보스·스테이지·얼음
-
-	// 2. 스카이박스 렌더링
-	glDepthFunc(GL_LEQUAL);
-	glUseProgram(skyboxShader);
-
-	// [핵심] 계산된 하늘 색상을 셰이더로 전달
-	glUniform3fv(glGetUniformLocation(skyboxShader, "skyColor"), 1, glm::value_ptr(currentSkyColor));
-
-	glm::mat4 viewSky = glm::mat4(glm::mat3(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(viewSky));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
-
-	glBindVertexArray(skyboxVAO);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
-	glDrawArrays(GL_TRIANGLES, 0, 36);
-	glDepthFunc(GL_LESS);
-
-	lap(6);                                  // 하늘
-
-	// [11/15] 판 진행 중이면 HP·실패 판정은 서버 값(ClientWorld) 기준
+	// [11/15] 판 진행 중이면 HP 표시는 서버 값(ClientWorld) 기준 (실패 판정은 [11/20] CheckRoundFailed 로)
 	const bool netRound = m_world.HasRound();
 	float myHp = myTank ? myTank->GetHP() : 0.0f;
+	float myMaxHp = 100.0f;                  // [11/20] 혼자 시작은 기존처럼 100
+	const WorldPlayer* me = netRound ? m_world.FindLocalPlayer() : nullptr;
 	if (netRound) {
-		const WorldPlayer* me = m_world.FindLocalPlayer();
 		myHp = me ? me->hp : 0.0f;
-	}
-
-	bool failed = false;
-	if (netRound) {
-		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
-		bool anyAlive = false;
-		for (const WorldPlayer& p : m_world.GetPlayers())
-			anyAlive = anyAlive || p.alive;
-		failed = !m_world.GetPlayers().empty() && !anyAlive;
-	}
-	else {
-		failed = (myTank && myTank->GetHP() <= 0.0f);
-	}
-	if (failed) {
-		m_currentScene = SceneState::Failure;
-		glutSetCursor(GLUT_CURSOR_INHERIT);
+		if (me) myMaxHp = me->maxHp;         // [11/20] 서버가 알려 준 최대 HP (체력 강화 반영)
 	}
 
 	// 3. 인게임 UI 그리기
 	if (myTank && !myBoss) {
-		DrawInGameUI(inGameTime, myHp, 100.0f, 0, 0, SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, myMaxHp, 0, 0, SCR_WIDTH, SCR_HEIGHT);
 	}
 	else if (myTank && myBoss) {
-		DrawInGameUI(inGameTime, myHp, 100.0f, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+		DrawInGameUI(inGameTime, myHp, myMaxHp, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
 	}
-	if (netRound && myTank) {                // [11/17] 내 경험치 바 (서버 값)
-		if (const WorldPlayer* me = m_world.FindLocalPlayer())
-			DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
+	if (netRound && myTank && me) {          // [11/17] 내 경험치 바 (서버 값)
+		DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
+		DrawDashCharges(me->dashCharges, me->dashMaxCharges, SCR_WIDTH, SCR_HEIGHT);   // [11/20] 대시 충전 (서버 값)
+		DrawStatPanel(myTank->GetUpgradeLevels(), myMaxHp, SCR_WIDTH, SCR_HEIGHT);     // [11/20] 증강 단계·능력치
 	}
 	if (m_uActive)
 	{
 		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
 	}
-	lap(7);                                  // UI (글자·바)
+	m_scene.NoteUiTime(NetNowMs() - uiStartMs, m_world, m_effects);   // UI (글자·바)
 	{
 		const double tSwap = NetNowMs();      // [11/17] 화면 교체 시간 (길면 GPU 가 그리기를 못 따라가는 것)
 		glutSwapBuffers();
@@ -814,16 +641,30 @@ void ClientApp::ScheduleNextFrame()
 
 void ClientApp::UpdatePlay()
 {
+	// [11/20] 시간 계산·보스 집결 시작은 DrawPlay(그리기) 에서 옮겨 옴 (내용 그대로)
+	const float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+	m_inGameTime = currentTime - gameStartTime;
+	gDeltaTime = currentTime - lastFrame;
+	lastFrame = currentTime;
+
+	if (m_inGameTime > boss_time && !gAssembleTime && !gAssembleActive) {
+		gAssembleTime = true;
+		gAssembleActive = true;
+		for (auto r : myMonsters) {
+			r->SpeedUp();
+		}
+	}
+
 	m_world.Interpolate();                   // 서버 위치 → 이번 프레임에 그릴 위치 ([11/17] 서버 틱 기준)
 	// 내 탱크: 서버 위치를 따라감 (판이 없으면 = 서버 없이 혼자 시작하면 기존처럼 로컬 이동)
 	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
 		if (myTank)
 			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
 	}
-	UpdateTurretAims();                      // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
+	m_scene.UpdateTurretAims(m_world, m_world.GetLocalPlayerId());   // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
 	if (myTank) myTank->Update();
-	UpdateRemoteTanks();                     // 다른 플레이어 탱크도 서버 위치를 따라감
-	ProcessCombatEffects();                  // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
+	m_scene.UpdateRemoteTanks(m_world);      // 다른 플레이어 탱크도 서버 위치를 따라감
+	ProcessCombatEvents();                   // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
 	if (!myBullets.empty()) {
 		for (auto r : myBullets) {
 			r->Update();
@@ -892,241 +733,112 @@ void ClientApp::UpdatePlay()
 	{
 		LvlUpUIUpdate(GetTickCount64());
 	}
+
+	CheckRoundFailed();                      // [11/20] DrawPlay 에서 옮김 (판정은 갱신 쪽에서)
 }
 
-// =============================================================================
-// 다른 플레이어 탱크
-// =============================================================================
-void ClientApp::CreateRemoteTanks()
+// [11/20] DrawPlay 에서 옮겨 옴 (내용 그대로)
+void ClientApp::CheckRoundFailed()
 {
-	DestroyRemoteTanks();                    // 이전 판 탱크 정리
-
-	for (const WorldPlayer& p : m_world.GetPlayers()) {
-		if (p.isLocal)
-			continue;                        // 나는 myTank
-
-		RemoteTank rt;
-		rt.playerId = p.playerId;
-		rt.tank = CreateTankObject(false);   // 카메라를 만들지 않는 탱크
-		rt.tank->SetNetTarget(glm::vec3(p.renderPos[0], p.renderPos[1], p.renderPos[2]), p.renderYaw);
-		m_remoteTanks.push_back(rt);
+	bool failed = false;
+	if (m_world.HasRound()) {
+		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
+		bool anyAlive = false;
+		for (const WorldPlayer& p : m_world.GetPlayers())
+			anyAlive = anyAlive || p.alive;
+		failed = !m_world.GetPlayers().empty() && !anyAlive;
 	}
-	std::cout << "[ClientApp] 다른 플레이어 탱크 " << m_remoteTanks.size() << "대 생성" << std::endl;
-}
-
-void ClientApp::DestroyRemoteTanks()
-{
-	for (RemoteTank& rt : m_remoteTanks)
-		delete rt.tank;
-	m_remoteTanks.clear();
-}
-
-void ClientApp::UpdateRemoteTanks()
-{
-	for (RemoteTank& rt : m_remoteTanks) {
-		const WorldPlayer* p = m_world.FindPlayer(rt.playerId);
-		if (p == nullptr)
-			continue;                        // 목록에 없음 (연결 끊김 등) → 멈춘 채 두고 그리지도 않음
-
-		rt.tank->SetNetTarget(glm::vec3(p->renderPos[0], p->renderPos[1], p->renderPos[2]), p->renderYaw);
-		rt.tank->Update();
+	else {
+		failed = (myTank && myTank->GetHP() <= 0.0f);
 	}
-}
-
-void ClientApp::DrawRemoteTanks()
-{
-	for (RemoteTank& rt : m_remoteTanks) {
-		if (m_world.FindPlayer(rt.playerId) == nullptr)
-			continue;
-		rt.tank->DrawAllPart("main");
+	if (failed) {
+		m_currentScene = SceneState::Failure;
+		glutSetCursor(GLUT_CURSOR_INHERIT);
 	}
 }
 
 // =============================================================================
-// [11/15] 전투 표시: 포탑 조준 · 사건 연출
+// [11/15] 전투 표시: 사건 연출 ([11/20] 다른 플레이어 탱크·포탑 조준은 SceneRenderer 로)
 // =============================================================================
 Tank* ClientApp::FindTankByPlayer(int playerId)
 {
-	if (playerId == m_world.GetLocalPlayerId())
-		return myTank;
-	for (RemoteTank& rt : m_remoteTanks)
-		if (rt.playerId == playerId)
-			return rt.tank;
-	return nullptr;
+	return m_scene.FindTank(playerId, m_world.GetLocalPlayerId());
 }
 
-// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
-void ClientApp::UpdateTurretAims()
-{
-	if (!m_world.HasRound())
-		return;                              // 혼자 시작: 기존 LocalMonster 조준
-
-	for (const WorldPlayer& p : m_world.GetPlayers()) {
-		Tank* tank = FindTankByPlayer(p.playerId);
-		if (tank == nullptr)
-			continue;
-
-		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
-		const Monster* best = nullptr;
-		float bestSq = CombatEffectsAimRange * CombatEffectsAimRange;
-		for (const auto& entry : m_world.GetMonsters()) {
-			const glm::vec3 d = entry.second.GetRenderPosition() - me;
-			const float sq = glm::dot(d, d);
-			if (sq < bestSq) {
-				bestSq = sq;
-				best = &entry.second;
-			}
-		}
-		if (best)
-			tank->SetAimPoint(best->GetRenderPosition());
-		else
-			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
-	}
-}
-
-void ClientApp::ProcessCombatEffects()
+void ClientApp::ProcessCombatEvents()
 {
 	std::vector<CombatEvent> events;
 	m_world.TakeCombatEvents(events);
 
+	// [11/20] 연출(포탄·파티클·반동·레벨업)은 EffectSystem 이 한 번에 처리
+	m_effects.ApplyEvents(events, m_world.GetLocalPlayerId(),
+		[this](int playerId) { return FindTankByPlayer(playerId); });
+
+	// 증강 선택지·적용은 UI 상태라 ClientApp 이 처리
 	for (const CombatEvent& e : events) {
-		const glm::vec3 at(e.pos[0], e.pos[1], e.pos[2]);
-		switch (e.kind) {
-		case CombatEventKind::Fire: {
-			Tank* shooter = FindTankByPlayer(static_cast<int>(e.sourceId));
-			glm::vec3 muzzle = at;
-			if (shooter) {
-				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
-				shooter->PlayRecoil();                 // 포신 반동
-			}
-			m_effects.OnFire(e.projectileId, e.targetId, muzzle, e.value);
-			break;
-		}
-		case CombatEventKind::MonsterHit:
-			m_effects.OnProjectileEnd(e.projectileId);
-			m_effects.SpawnBurst(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
-			break;
-		case CombatEventKind::MonsterKill:
-			m_effects.SpawnBurst(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
-			break;
-		case CombatEventKind::MonsterSpawn:
-			m_effects.SpawnBurst(at, glm::vec3(0.7f, 0.3f, 1.0f), 10, 6.0f, 0.5f, 1.2f);     // 생성: 보라
-			break;
-		case CombatEventKind::PlayerHit:
-			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.1f, 0.1f), 6, 8.0f, 0.3f, 1.0f);   // 피격: 빨강
-			break;
-		case CombatEventKind::PlayerDead:
-			m_effects.SpawnBurst(at + glm::vec3(0, 1.0f, 0), glm::vec3(0.3f, 0.3f, 0.3f), 30, 12.0f, 1.0f, 2.0f); // 사망: 회색 연기
-			break;
-		case CombatEventKind::Despawn:
-			if (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile))
-				m_effects.OnProjectileEnd(e.targetId);
-			break;
-		// ---- [11/17] 경험치 ----
-		case CombatEventKind::DropPickup: {
-			// 구슬이 있던 자리에서 하늘색 조각. 내가 주웠으면 더 크게
-			const bool mine = (static_cast<int>(e.sourceId) == m_world.GetLocalPlayerId());
-			m_effects.SpawnBurst(at + glm::vec3(0, 0.8f, 0), glm::vec3(0.3f, 0.9f, 1.0f),
-				mine ? 14 : 6, mine ? 9.0f : 6.0f, 0.4f, mine ? 1.4f : 1.0f);
-			break;
-		}
-		case CombatEventKind::PlayerXp: {
-			// 레벨이 오른 순간에만 탱크 위에서 금색 효과 (경험치만 오를 때는 없음)
-			const int playerId = static_cast<int>(e.targetId);
-			const int level = static_cast<int>(e.sourceId);
-			auto it = m_shownLevel.try_emplace(playerId, 1).first;
-			if (level > it->second) {
-				glm::vec3 p = at;
-				if (Tank* tank = FindTankByPlayer(playerId))
-					p = tank->GetCenter();
-				m_effects.SpawnBurst(p + glm::vec3(0, 1.5f, 0), glm::vec3(1.0f, 0.85f, 0.2f), 30, 10.0f, 0.8f, 1.6f);
-				it->second = level;
-			}
-			break;
-		}
-		//  ---- [11/18] 증강 ----
-		case CombatEventKind::PlayerSelection:{
-			//증강 선택지 디코딩...
-			const int playerId = static_cast<int>(e.targetId);
-			const std::uint32_t mergedData = static_cast<int>(e.value);
-			if (myTank == FindTankByPlayer(playerId))
-			{
-				if (m_uActive == false)
-				{
-					m_uActive = true;
-					m_uvisualLvl = static_cast<int>(mergedData / 512);
-					m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
-					m_uVisualType = selanim_idle;
-					m_uInput = true;
-				}
-				else
-				{
-					m_uNextvisualLvl = static_cast<int>(mergedData / 512);
-					m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
-					m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
-					m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
-					std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
-					m_uStashed = true;
-				}
-			}
-			break;
-		}
-		case CombatEventKind::PlayerUpgrade: {
-			//증강 적용 디코딩...
-			const int playerId = static_cast<int>(e.targetId);
-			const int mergedData = static_cast<int>(e.value);
-			const int num = (mergedData / 8) % 8;
-			const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
-			if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
-				break;
-			if (myTank == FindTankByPlayer(playerId))
-			{
-				//m_uvisualLvl= (mergedData / 64) % 8;
-				m_uActive = true;
-				m_uVisualType = selanim_select1+(num-1)%3;
-				std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
-				myTank->ApplyUpgrade(type);
-				m_uInput = false;					//입력 불가 상태
-				m_uTimestamp = GetTickCount64() + 1500;	//1.5s
-			}
-			break;
-		}
-		default:
-			break;
-		}
+		if (e.kind == CombatEventKind::PlayerSelection || e.kind == CombatEventKind::PlayerUpgrade)
+			HandleUpgradeEvent(e);
 	}
 
 	m_effects.Update(gDeltaTime, m_world);
 }
 
-// =============================================================================
-// [11/17] 경험치구: 서버가 정한 위치(바닥) 위에서 위아래로 둥둥 + 천천히 회전
-//   - 위치는 움직이지 않으므로(정적 드롭) 화면 효과만 클라가 계산한다. 판정에는 영향 없음
-// =============================================================================
-void ClientApp::DrawXpOrbs() const
+// [11/20] ProcessCombatEffects 의 증강 부분을 그대로 옮김 (내용 변경 없음)
+void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 {
-	constexpr float BASE_HEIGHT = 0.8f;      // 바닥에서 띄우는 높이
-	constexpr float BOB_HEIGHT  = 0.3f;      // 위아래 폭 (+-)
-	constexpr float BOB_PERIOD  = 1.6f;      // 한 번 오르내리는 시간(초)
-	constexpr float SPIN_SPEED  = 90.0f;     // 초당 회전(도)
-	constexpr float TWO_PI = 6.2831853f;
-
-	const std::uint64_t nowMs = GetTickCount64();
-	for (const auto& entry : m_world.GetXpOrbs()) {
-		const XpOrb& orb = entry.second;
-		const float t = (float)(nowMs - orb.spawnMs) / 1000.0f;
-		const float phase = (float)(entry.first % 8) * (TWO_PI / 8.0f);   // 구슬마다 박자를 조금씩 다르게
-		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase);
-
-		// 경험치가 많은 구슬일수록 조금 크고 진한 색 (1 ~ 4)
-		const float scale = 5.0f + 1.0f * (float)(orb.xp > 4 ? 4 : orb.xp);
-		const glm::vec3 color = (orb.xp >= 3) ? glm::vec3(0.2f, 1.0f, 0.6f) : glm::vec3(0.4f, 0.95f, 1.0f);
-
-		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
-			color, scale, t * SPIN_SPEED, "main");
+	switch (e.kind) {
+	//  ---- [11/18] 증강 ----
+	case CombatEventKind::PlayerSelection:{
+		//증강 선택지 디코딩...
+		const int playerId = static_cast<int>(e.targetId);
+		const std::uint32_t mergedData = static_cast<int>(e.value);
+		if (myTank == FindTankByPlayer(playerId))
+		{
+			if (m_uActive == false)
+			{
+				m_uActive = true;
+				m_uvisualLvl = static_cast<int>(mergedData / 512);
+				m_uSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+				m_uSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+				m_uSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+				std::cout << "[ClientApp] 업그레이드 목록 수신 성공 : level " << m_uvisualLvl << ", " << "(" << static_cast<int>(m_uSelList[0]) << "," << static_cast<int>(m_uSelList[1]) << "," << static_cast<int>(m_uSelList[2]) << ")\n";
+				m_uVisualType = selanim_idle;
+				m_uInput = true;
+			}
+			else
+			{
+				m_uNextvisualLvl = static_cast<int>(mergedData / 512);
+				m_uNextSelList[0] = static_cast<UpgradeType>((mergedData / 64) % 8);
+				m_uNextSelList[1] = static_cast<UpgradeType>((mergedData / 8) % 8);
+				m_uNextSelList[2] = static_cast<UpgradeType>(mergedData % 8);
+				std::cout << "[ClientApp] 업그레이드 목록 수신 성공, 대기 : level " << m_uNextvisualLvl << ", " << "(" << static_cast<int>(m_uNextSelList[0]) << "," << static_cast<int>(m_uNextSelList[1]) << "," << static_cast<int>(m_uNextSelList[2]) << ")\n";
+				m_uStashed = true;
+			}
+		}
+		break;
+	}
+	case CombatEventKind::PlayerUpgrade: {
+		//증강 적용 디코딩...
+		const int playerId = static_cast<int>(e.targetId);
+		const int mergedData = static_cast<int>(e.value);
+		const int num = (mergedData / 8) % 8;
+		const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
+		if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
+			break;
+		if (myTank == FindTankByPlayer(playerId))
+		{
+			//m_uvisualLvl= (mergedData / 64) % 8;
+			m_uActive = true;
+			m_uVisualType = selanim_select1+(num-1)%3;
+			std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
+			myTank->ApplyUpgrade(type);
+			m_uInput = false;					//입력 불가 상태
+			m_uTimestamp = GetTickCount64() + 1500;	//1.5s
+		}
+		break;
+	}
+	default:
+		break;
 	}
 }
 
@@ -1139,31 +851,6 @@ void ClientApp::SetupFramePacing()
 	SwapIntervalFn swapInterval = reinterpret_cast<SwapIntervalFn>(wglGetProcAddress("wglSwapIntervalEXT"));
 	m_vsync = (swapInterval != nullptr) && swapInterval(1);
 	net::Log("ClientApp", "화면 프레임: %s", m_vsync ? "수직 동기화 (모니터 주사율)" : "60fps 타이머");
-}
-
-// [11/17] 구간별 그리기 시간: 5초 동안 구간마다 최대값을 모아 한 줄로 출력
-void ClientApp::NoteDrawSection(int index, double ms)
-{
-	if (index < 0 || index >= DRAW_SECTION_COUNT)
-		return;
-	if (ms > m_drawSectionMax[index])
-		m_drawSectionMax[index] = ms;
-	if (index != DRAW_SECTION_COUNT - 1)
-		return;
-
-	const double now = NetNowMs();
-	if (m_drawSectionLogMs == 0.0)
-		m_drawSectionLogMs = now;
-	if (now - m_drawSectionLogMs < 5000.0)
-		return;
-
-	const double* m = m_drawSectionMax;
-	net::Log("ClientApp", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 포탄 %zu, 파티클 %zu",
-		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
-		m_world.GetMonsters().size(), m_world.GetRangedBullets().size(), m_world.GetXpOrbs().size(),
-		m_effects.GetShellCount(), m_effects.GetParticleCount());
-	for (int i = 0; i < DRAW_SECTION_COUNT; ++i) m_drawSectionMax[i] = 0.0;
-	m_drawSectionLogMs = now;
 }
 
 // ==================== 

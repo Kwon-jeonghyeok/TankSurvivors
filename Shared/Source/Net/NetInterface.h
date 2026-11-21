@@ -126,17 +126,29 @@ struct UdpChannel
 {
 	StopSignal               stop;        // 종료 신호
 	NetQueue<UdpEvent>       recvQueue;   // UDP 스레드 → 메인: 하나도 빠지면 안 되는 제어 패킷 (UDP_BIND 등)
-	NetQueue<UdpSendRequest> sendQueue;   // 메인 → UDP 스레드
+	NetQueue<UdpSendRequest> sendQueue;   // 메인 → UDP 스레드: 하나도 빠지면 안 되는 제어 패킷 (UDP_BIND 등)
 
 	// [11/15] 최신값 보관함: UDP 스레드 → 메인. 상태 패킷(POSE·몬스터 상태·INPUT)은 키별 최신 1개만 보관
 	//   키는 UdpStateKey() 로 만든다 (종류 + 개체/송신자)
 	LatestMailbox<uint64_t, UdpEvent> stateBox;
+
+	// [11/20] 송신 보관함: 메인 → UDP 스레드. 상태 패킷(INPUT·POSE·몬스터·투사체·방패)은 키별 최신 1개만 보관
+	//   UDP 스레드가 잠깐 늦어도 지난 상태가 쌓이지 않고, 보낼 때는 항상 마지막 상태만 나간다
+	//   키: UdpStateKey(종류, UdpTargetDiscriminator(받는 사람, 개체 ID))
+	LatestMailbox<uint64_t, UdpSendRequest> sendBox;
 };
 
 // 보관함 키: 상위 16비트 = 메시지 종류, 하위 48비트 = 구분값 (몬스터 ID, 송신자 주소 등. 없으면 0)
 inline uint64_t UdpStateKey(uint16_t type, uint64_t discriminator)
 {
 	return (static_cast<uint64_t>(type) << 48) | (discriminator & 0xFFFFFFFFFFFFull);
+}
+
+// [11/20] 송신 보관함 구분값: 상위 16비트 = 받는 사람 clientId (클라는 0), 하위 32비트 = 개체 ID (없으면 0)
+//   같은 몬스터라도 받는 사람마다 칸이 따로 있어야 한 사람 몫이 다른 사람 몫을 덮어쓰지 않는다
+inline uint64_t UdpTargetDiscriminator(int clientId, uint32_t entityId)
+{
+	return (static_cast<uint64_t>(static_cast<uint16_t>(clientId)) << 32) | entityId;
 }
 
 // =============================================================================
