@@ -130,7 +130,7 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
         const bool forward = (input & INPUT_FORWARD) != 0;
         const bool backward = (input & INPUT_BACKWARD) != 0;
         const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
-        const float targetSpeed = moveDirection * tank.GetMaxMoveSpeed();
+        const float targetSpeed = moveDirection * tank.GetMaxMoveSpeed() * tank.StarSpeedBoost();   //[11/21] 무적돌진 아이템 적용시 최대 이동속도 배수.
 
         const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
         const float maxSpeedChange = rate * deltaSeconds;

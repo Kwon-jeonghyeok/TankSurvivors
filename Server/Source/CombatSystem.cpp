@@ -32,6 +32,7 @@ namespace
         std::uint32_t serverTick, std::vector<CombatEvent>& events,
         std::uint32_t projectileId = 0)
     {
+        if (tank.GetStarDuration() > 0) return;     //무적돌진 동안 피해를 입지 않는다.
         tank.SetHp(tank.GetHp() - damage);
 
         const auto playerId = static_cast<std::uint32_t>(tank.GetPlayerId());
@@ -293,8 +294,15 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
         return;
 
     for (Tank& tank : tanks)
+    {
         if (tank.GetFireCooldown() > 0.0f)
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
+        if (tank.GetStarDuration() > 0.0f)                                  //11/20
+        {
+            tank.SetStarDuration(tank.GetStarDuration() - deltaSeconds);
+            tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);    //무적돌진 효과가 있는 동안 쿨다운을 두 번 감소시킨다.
+        }
+    }
 
     ResolveHits(monsters, deltaSeconds, serverTick, events);
     UpdateShieldPoses(tanks, serverTick);

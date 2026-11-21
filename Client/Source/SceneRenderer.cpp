@@ -40,8 +40,24 @@ bool SceneRenderer::Init()
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
 	}
+	if (!m_rangedBulletRenderer.Init("bullet.obj")) {	// 원거리 탄·경험치구 모델 (임시)
+		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
+		ok = false;
+	}
 	if (!m_shieldRenderer.Init("shield.obj")) {
 		net::Log("SceneRenderer", "Shield renderer initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[0].Init("heart.obj")) {
+		net::Log("SceneRenderer", "Item renderer initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[1].Init("ankh.obj")) {
+		net::Log("SceneRenderer", "Item renderer initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[2].Init("star.obj")) {
+		net::Log("SceneRenderer", "Item renderer initialization failed");
 		ok = false;
 	}
 	return ok;
@@ -50,6 +66,7 @@ bool SceneRenderer::Init()
 void SceneRenderer::Release()
 {
 	m_shieldRenderer.Release();               // 기존 ClientApp::OnClose 와 같이 방패만 해제 (창이 닫히기 전에)
+	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
 }
 
 void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects)
@@ -168,8 +185,10 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	}
 	DrawXpOrbs(world);                            // [11/17] 경험치구
 	lap(3);                                  // 원거리 탄·구슬
+	DrawItems(world);                            // [11/21] 경험치구
+	lap(4);                                  // 
 	effects.Draw();                        // [11/15] 포탄·파티클
-	lap(4);                                  // 포탄·파티클
+	lap(5);                                  // 포탄·파티클
 
 	if (myBoss) {
 		myBoss->Draw("main");
@@ -183,7 +202,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		}
 	}
 
-	lap(5);                                  // 보스·스테이지·얼음
+	lap(6);                                  // 보스·스테이지·얼음
 
 	// 2. 스카이박스 렌더링
 	glDepthFunc(GL_LEQUAL);
@@ -202,7 +221,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
 
-	lap(6);                                  // 하늘
+	lap(7);                                  // 하늘
 }
 
 // =============================================================================
@@ -230,6 +249,48 @@ void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
 
 		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
 			color, scale, t * SPIN_SPEED, "main");
+	}
+}
+// [11/21] 아이템 렌더링:일단은 경험치구와 같은 식으로
+void SceneRenderer::DrawItems(const ClientWorld& world) const
+{
+	constexpr float BASE_HEIGHT = 1.0f;
+	constexpr float BOB_HEIGHT = 0.4f;
+	constexpr float BOB_PERIOD = 3.0f;
+	constexpr float SPIN_SPEED = -60.0f;
+	constexpr float TWO_PI = 6.2831853f;
+	for (const auto& entry : world.GetItems()) {
+		const ItemDrop& item = entry.second;
+		const float t = (float)(GetTickCount64() - item.spawnMs) / 1000.0f;
+		const float phase_rotate = (float)(entry.first % 12) * (TWO_PI / 12.0f);
+		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase_rotate);
+		const float phase_color = (float)(entry.first % 1)*(TWO_PI);
+		glm::vec3 color = {0,0,0};
+		switch (item.type)
+		{
+		case ItemType::item_heal:
+			{
+				glm::vec3 color = { 1,1 - 0.2 * sin(phase_color),1 - 0.2 * sin(phase_color) };
+				m_ItemRenderer[0].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main");
+				break;
+			}
+		case ItemType::item_revive:
+			{
+				glm::vec3 color = { 0.9+0.1*sin(phase_color), 0.9+0.1*sin(phase_color + TWO_PI * 0.33), 0.9 + 0.1 * sin(phase_color + TWO_PI * 0.66) };
+				m_ItemRenderer[1].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main");
+				break;
+			}
+		case ItemType::item_star:
+			{
+				glm::vec3 color = { 1,1,1 - 0.3 * sin(phase_color) };
+				m_ItemRenderer[2].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main");
+				break;
+			}
+		default:	break;
+		}
 	}
 }
 

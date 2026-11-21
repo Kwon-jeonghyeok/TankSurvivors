@@ -5,6 +5,7 @@
 #include <gl/glm/glm.hpp>
 #include "RangedBulletRenderer.h"
 #include "ShieldRenderer.h"
+#include "ItemRenderer.h"
 
 class ClientWorld;
 class EffectSystem;
@@ -46,6 +47,7 @@ public:
 
 private:
 	void DrawXpOrbs(const ClientWorld& world) const;    // [11/17] 경험치구 (위아래로 둥둥 + 천천히 회전)
+	void DrawItems(const ClientWorld& world) const;		// [11/21] 아이템 ()
 	void NoteDrawSection(int index, double ms);         // 구간별 최대 시간 기록
 
 	// 다른 플레이어의 화면 탱크 (내 탱크는 기존 전역 myTank)
@@ -58,6 +60,7 @@ private:
 
 	RangedBulletRenderer m_rangedBulletRenderer;        // 원거리 탄 + 경험치구 (같은 모델)
 	ShieldRenderer       m_shieldRenderer;
+	ItemRenderer		 m_ItemRenderer[3];
 
 	// [11/17] 구간별 그리기 시간 측정 (지형·탱크·몬스터·탄·구슬·포탄·파티클·보스·스테이지·하늘·UI)
 	static constexpr int DRAW_SECTION_COUNT = 8;

@@ -96,6 +96,9 @@
     <ClCompile Include="Source\ShieldRenderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Source\ItemRenderer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\Boss.h">
@@ -176,6 +179,9 @@
     <ClInclude Include="Source\ShieldRenderer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Source\ItemRenderer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\Models\boss.obj">
@@ -237,6 +243,15 @@
     </None>
     <None Include="Assets\Textures\title.bmp">
       <Filter>Assets\Textures</Filter>
+    </None>
+    <None Include="Assets\Models\heart.obj">
+      <Filter>Assets\Models</Filter>
+    </None>
+    <None Include="Assets\Models\star.obj">
+      <Filter>Assets\Models</Filter>
+    </None>
+    <None Include="Assets\Models\ankh.obj">
+      <Filter>Assets\Models</Filter>
     </None>
   </ItemGroup>
 </Project>

@@ -111,11 +111,17 @@ enum class CombatEventKind : std::uint8_t
 	PlayerUpgrade,		//targetType=Player, target=playerId, value=증강선택의 레벨 - 선택지의 복합값
 		// ---- [11/20] 상태 표시 (권정혁) : 값이 바뀐 틱에만 보낸다 ----
 	PlayerHp,           // targetType=Player, target=playerId, value=현재 HP, sourceId=최대 HP (체력 강화로 최대 HP 가 바뀔 때)
-	PlayerDash          // targetType=Player, target=playerId, value=남은 대시 충전 수, sourceId=최대 충전 수 (사용·회복·대시 증강 때)
+	PlayerDash,          // targetType=Player, target=playerId, value=남은 대시 충전 수, sourceId=최대 충전 수 (사용·회복·대시 증강 때)
+		// ---- 아이템 (11/21 신승민) ----
+	ItemSpawn,			// targetType=Item, target=아이템 ID, source=처치된 몬스터 ID, value=아이템 종류, pos=아이템 위치
+	ItemPickup,			// targetType=Item, target=아이템 ID, source=획득한 playerId, value=아이템 종류 → 전 클라에서 아이템 삭제
+	PlayerHeal,			// targetType=Player, target=playerId, source=치유를 발동시킨 플레이어 ID, value=현재 HP
+	PlayerRevive,		// targetType=Player, target=playerId, value=현재 HP
+	PlayerBuff			// targetType=Player, target=playerId, value=버프 지속시간
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerDash;
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerBuff;
 
 struct CombatEvent
 {
@@ -138,4 +144,13 @@ enum UpgradeType : std::uint8_t
 	upgr_Attack,
 	upgr_Health,
 	upgr_Speed
+};
+
+enum ItemType : std::uint8_t
+{
+	Item_null,
+	item_heal,		//획득 대상 치유
+	item_revive,	//무작위 사망자 부활 혹은 전체 치유.
+	item_star,		//잠시 동안 무적, 이동속도 증가, 접촉 피해(얼마로?)
+	item_invalid	//편의상 만듬. 사용 불가, enum의 마지막에 둘 것.
 };

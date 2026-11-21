@@ -56,6 +56,9 @@ public:
     bool AttemptUpgrade(PlayerId playerId, int ulevel, int Choice, std::uint32_t serverTick);
     void TryAnotherUpgrade(PlayerId playerId, std::uint32_t serverTick);
 
+    // ---- 아이템 (11/20) ----
+    const std::vector<ItemDrop>& GetItems() const { return m_itemSystem.GetItems(); }
+
 private:
 
 
@@ -70,6 +73,7 @@ private:
     CombatSystem    m_combatSystem;
     PickupSystem        m_pickupSystem;         // [11/17] 경험치구 생성·획득 판정
     ProgressionSystem   m_progressionSystem;    // [11/17] 경험치 지급·레벨
+    ItemSystem      m_itemSystem;               // [11/21] 아이템
 
     // 이번 틱에 일어난 사건 (생성·발사·명중·처치·피격·삭제). TakeEvents 로 비운다
     std::vector<CombatEvent> m_events;

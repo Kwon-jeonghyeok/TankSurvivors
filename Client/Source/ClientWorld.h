@@ -48,6 +48,7 @@ struct WorldPlayer
 	float         maxHp = 100.0f;          // [11/20] 최대 HP (BASELINE 시작 HP → PlayerHp 사건으로 갱신)
 	int           dashCharges = 0;         // [11/20] 남은 대시 충전 수 (PlayerDash 사건)
 	int           dashMaxCharges = 0;      // [11/20] 최대 대시 충전 수 (대시 증강 전에는 0)
+	std::uint32_t starpowerExpire = 0;	// [11/21] 무적돌진 효과가 종료될 틱(기본 0, 현재 틱과 동일할 경우 false로 추정)
 };
 
 // [11/17] 경험치구 1개. 정적 드롭이라 생성 사건(DropSpawn)의 위치에 그대로 있다 (UDP 위치 없음)
@@ -58,6 +59,12 @@ struct XpOrb
 	std::uint64_t        spawnMs = 0;      // 생긴 시각 (둥둥 뜨는 위상을 구슬마다 다르게)
 };
 
+struct ItemDrop
+{
+	std::array<float, 3> pos{};
+	ItemType			 type=ItemType::Item_null;
+	std::uint64_t        spawnMs = 0;
+};
 
 class ClientWorld
 {
@@ -93,6 +100,7 @@ public:
 	const std::unordered_map<std::uint64_t, Shield>& GetShields() const { return m_shields; }
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
+	const std::unordered_map<std::uint32_t, ItemDrop>& GetItems() const { return m_items; }   // [11/17]
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 
@@ -121,6 +129,9 @@ private:
 	// [11/17] 경험치구 (dropId → 구슬)와 이미 주워진 구슬 ID (판이 바뀌면 비움)
 	std::unordered_map<std::uint32_t, XpOrb> m_xpOrbs;
 	std::unordered_set<std::uint32_t>        m_removedDropIds;
+	// [11/21] 아이템과 이미 주워진 아이템 ID
+	std::unordered_map<std::uint32_t, ItemDrop> m_items;
+	std::unordered_set<std::uint32_t>        m_removedItemIds;
 
 	//아이템의 효과 상태 추가 필요
 
