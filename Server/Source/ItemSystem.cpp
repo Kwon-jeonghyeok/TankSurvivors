@@ -25,6 +25,34 @@ namespace
     }
 }
 
+void ItemSystem::Update(std::vector<Tank>& tanks, float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    if (deltaSeconds <= 0.0f)
+        return;
+
+    for (Tank& tank : tanks)
+    {
+        if (tank.GetFireCooldown() > 0.0f)
+            tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds * tank.StarReloadBoost());
+        if (tank.GetStarDuration() > 0.0f)
+        {
+            tank.SetStarDuration(tank.GetStarDuration() - deltaSeconds);
+            if (tank.GetStarDuration() <= 0.0f)
+            {
+                CombatEvent e;
+                e.kind = CombatEventKind::PlayerBuff;
+                e.value = 0.0f;
+                e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+                e.targetId = static_cast<std::uint32_t>(tank.GetState().playerId);
+                e.sourceId = static_cast<std::uint32_t>(tank.GetState().playerId);
+                e.serverTick = serverTick;
+                e.pos[0] = tank.GetState().pos[0]; e.pos[1] = tank.GetState().pos[1]; e.pos[2] = tank.GetState().pos[2];
+                events.push_back(e);
+            }
+        }
+    }
+}
+
 void ItemSystem::SpawnItem(const std::array<float, 3>& pos, ItemType type, std::uint32_t sourceMonsterId,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
@@ -117,7 +145,7 @@ bool ItemSystem::RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::a
 {
     static std::mt19937 rng{ std::random_device{}() };
     std::uniform_int_distribution<int> chanceRule(0, 10000);
-    std::uniform_int_distribution<int> typeRule(1, 3);
+    std::uniform_int_distribution<int> typeRule(2, 3);
     if (chanceRule(rng) >= chance * 10000) return false;
     SpawnItem(pos, (ItemType)typeRule(rng), sourceMonsterId, serverTick, events);
     return true;
@@ -145,7 +173,7 @@ void ItemSystem::Item_Revive(std::vector<Tank>& tanks, int sourceId, std::uint32
     else
     {
         static std::mt19937 rng{ std::random_device{}() };
-        std::uniform_int_distribution<int> pickRule(0, deadtanks.size() - 1);
+        std::uniform_int_distribution<int> pickRule(0, (int)(deadtanks.size() - 1));
         int num = pickRule(rng);
         deadtanks[num]->SetHp(deadtanks[num]->GetMaxHp()*ITEM_REVIVE_HP_PERCENTAGE);
         CombatEvent e;

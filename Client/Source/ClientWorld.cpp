@@ -296,16 +296,16 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		break;
 	//[11/21]
 	case CombatEventKind::ItemSpawn:
-		if (aboutItem && !m_removedDropIds.count(e.targetId)) {
+		if (aboutItem && !m_removedItemIds.count(e.targetId)) {
 			ItemDrop item;
 			for (int k = 0; k < 3; k++) item.pos[k] = e.pos[k];
-			item.type = (ItemType)static_cast<uint8_t>(e.value);
+			item.type = static_cast<ItemType>(e.value);
 			item.spawnMs = now;
 			m_items.try_emplace(e.targetId, item);
 		}
 		break;
 	case CombatEventKind::ItemPickup:
-		if (aboutItem) {
+		if (aboutItem && !m_removedItemIds.count(e.targetId)) {
 			m_items.erase(e.targetId);
 			m_removedItemIds.insert(e.targetId);
 		}

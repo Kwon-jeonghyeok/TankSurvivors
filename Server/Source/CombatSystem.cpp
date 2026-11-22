@@ -9,7 +9,7 @@
 #include "Tank.h"
 #include "Terrain.h"
 
-constexpr float ITEM_STAR_RAM_DAMAGE = 100.0f;
+constexpr float ITEM_STAR_RAM_DAMAGE = 30.0f;
 
 namespace
 {
@@ -298,23 +298,10 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
     for (Tank& tank : tanks)
     {
         if (tank.GetFireCooldown() > 0.0f)
-            tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
+            tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds*tank.StarReloadBoost());
         if (tank.GetStarDuration() > 0.0f)                                  //11/20
         {
             StarRamming(monsters,tank,serverTick,events);
-            tank.SetStarDuration(tank.GetStarDuration() - deltaSeconds);
-            tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);    //무적돌진 효과가 있는 동안 쿨다운을 두 번 감소시킨다.
-            if (tank.GetStarDuration() <= 0.0f)
-            {
-                CombatEvent e;
-                e.kind = CombatEventKind::PlayerBuff;
-                e.value = 0.0f;
-                e.targetType = static_cast<std::uint8_t>(EntityType::Player);
-                e.targetId = static_cast<std::uint32_t>(tank.GetState().playerId);
-                e.sourceId = static_cast<std::uint32_t>(tank.GetState().playerId);
-                e.serverTick = serverTick;
-                events.push_back(e);
-            }
         }
     }
 

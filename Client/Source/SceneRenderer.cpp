@@ -267,6 +267,8 @@ int SceneRenderer::DrawItems(const ClientWorld& world) const
 		const float colorblink = (float)fmodf(t, 0.8) * (TWO_PI / 0.8f);
 		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase_rotate);
 		glm::vec3 color = {0,0,0};
+		m_rangedBulletRenderer.DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+			color, 1.0f, t * SPIN_SPEED, "main");
 		switch (item.type)
 		{
 		case ItemType::item_heal:
@@ -317,7 +319,7 @@ void SceneRenderer::NoteUiTime(double ms, const ClientWorld& world, const Effect
 		return;
 
 	const double* m = m_drawSectionMax;
-	net::Log("SceneRenderer", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 아이템 %zu, 포탄 %zu, 파티클 %zu",
+	net::Log("SceneRenderer", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬+아이템 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 아이템 %zu, 포탄 %zu, 파티클 %zu",
 		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
 		world.GetMonsters().size(), world.GetRangedBullets().size(), world.GetXpOrbs().size(), world.GetItems().size(),
 		effects.GetShellCount(), effects.GetParticleCount());

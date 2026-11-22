@@ -55,6 +55,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
     m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
     m_combatSystem.Update(m_tanks, m_monsters, m_terrain, deltaSeconds, serverTick, m_events);
+    m_itemSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
 
     // [11/17] 이번 틱 처치 → 경험치구 생성, 그다음 획득 판정 (이동이 끝난 위치 기준)      [11/21] 아이템 생성/획득 판정 추가
     SpawnDropsForKills(firstEvent, serverTick);
@@ -164,8 +165,8 @@ void ServerWorld::SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serve
         const std::array<float, 3> pos = { e.pos[0],e.pos[1],e.pos[2] };
 
         const int xp = XpForMonster(it->second.GetState().type);   // 강할수록 많이
-        const float heartchance = 0.05 + (xp * 0.01);                      //Melee 5 percent, Dash 8 percent
-        const float chance = pow(xp + 1, 1.5) * 0.02;                       //Melee 2 percent, Dash 16 percent
+        const float heartchance = 0.03 + (xp * 0.01);                      //Melee 3 percent, Dash 6 percent
+        const float chance = pow(xp + 1, 1.5) * 0.0025;                       //Melee 0.25 percent, Dash 2 percent
         if (!m_itemSystem.HeartChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, heartchance, serverTick, m_events))   //하트 드랍을 시도한다.
             if (!m_itemSystem.RandItemChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, chance, serverTick, m_events)) //무작위 아이템 드랍을 시도한다.
                 m_pickupSystem.SpawnDrop({ e.pos[0], e.pos[1], e.pos[2] }, xp, e.targetId, serverTick, m_events);                                   //경험치를 드랍한다.

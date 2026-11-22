@@ -24,6 +24,8 @@ public:
     static constexpr float ITEM_RADIUS = 2.5f;                  //구슬보다 더 넓게
     static constexpr float OBTAIN_DELAY = 0.5;                         //생성 이후 0.5초 동안 획득 불가
 
+    void Update(std::vector<Tank>& tanks, float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     bool HeartChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events);
     bool RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events);
 

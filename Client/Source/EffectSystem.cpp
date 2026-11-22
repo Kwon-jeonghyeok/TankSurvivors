@@ -128,15 +128,15 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 			switch (type)
 			{
 			case ItemType::item_heal:
-				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
 				break;
 			case ItemType::item_revive:
-				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
 				break;
 			case ItemType::item_star:
-				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.8f, 0.8f), 5, 12.0f, 1.3f, 1.0f);
-				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.8f, 1.0f, 0.8f), 5, 12.0f, 1.3f, 1.0f);
-				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.8f, 0.8f, 1.0f), 5, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 5, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.5f, 1.0f, 0.5f), 5, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.5f, 0.5f, 1.0f), 5, 12.0f, 1.3f, 1.0f);
 				break;
 			}
 			break;
