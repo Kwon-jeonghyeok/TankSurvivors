@@ -132,8 +132,8 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
         const int moveDirection = static_cast<int>(forward) - static_cast<int>(backward);
         const float targetSpeed = moveDirection * tank.GetMaxMoveSpeed() * tank.StarSpeedBoost();   //[11/21] 무적돌진 아이템 적용시 최대 이동속도 배수.
 
-        const float rate = (moveDirection == 0) ? DECELERATION : ACCELERATION;
-        const float maxSpeedChange = rate * deltaSeconds;
+        const float rate = (moveDirection == 0) ? DECELERATION * tank.StarSpeedBoost() : ACCELERATION * tank.StarSpeedBoost();
+        const float maxSpeedChange = rate * deltaSeconds * tank.StarSpeedBoost();
         float speed = tank.GetForwardSpeed();
         speed += std::clamp(targetSpeed - speed, -maxSpeedChange, maxSpeedChange);
         tank.SetForwardSpeed(speed);
@@ -164,7 +164,7 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
         const bool right = (input & INPUT_RIGHT) != 0;
         const int turnDirection = static_cast<int>(left) - static_cast<int>(right);
 
-        state.yaw += turnDirection * (speed / TURN_RADIUS) * deltaSeconds;
+        state.yaw += turnDirection * (speed / TURN_RADIUS) * deltaSeconds * tank.StarTurnBoost();          //속도 통제를 위한 무적돌진 회전 배수.
         state.yaw = std::fmod(state.yaw, 360.0f);
         if (state.yaw < 0.0f)
             state.yaw += 360.0f;

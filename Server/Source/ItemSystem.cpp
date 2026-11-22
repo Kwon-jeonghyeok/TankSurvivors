@@ -3,10 +3,10 @@
 #include "Tank.h"
 #include "Codec/Protocol.h"     // EntityType
 
-static constexpr float ITEM_HEAL_PERCENTAGE = 0.5f;         //치유 아이템은 획득 시 체력을 최대의 50%만큼 회복시킨다.
-static constexpr float ITEM_REVIVE_HP_PERCENTAGE = 0.15f;    //부활 아이템은 죽은 플레이어를 50%의 체력으로 부활시킨다.
-static constexpr float ITEM_LESSHEAL_PERCENTAGE = 0.15f;    //죽은 플레이어가 없을 경우, 부활 아이템은 모두를 최대 체력의 30%만큼 회복시킨다.
-static constexpr float ITEM_STAR_DURATION = 7.0f;           //돌진 아이템은 7초 동안 지속된다.
+static constexpr float ITEM_HEAL_PERCENTAGE = 0.2f;         //치유 아이템은 획득 시 체력을 최대의 20%만큼 회복시킨다.
+static constexpr float ITEM_REVIVE_HP_PERCENTAGE = 0.3f;    //부활 아이템은 죽은 플레이어를 30%의 체력으로 부활시킨다.
+static constexpr float ITEM_LESSHEAL_PERCENTAGE = 0.15f;    //죽은 플레이어가 없을 경우, 부활 아이템은 모두를 최대 체력의 15%만큼 회복시킨다.
+static constexpr float ITEM_STAR_DURATION = 7.0f;           //무적돌진 아이템은 7초 동안 지속된다.
 
 namespace
 {
@@ -35,6 +35,7 @@ void ItemSystem::SpawnItem(const std::array<float, 3>& pos, ItemType type, std::
     item.itemid = m_nextItemId++;
     item.pos = pos;
     item.type = type;
+    item.createdtick = serverTick;
     m_items.push_back(item);
 
     events.push_back(MakeItemEvent(CombatEventKind::ItemSpawn, serverTick, sourceMonsterId, item));
@@ -48,7 +49,7 @@ void ItemSystem::Resolve(std::vector<Tank>& tanks, ProgressionSystem& progressio
     for (auto it = m_items.begin(); it != m_items.end();)
     {
         const ItemDrop& drop = *it;
-
+        
         // 1. 후보 중 1명 확정: 가까운 순, 같으면 playerId 작은 순
         Tank* winner = nullptr;
         float winnerSq = 0.0f;
@@ -62,15 +63,15 @@ void ItemSystem::Resolve(std::vector<Tank>& tanks, ProgressionSystem& progressio
             const float dy = p[1] - drop.pos[1];
             const float dz = p[2] - drop.pos[2];
             const float distSq = dx * dx + dy * dy + dz * dz;
-            if (distSq > ITEMRADIUS_SQ)
-                continue;
-
-            const bool closer = (winner == nullptr) || (distSq < winnerSq) ||
-                (distSq == winnerSq && tank.GetPlayerId() < winner->GetPlayerId());
-            if (closer)
+            if (distSq <= ITEMRADIUS_SQ && serverTick - drop.createdtick >= GAME_TICK_HZ * OBTAIN_DELAY)
             {
-                winner = &tank;
-                winnerSq = distSq;
+                const bool closer = (winner == nullptr) || (distSq < winnerSq) ||
+                    (distSq == winnerSq && tank.GetPlayerId() < winner->GetPlayerId());
+                if (closer)
+                {
+                    winner = &tank;
+                    winnerSq = distSq;
+                }
             }
         }
 
@@ -79,7 +80,7 @@ void ItemSystem::Resolve(std::vector<Tank>& tanks, ProgressionSystem& progressio
             ++it;                           // 아무도 못 주움 → 남겨 둔다
             continue;
         }
-        net::Log("[ItemSystem]", "아이템 획득 시도,%d",it->type);
+        net::Log("ItemSystem", "아이템 획득 시도,%d",it->type);
         // 2. 전 클라에서 아이템 삭제
         events.push_back(MakeItemEvent(CombatEventKind::ItemPickup, serverTick,
             static_cast<std::uint32_t>(winner->GetPlayerId()), *it));
@@ -89,7 +90,7 @@ void ItemSystem::Resolve(std::vector<Tank>& tanks, ProgressionSystem& progressio
         {
         case ItemType::item_heal: GrantHeal(*winner, winner->GetPlayerId(), (winner->GetMaxHp()) * ITEM_HEAL_PERCENTAGE, serverTick, events); break;
         case ItemType::item_revive: Item_Revive(tanks, winner->GetPlayerId(), serverTick, events); break;
-        case ItemType::item_star: GrantBuff(*winner, winner->GetPlayerId(), (uint32_t)(GAME_TICK_HZ * ITEM_STAR_DURATION), serverTick, events); break;
+        case ItemType::item_star: GrantBuff(*winner, winner->GetPlayerId(), serverTick, events); break;
         default:break;
         }
 
@@ -103,12 +104,21 @@ void ItemSystem::Reset()
     m_nextItemId = 1;
 }
 
-bool ItemSystem::RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos,float chance,std::uint32_t serverTick, std::vector<CombatEvent>& events)
+bool ItemSystem::HeartChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     static std::mt19937 rng{ std::random_device{}() };
-    //std::uniform_int_distribution<float> chanceRule(0.0f, 1.0f);
+    std::uniform_int_distribution<int> chanceRule(0, 10000);
+    if (chanceRule(rng) >= chance * 10000) return false;
+    SpawnItem(pos, ItemType::item_heal, sourceMonsterId, serverTick, events);
+    return true;
+}
+
+bool ItemSystem::RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    static std::mt19937 rng{ std::random_device{}() };
+    std::uniform_int_distribution<int> chanceRule(0, 10000);
     std::uniform_int_distribution<int> typeRule(1, 3);
-    //if (chanceRule(rng) >= chance) return false;
+    if (chanceRule(rng) >= chance * 10000) return false;
     SpawnItem(pos, (ItemType)typeRule(rng), sourceMonsterId, serverTick, events);
     return true;
 }
@@ -166,13 +176,13 @@ void ItemSystem::GrantHeal(Tank& tank, int healerId, float heal, std::uint32_t s
     events.push_back(e);
 }
 
-void ItemSystem::GrantBuff(Tank& tank, int bufferId, std::uint32_t durationTick, std::uint32_t serverTick, std::vector<CombatEvent>& events)
+void ItemSystem::GrantBuff(Tank& tank, int bufferId, std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
+    tank.SetStarDuration(ITEM_STAR_DURATION);
     const auto playerId = static_cast<std::uint32_t>(tank.GetPlayerId());
-    const auto& pos = tank.GetState().pos;
     CombatEvent e;
     e.kind = CombatEventKind::PlayerBuff;
-    e.value = static_cast<float> (durationTick);
+    e.value = 1.0f;
     e.targetType = static_cast<std::uint8_t>(EntityType::Player);
     e.targetId = static_cast<std::uint32_t>(tank.GetState().playerId);
     e.sourceId = static_cast<std::uint32_t>(bufferId);

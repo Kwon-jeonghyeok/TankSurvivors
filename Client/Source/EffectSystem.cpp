@@ -118,6 +118,47 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 			}
 			break;
 		}
+		case CombatEventKind::ItemPickup: {
+			const ItemType type = (ItemType)static_cast<std::uint8_t>(e.value);
+			const int playerId = static_cast<int>(e.sourceId);
+			glm::vec3 p = at;
+			if (Tank* tank = findTank(playerId))
+				p = tank->GetCenter();
+			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 1.0f, 1.0f), 5, 8.0f, 1.3f, 3.0f);
+			switch (type)
+			{
+			case ItemType::item_heal:
+				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+				break;
+			case ItemType::item_revive:
+				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+				break;
+			case ItemType::item_star:
+				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.8f, 0.8f), 5, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.8f, 1.0f, 0.8f), 5, 12.0f, 1.3f, 1.0f);
+				SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.8f, 0.8f, 1.0f), 5, 12.0f, 1.3f, 1.0f);
+				break;
+			}
+			break;
+		}
+		case CombatEventKind::PlayerHeal: {
+			const int playerId = static_cast<int>(e.targetId);
+			glm::vec3 p = at;
+			if (Tank* tank = findTank(playerId))
+				p = tank->GetCenter();
+			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 10, 12.0f, 1.3f, 2.0f);
+			break;
+		}
+		case CombatEventKind::PlayerRevive: {
+			const int playerId = static_cast<int>(e.targetId);
+			glm::vec3 p = at;
+			if (Tank* tank = findTank(playerId))
+				p = tank->GetCenter();
+			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 30.0f, 3.0f, 4.0f);
+			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 40.0f, 3.0f, 4.0f);
+			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 50.0f, 3.0f, 4.0f);
+			break;
+		}
 		default:                            // 증강 선택지·적용은 UI (ClientApp) 가 처리
 			break;
 		}

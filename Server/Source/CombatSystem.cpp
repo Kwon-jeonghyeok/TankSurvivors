@@ -9,6 +9,8 @@
 #include "Tank.h"
 #include "Terrain.h"
 
+constexpr float ITEM_STAR_RAM_DAMAGE = 100.0f;
+
 namespace
 {
     std::uint8_t ToByte(EntityType type) { return static_cast<std::uint8_t>(type); }
@@ -299,8 +301,20 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);
         if (tank.GetStarDuration() > 0.0f)                                  //11/20
         {
+            StarRamming(monsters,tank,serverTick,events);
             tank.SetStarDuration(tank.GetStarDuration() - deltaSeconds);
             tank.SetFireCooldown(tank.GetFireCooldown() - deltaSeconds);    //무적돌진 효과가 있는 동안 쿨다운을 두 번 감소시킨다.
+            if (tank.GetStarDuration() <= 0.0f)
+            {
+                CombatEvent e;
+                e.kind = CombatEventKind::PlayerBuff;
+                e.value = 0.0f;
+                e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+                e.targetId = static_cast<std::uint32_t>(tank.GetState().playerId);
+                e.sourceId = static_cast<std::uint32_t>(tank.GetState().playerId);
+                e.serverTick = serverTick;
+                events.push_back(e);
+            }
         }
     }
 
@@ -626,7 +640,7 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
 
         if (hitTank)
         {
-            ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerMonsterId,
+           if (!hitTank->GetStarDuration()<=0)ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerMonsterId,
                 serverTick, events, bullet.projectileId);
         }
 
@@ -707,8 +721,7 @@ void CombatSystem::ResolveDashHits(std::vector<Tank>& tanks,
             }
             monster.SetGrounded(landed);
             monster.BeginDashRecovery();
-
-            ApplyTankDamage(*hitTank, monster.GetConfig().attackDamage,
+            if (hitTank->GetStarDuration()<=0) ApplyTankDamage(*hitTank, monster.GetConfig().attackDamage,
                 state.monsterId, serverTick, events);
             break;
         }
@@ -745,7 +758,8 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
         case MonsterType::Melee:
         case MonsterType::HeavyMelee:
         {
-            ApplyTankDamage(*target, monster.GetConfig().attackDamage,
+
+            if (target->GetStarDuration() <= 0) ApplyTankDamage(*target, monster.GetConfig().attackDamage,
                 state.monsterId, serverTick, events);
             monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
             break;
@@ -815,4 +829,32 @@ void CombatSystem::Reset()
     m_projectiles.clear();
     m_rangedBullets.clear();
     m_nextProjectileId = 1;
+}
+
+void CombatSystem::StarRamming(std::unordered_map<std::uint32_t, Monster>& monsters, const Tank& rammer,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    constexpr float ITEM_STAR_DAMAGE_RADIUS_SQUARED = 2.0f;
+    const auto& rammerPos = rammer.GetState().pos;
+    for (auto& [id, monster] : monsters)
+    {
+        MonsterState& mstate = monster.GetState();
+        if (!monster.IsAlive())
+            continue;
+        float squareDist = pow(rammerPos[0] - mstate.pos[0], 2) + pow(rammerPos[1] - mstate.pos[1], 2) + pow(rammerPos[2] - mstate.pos[2], 2);
+        if (squareDist <= ITEM_STAR_DAMAGE_RADIUS_SQUARED)
+        {
+            bool killed = ApplyDamage(monster, ITEM_STAR_RAM_DAMAGE);
+            CombatEvent hit = MakeEvent(CombatEventKind::MonsterHit, EntityType::Monster, serverTick,
+                rammer.GetPlayerId(), id, rammerPos);
+            hit.value = monster.GetState().hp;
+            events.push_back(hit);
+
+            if (killed)
+            {
+                events.push_back(MakeEvent(CombatEventKind::MonsterKill, EntityType::Monster, serverTick,
+                    static_cast<std::uint32_t>(rammer.GetPlayerId()), id, monster.GetState().pos));
+            }
+        }
+    }
 }

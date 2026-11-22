@@ -82,6 +82,9 @@ private:
     void ResolveShieldHits(std::unordered_map<std::uint32_t, Monster>& monsters,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
+    //무적돌진 상태에서 플레이어에게 너무 가까이 오는 모든 몬스터에게 피해를 입힌다.
+    void StarRamming(std::unordered_map<std::uint32_t, Monster>& monsters, const Tank& target, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 

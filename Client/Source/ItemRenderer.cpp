@@ -66,11 +66,11 @@ bool ItemRenderer::Init(const char* modelPath)
     return true;
 }
 
-void ItemRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale,
+bool ItemRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale,
     float yawDeg, const std::string& camera) const
 {
     if (m_indexCount == 0)
-        return;
+        return false;
 
     const glm::mat4 model = glm::translate(glm::mat4(1.0f), pos) *
         glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *
@@ -97,6 +97,7 @@ void ItemRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float 
 
     glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
     glBindVertexArray(0);
+    return true;
 }
 
 void ItemRenderer::Release()

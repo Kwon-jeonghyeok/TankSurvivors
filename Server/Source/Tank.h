@@ -88,6 +88,7 @@ public:
     
     // ---- 아이템 (11/21) ----
     float   StarSpeedBoost() { if (GetStarDuration() > 0) return 1.5; else return 1.0; };
+    float   StarTurnBoost() { if (GetStarDuration() > 0) return 1.2; else return 1.0; };
     float   StarReloadBoost() { if (GetStarDuration() > 0) return 1.5; else return 1.0; };
 
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }

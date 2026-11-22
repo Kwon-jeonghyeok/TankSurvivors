@@ -15,7 +15,7 @@ public:
     }
 
     bool Init(const char* modelPath);
-    void DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale, float yawDeg,
+    bool DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale, float yawDeg,
         const std::string& camera) const;
     void Release();
 

@@ -48,7 +48,6 @@ struct WorldPlayer
 	float         maxHp = 100.0f;          // [11/20] 최대 HP (BASELINE 시작 HP → PlayerHp 사건으로 갱신)
 	int           dashCharges = 0;         // [11/20] 남은 대시 충전 수 (PlayerDash 사건)
 	int           dashMaxCharges = 0;      // [11/20] 최대 대시 충전 수 (대시 증강 전에는 0)
-	std::uint32_t starpowerExpire = 0;	// [11/21] 무적돌진 효과가 종료될 틱(기본 0, 현재 틱과 동일할 경우 false로 추정)
 };
 
 // [11/17] 경험치구 1개. 정적 드롭이라 생성 사건(DropSpawn)의 위치에 그대로 있다 (UDP 위치 없음)
@@ -78,7 +77,8 @@ public:
 	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 		const std::array<float, 3>& pos);
 	void ApplyShieldSnapshot(const ShieldSnapshot& snapshot);
-
+	// [11/21] starbuff
+	void StarBuffUpdate(uint32_t serverTick);
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
 	void TakeCombatEvents(std::vector<CombatEvent>& out);   // ClientApp 이 매 프레임 꺼내 연출(포탄·반동·파티클)
@@ -101,6 +101,7 @@ public:
 	const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
 	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
 	const std::unordered_map<std::uint32_t, ItemDrop>& GetItems() const { return m_items; }   // [11/17]
+	const std::unordered_map<std::uint32_t, bool>& GetStarbuff() const { return m_starbuff; }   // [11/21]
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 
@@ -133,8 +134,7 @@ private:
 	std::unordered_map<std::uint32_t, ItemDrop> m_items;
 	std::unordered_set<std::uint32_t>        m_removedItemIds;
 
-	//아이템의 효과 상태 추가 필요
-
+	std::unordered_map<std::uint32_t, bool> m_starbuff;
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 

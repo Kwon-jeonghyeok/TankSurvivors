@@ -21,9 +21,11 @@ class ProgressionSystem;
 class ItemSystem
 {
 public:
-    static constexpr float ITEM_RADIUS = 4.0f;                  //구슬보다 약간 더 넓게
-    
-    bool RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float,3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    static constexpr float ITEM_RADIUS = 2.5f;                  //구슬보다 더 넓게
+    static constexpr float OBTAIN_DELAY = 0.5;                         //생성 이후 0.5초 동안 획득 불가
+
+    bool HeartChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    bool RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::array<float, 3>& pos, float chance, std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     // 생성: ItemSpawn 사건 (sourceId = 처치된 몬스터 ID)
     void SpawnItem(const std::array<float, 3>& pos, ItemType type, std::uint32_t sourceMonsterId,
@@ -37,7 +39,7 @@ public:
 
     void Item_Revive(std::vector<Tank>& tanks, int healerId, std::uint32_t serverTick, std::vector<CombatEvent>& events);
     void GrantHeal(Tank& tank, int healerId, float heal, std::uint32_t serverTick, std::vector<CombatEvent>& events);
-    void GrantBuff(Tank& tank, int bufferId, std::uint32_t durationTick, std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    void GrantBuff(Tank& tank, int bufferId, std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     const std::vector<ItemDrop>& GetItems() const { return m_items; }
 

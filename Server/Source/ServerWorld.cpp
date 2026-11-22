@@ -156,15 +156,19 @@ void ServerWorld::SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serve
         if (e.kind != CombatEventKind::MonsterKill ||
             e.targetType != static_cast<std::uint8_t>(EntityType::Monster))
             continue;
-
+        
         const auto it = m_monsters.find(e.targetId);
         if (it == m_monsters.end())
             continue;
+        
+        const std::array<float, 3> pos = { e.pos[0],e.pos[1],e.pos[2] };
 
         const int xp = XpForMonster(it->second.GetState().type);   // 강할수록 많이
-        m_pickupSystem.SpawnDrop({ e.pos[0], e.pos[1], e.pos[2] }, xp, e.targetId, serverTick, m_events);
-        const float chance = (xp+1)*(xp+1)*0.005;                       //Melee 0.5%, Dash 8%
-        m_itemSystem.RandItemChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, chance, serverTick, m_events);
+        const float heartchance = 0.05 + (xp * 0.01);                      //Melee 5 percent, Dash 8 percent
+        const float chance = pow(xp + 1, 1.5) * 0.02;                       //Melee 2 percent, Dash 16 percent
+        if (!m_itemSystem.HeartChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, heartchance, serverTick, m_events))   //하트 드랍을 시도한다.
+            if (!m_itemSystem.RandItemChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, chance, serverTick, m_events)) //무작위 아이템 드랍을 시도한다.
+                m_pickupSystem.SpawnDrop({ e.pos[0], e.pos[1], e.pos[2] }, xp, e.targetId, serverTick, m_events);                                   //경험치를 드랍한다.
     }
 }
 

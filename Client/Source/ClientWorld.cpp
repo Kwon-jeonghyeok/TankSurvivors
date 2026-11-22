@@ -26,6 +26,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_removedDropIds.clear();
 	m_items.clear();					   // [11/21] 이전 판 아이템
 	m_removedItemIds.clear();
+	m_starbuff.clear();					   // [11/21] 이전 판 버프
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
@@ -304,15 +305,13 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 	case CombatEventKind::ItemPickup:
-		net::Log("[ItemTest]","ItemPickup");
 		if (aboutItem) {
 			m_items.erase(e.targetId);
 			m_removedItemIds.insert(e.targetId);
 		}
 		break;
 
-	case CombatEventKind::PlayerHeal:              // [11/20] value = 현재 HP, sourceId = 최대 HP (체력 강화)
-		net::Log("[ItemTest]", "PlayerHeal");
+	case CombatEventKind::PlayerHeal:              // [11/20] value = 현재 HP
 		if (aboutPlayer) {
 			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
 				p->hp = e.value;
@@ -320,8 +319,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 			}
 		}
 		break;
-	case CombatEventKind::PlayerRevive:              // [11/20] value = 현재 HP, sourceId = 최대 HP (체력 강화)
-		net::Log("[ItemTest]", "PlayerRevive");
+	case CombatEventKind::PlayerRevive:              // [11/20] value = 현재 HP
 		if (aboutPlayer) {
 			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
 				p->hp = e.value;
@@ -330,11 +328,17 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 
-	case CombatEventKind::PlayerBuff:              // [11/20] value = 현재 HP, sourceId = 최대 HP (체력 강화)
-		net::Log("[ItemTest]", "PlayerBuff");
+	case CombatEventKind::PlayerBuff:              // [11/20] value = true/false
 		if (aboutPlayer) {
 			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
-				p->starpowerExpire = e.serverTick + e.value;
+				if (e.value > 0)
+				{
+					m_starbuff.insert_or_assign(e.targetId, true);
+				}
+				else
+				{
+					m_starbuff.insert_or_assign(e.targetId, false);
+				}
 			}
 		}
 		break;
@@ -446,6 +450,7 @@ void ClientWorld::OnFrameStats(double nowMs, bool starved)
 
 void ClientWorld::Clear()
 {
+	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
@@ -454,6 +459,8 @@ void ClientWorld::Clear()
 	m_rangedBullets.clear();               // [11/17]
 	m_xpOrbs.clear();                      // [11/17]
 	m_removedDropIds.clear();
+	m_items.clear();                      // [11/21]
+	m_removedItemIds.clear();
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;

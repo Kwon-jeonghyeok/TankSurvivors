@@ -14,6 +14,7 @@
 struct ItemDrop
 {
     std::uint32_t itemid = 0;
+    std::uint32_t createdtick = 0;
     std::array<float, 3> pos{};
     ItemType type;
 };

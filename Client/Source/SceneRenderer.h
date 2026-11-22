@@ -47,7 +47,7 @@ public:
 
 private:
 	void DrawXpOrbs(const ClientWorld& world) const;    // [11/17] 경험치구 (위아래로 둥둥 + 천천히 회전)
-	void DrawItems(const ClientWorld& world) const;		// [11/21] 아이템 ()
+	int DrawItems(const ClientWorld& world) const;		// [11/21] 아이템 ()
 	void NoteDrawSection(int index, double ms);         // 구간별 최대 시간 기록
 
 	// 다른 플레이어의 화면 탱크 (내 탱크는 기존 전역 myTank)
