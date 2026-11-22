@@ -11,6 +11,7 @@
 #include "MyExtern.h"
 #include "MyStruct.h"
 #include "CameraMain.h"
+#include <cmath>				//[11/21]TankPart::SetStaredColor()
 
 TankPart::TankPart(Model* model, std::string name) : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {
 	this->model = model;
@@ -84,6 +85,17 @@ void TankPart::SetFrozenColor() {
 		this->uColor = glm::vec3(0.3f, 0.4f, 0.7f);
 	else if (name == "barrel")
 		this->uColor = glm::vec3(0.4f, 0.5f, 0.9f);
+}
+
+void TankPart::SetStaredColor(float slider) {
+	if (name == "bottom")
+		this->uColor = glm::vec3(0.1f + fmodf(slider, 1.0) * 0.9, 0.1f + fmodf(slider+0.33, 1.0) * 0.9, 0.3f + fmodf(slider + 0.66, 1.0) * 0.7);
+	else if (name == "mid")
+		this->uColor = glm::vec3(0.2f + fmodf(slider, 1.0) * 0.8, 0.3f + fmodf(slider + 0.33, 1.0) * 0.7, 0.5f + fmodf(slider + 0.66, 1.0) * 0.5);
+	else if (name == "top")
+		this->uColor = glm::vec3(0.3f + fmodf(slider, 1.0) * 0.7, 0.4f + fmodf(slider + 0.33, 1.0) * 0.6, 0.7f + fmodf(slider + 0.66, 1.0) * 0.3);
+	else if (name == "barrel")
+		this->uColor = glm::vec3(0.4f + fmodf(slider, 1.0) * 0.6, 0.5f + fmodf(slider + 0.33, 1.0) * 0.5, 0.9f + fmodf(slider + 0.66, 1.0) * 0.1);
 }
 
 void TankPart::SetModelMat(glm::mat4 m) { // recursion

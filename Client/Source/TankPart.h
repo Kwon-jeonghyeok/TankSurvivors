@@ -13,6 +13,7 @@ public:
     ~TankPart();
     void SetColor();
     void SetFrozenColor();
+    void SetStaredColor(float slider);
     void SetModelMat(glm::mat4 m);
     void DrawPart(std::string str);
     void SetChild(TankPart* child);

@@ -40,8 +40,24 @@ bool SceneRenderer::Init()
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
 	}
+	if (!m_rangedBulletRenderer.Init("bullet.obj")) {	// 원거리 탄·경험치구 모델 (임시)
+		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
+		ok = false;
+	}
 	if (!m_shieldRenderer.Init("shield.obj")) {
 		net::Log("SceneRenderer", "Shield renderer initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[0].Init("heart.obj")) {
+		net::Log("SceneRenderer", "Item renderer(1) initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[1].Init("ankh.obj")) {
+		net::Log("SceneRenderer", "Item renderer(2) initialization failed");
+		ok = false;
+	}
+	if (!m_ItemRenderer[2].Init("star.obj")) {
+		net::Log("SceneRenderer", "Item renderer(3) initialization failed");
 		ok = false;
 	}
 	return ok;
@@ -50,6 +66,7 @@ bool SceneRenderer::Init()
 void SceneRenderer::Release()
 {
 	m_shieldRenderer.Release();               // 기존 ClientApp::OnClose 와 같이 방패만 해제 (창이 닫히기 전에)
+	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
 }
 
 void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects)
@@ -166,6 +183,8 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		const auto& pos = entry.second.GetRenderPosition();
 		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
+	int RenderFaliCount_items = DrawItems(world);                            // [11/21] 아이템
+	if (RenderFaliCount_items != 0) net::Log("SceneRenderer","render fails:%d",RenderFaliCount_items);
 	DrawXpOrbs(world);                            // [11/17] 경험치구
 	lap(3);                                  // 원거리 탄·구슬
 	effects.Draw();                        // [11/15] 포탄·파티클
@@ -202,7 +221,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
 
-	lap(6);                                  // 하늘
+	lap(7);                                  // 하늘
 }
 
 // =============================================================================
@@ -232,6 +251,52 @@ void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
 			color, scale, t * SPIN_SPEED, "main");
 	}
 }
+// [11/21] 아이템 렌더링:일단은 경험치구와 같은 식으로
+int SceneRenderer::DrawItems(const ClientWorld& world) const
+{
+	constexpr float BASE_HEIGHT = 1.0f;
+	constexpr float BOB_HEIGHT = 0.4f;
+	constexpr float BOB_PERIOD = 3.0f;
+	constexpr float SPIN_SPEED = -60.0f;
+	constexpr float TWO_PI = 6.2831853f;
+	int renderFailCount = 0;
+	for (const auto& entry : world.GetItems()) {
+		const ItemDrop& item = entry.second;
+		const float t = (float)(GetTickCount64() - item.spawnMs) / 1000.0f;
+		const float phase_rotate = (float)(entry.first % 12) * (TWO_PI / 12.0f);
+		const float colorblink = (float)fmodf(t, 0.8) * (TWO_PI / 0.8f);
+		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase_rotate);
+		glm::vec3 color = {0,0,0};
+		m_rangedBulletRenderer.DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+			color, 1.0f, t * SPIN_SPEED, "main");
+		switch (item.type)
+		{
+		case ItemType::item_heal:
+			{
+				glm::vec3 color = { 1,1 - sin(colorblink),1 - sin(colorblink) };
+				if (!m_ItemRenderer[0].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount++;
+				break;
+			}
+		case ItemType::item_revive:
+			{
+				glm::vec3 color = { 1,1 - 0.1*sin(colorblink),1 - sin(colorblink) };
+				if (!m_ItemRenderer[1].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount++;
+				break;
+			}
+		case ItemType::item_star:
+			{
+				glm::vec3 color = { 0.3 + 0.7 * sin(colorblink), 0.3 + 0.7 * sin(colorblink + TWO_PI * 0.33), 0.3 + 0.7 * sin(colorblink + TWO_PI * 0.66) };
+				if (!m_ItemRenderer[2].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
+					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount;
+				break;
+			}
+		default:	break;
+		}
+	}
+	return renderFailCount;
+}
 
 // [11/17] 구간별 그리기 시간: 5초 동안 구간마다 최대값을 모아 한 줄로 출력
 void SceneRenderer::NoteDrawSection(int index, double ms)
@@ -254,9 +319,9 @@ void SceneRenderer::NoteUiTime(double ms, const ClientWorld& world, const Effect
 		return;
 
 	const double* m = m_drawSectionMax;
-	net::Log("SceneRenderer", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 포탄 %zu, 파티클 %zu",
+	net::Log("SceneRenderer", "[그리기] 최대 ms - 지형 %.1f / 탱크 %.1f / 몬스터 %.1f / 탄·구슬+아이템 %.1f / 포탄·파티클 %.1f / 보스·스테이지 %.1f / 하늘 %.1f / UI %.1f | 개수: 몬스터 %zu, 원거리 탄 %zu, 구슬 %zu, 아이템 %zu, 포탄 %zu, 파티클 %zu",
 		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
-		world.GetMonsters().size(), world.GetRangedBullets().size(), world.GetXpOrbs().size(),
+		world.GetMonsters().size(), world.GetRangedBullets().size(), world.GetXpOrbs().size(), world.GetItems().size(),
 		effects.GetShellCount(), effects.GetParticleCount());
 	for (int i = 0; i < DRAW_SECTION_COUNT; ++i) m_drawSectionMax[i] = 0.0;
 	m_drawSectionLogMs = now;

@@ -655,6 +655,18 @@ void ClientApp::UpdatePlay()
 		}
 	}
 
+	for (auto& it : m_world.GetStarbuff())
+	{
+		Tank* t = FindTankByPlayer(it.first);
+		if (t == nullptr)
+			continue;
+		if (t->ifStarActive() != it.second)
+		{
+			net::Log("[ClientApp]", "Line 665:Test Succeeded!,%d",it.second);
+			t->StarEffect(it.second);
+		}
+	}
+
 	m_world.Interpolate();                   // 서버 위치 → 이번 프레임에 그릴 위치 ([11/17] 서버 틱 기준)
 	// 내 탱크: 서버 위치를 따라감 (판이 없으면 = 서버 없이 혼자 시작하면 기존처럼 로컬 이동)
 	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {

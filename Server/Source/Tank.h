@@ -53,6 +53,8 @@ public:
     void    SetHp(float hp) { m_state.hp = std::clamp(hp, 0.0f, m_maxHp); }
     float   GetFireCooldown() const { return m_fireCooldown; }       // 0 이하이면 발사 가능
     void    SetFireCooldown(float seconds) { m_fireCooldown = seconds; }
+    float   GetStarDuration() const { return m_starDuration; }       // 0보다 크면 무적, 이속/공속 증가, 
+    void    SetStarDuration(float seconds) { m_starDuration = seconds; }
 
     int     GetMultishotLevel() const { return m_multishotLevel; }
     void    SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
@@ -83,6 +85,11 @@ public:
     std::uint32_t       GetSelectionTimestamp() const { return m_state.SelectionTime; }
     bool                IfWaitingSelection() const { return m_state.WaitSelection; }
     bool                IfUpgradeLeft() const { return (m_state.level > m_state.lastUpgradeLevel); }
+    
+    // ---- 아이템 (11/21) ----
+    float   StarSpeedBoost() { if (GetStarDuration() > 0) return 1.5f; else return 1.0f; };
+    float   StarTurnBoost() { if (GetStarDuration() > 0) return 1.2f; else return 1.0f; };
+    float   StarReloadBoost() { if (GetStarDuration() > 0) return 1.5f; else return 1.0f; };
 
     std::uint8_t        GetInputBits() const { return m_state.inputBits; }
     std::uint32_t       GetInputSeq() const { return m_state.lastInputSeq; }
@@ -119,6 +126,7 @@ private:
     bool m_grounded = true;
     bool m_jumpWasDown = false;
     float m_fireCooldown = 0.0f;    // 남은 발사 대기 시간(초). CombatSystem 이 줄인다
+    float m_starDuration = 0.0f;     // [11/21] 남은 무적돌진 지속시간(초). CombatSystem에서 줄인다.
 
     float m_attackDamage = RulesConfig::ATTACK_BY_LEVEL[0];
     float m_maxMoveSpeed = RulesConfig::SPEED_BY_LEVEL[0];

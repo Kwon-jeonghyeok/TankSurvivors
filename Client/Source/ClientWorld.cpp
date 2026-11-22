@@ -24,6 +24,9 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_rangedBullets.clear();               // [11/17] 이전 판에 날아가던 원거리 탄
 	m_xpOrbs.clear();                      // [11/17] 이전 판 경험치구
 	m_removedDropIds.clear();
+	m_items.clear();					   // [11/21] 이전 판 아이템
+	m_removedItemIds.clear();
+	m_starbuff.clear();					   // [11/21] 이전 판 버프
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
@@ -185,6 +188,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
 	const bool aboutProjectile = (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile));
 	const bool aboutDrop = (e.targetType == static_cast<std::uint8_t>(EntityType::Drop));
+	const bool aboutItem = (e.targetType == static_cast<std::uint8_t>(EntityType::Item));
 
 	switch (e.kind)
 	{
@@ -228,6 +232,10 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		else if (e.kind == CombatEventKind::Despawn && aboutDrop) {
 			m_xpOrbs.erase(e.targetId);
 			m_removedDropIds.insert(e.targetId);
+		}
+		else if (e.kind == CombatEventKind::Despawn && aboutItem) {
+			m_items.erase(e.targetId);
+			m_removedItemIds.insert(e.targetId);
 		}
 		break;
 
@@ -286,7 +294,54 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 			}
 		}
 		break;
+	//[11/21]
+	case CombatEventKind::ItemSpawn:
+		if (aboutItem && !m_removedItemIds.count(e.targetId)) {
+			ItemDrop item;
+			for (int k = 0; k < 3; k++) item.pos[k] = e.pos[k];
+			item.type = static_cast<ItemType>(e.value);
+			item.spawnMs = now;
+			m_items.try_emplace(e.targetId, item);
+		}
+		break;
+	case CombatEventKind::ItemPickup:
+		if (aboutItem && !m_removedItemIds.count(e.targetId)) {
+			m_items.erase(e.targetId);
+			m_removedItemIds.insert(e.targetId);
+		}
+		break;
 
+	case CombatEventKind::PlayerHeal:              // [11/20] value = 현재 HP
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->hp = e.value;
+				//파티클/메세지 추가
+			}
+		}
+		break;
+	case CombatEventKind::PlayerRevive:              // [11/20] value = 현재 HP
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				p->hp = e.value;
+				//파티클/메세지 추가
+			}
+		}
+		break;
+
+	case CombatEventKind::PlayerBuff:              // [11/20] value = true/false
+		if (aboutPlayer) {
+			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
+				if (e.value > 0)
+				{
+					m_starbuff.insert_or_assign(e.targetId, true);
+				}
+				else
+				{
+					m_starbuff.insert_or_assign(e.targetId, false);
+				}
+			}
+		}
+		break;
 	default:
 		break;   // Fire: 상태 변화 없음 (연출만)
 	}
@@ -395,6 +450,7 @@ void ClientWorld::OnFrameStats(double nowMs, bool starved)
 
 void ClientWorld::Clear()
 {
+	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
 	m_players.clear();
 	m_monsters.clear();
 	m_removedMonsterIds.clear();
@@ -403,6 +459,8 @@ void ClientWorld::Clear()
 	m_rangedBullets.clear();               // [11/17]
 	m_xpOrbs.clear();                      // [11/17]
 	m_removedDropIds.clear();
+	m_items.clear();                      // [11/21]
+	m_removedItemIds.clear();
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;

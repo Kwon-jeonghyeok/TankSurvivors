@@ -138,6 +138,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Source\GameServer.cpp" />
+    <ClCompile Include="Source\ItemSystem.cpp" />
     <ClCompile Include="Source\main.cpp" />
     <ClCompile Include="Source\Monster.cpp" />
     <ClCompile Include="Source\MonsterSystem.cpp" />
@@ -160,6 +161,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\GameServer.h" />
+    <ClInclude Include="Source\ItemDrop.h" />
+    <ClInclude Include="Source\ItemSystem.h" />
     <ClInclude Include="Source\Monster.h" />
     <ClInclude Include="Source\MonsterSystem.h" />
     <ClInclude Include="Source\Projectile.h" />

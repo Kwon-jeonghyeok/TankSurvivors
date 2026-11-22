@@ -69,6 +69,8 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->depth = gTankSize_depth;
 
     this->isFrozen = false;
+    
+    this->isStared = false;
 
     this->ownsCamera = ownsCamera;
     this->netControlled = false;
@@ -121,6 +123,20 @@ void Tank::Update() {
 
     if (this->netControlled) {
         SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
+        if (this->isStared)
+        {   
+            this->bottom->SetStaredColor(currTime);
+            this->mid->SetStaredColor(currTime);
+            this->top->SetStaredColor(currTime);
+            this->barrel->SetStaredColor(currTime);
+        }
+        else
+        {
+            this->bottom->SetColor();
+            this->mid->SetColor();
+            this->top->SetColor();
+            this->barrel->SetColor();
+        }
     }
     else if (this->isFrozen) {
         if (currTime - this->frozenTime > 3.0f) {
@@ -506,6 +522,17 @@ void Tank::Frozen() {
     this->mid->SetFrozenColor();
     this->top->SetFrozenColor();
     this->barrel->SetFrozenColor();
+}
+
+void Tank::StarEffect(bool apply){
+    this->isStared = apply;
+    if (apply == true)
+    {
+        this->bottom->SetColor();
+        this->mid->SetColor();
+        this->top->SetColor();
+        this->barrel->SetColor();
+    }
 }
 
 bool Tank::ApplyUpgrade(UpgradeType type)

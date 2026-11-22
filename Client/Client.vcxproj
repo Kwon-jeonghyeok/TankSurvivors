@@ -97,6 +97,7 @@
     <ClCompile Include="Source\ClientWorld.cpp" />
     <ClCompile Include="Source\EffectSystem.cpp" />
     <ClCompile Include="Source\Ice.cpp" />
+    <ClCompile Include="Source\ItemRenderer.cpp" />
     <ClCompile Include="Source\LocalMonster.cpp" />
     <ClCompile Include="Source\ClientApp.cpp" />
     <ClCompile Include="Source\InputController.cpp" />
@@ -124,6 +125,7 @@
     <ClInclude Include="Source\ClientWorld.h" />
     <ClInclude Include="Source\EffectSystem.h" />
     <ClInclude Include="Source\Ice.h" />
+    <ClInclude Include="Source\ItemRenderer.h" />
     <ClInclude Include="Source\LocalMonster.h" />
     <ClInclude Include="Source\ClientApp.h" />
     <ClInclude Include="Source\InputController.h" />
@@ -168,6 +170,23 @@
     <ProjectReference Include="..\Shared\Shared.vcxproj">
       <Project>{c7d71530-b066-4ae1-babc-ea24e5cfc7d5}</Project>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Assets\Models\heart.obj">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Assets\Models\star.obj">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Assets\Models\ankh.obj">
+      <FileType>Document</FileType>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+      </ExcludedFromBuild>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

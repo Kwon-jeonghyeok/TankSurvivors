@@ -61,6 +61,9 @@ public:
 	// [11/18] 업그레이드 반영.
 	bool ApplyUpgrade(UpgradeType type);
 	const int* GetUpgradeLevels() const { return upgrades; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
+	// [11/21] 무적돌진 상태효과
+	bool ifStarActive() { return isStared; }
+	void StarEffect(bool apply);
 
 private:
 	bool isFront, isBack;
@@ -110,8 +113,7 @@ private:
 	UpgradeType upgradeselection[3]{};
 	int upgrades[6] = { 0, };	// 멀티샷, 회전방패, 대시, 공격력, 체력, 이동속도 순.
 
-	bool isPstared;
-	float pstarTime;			//pstarTime은 현재로썬 남은 지속시간. 구현 과정에서 종료 시간으로써 사용해야 할지도.
+	bool isStared;			//색 변경을 위한 효과 적용 여부 확인.
 	bool isFrozen;
 	float frozenTime;
 

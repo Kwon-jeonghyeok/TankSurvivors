@@ -5,3 +5,4 @@
 #include "CombatSystem.h"
 #include "PickupSystem.h"
 #include "ProgressionSystem.h"
+#include "ItemSystem.h"
