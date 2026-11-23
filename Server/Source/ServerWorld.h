@@ -66,10 +66,12 @@ private:
     Terrain                 m_terrain;
     std::vector<Tank>       m_tanks;
     std::unordered_map<std::uint32_t, Monster> m_monsters;
+    std::unique_ptr<Boss>   m_boss;
 
     // 시스템 ==============================
     MovementSystem  m_movementSystem;
     MonsterSystem   m_monsterSystem;
+    BossSystem      m_bossSystem;
     CombatSystem    m_combatSystem;
     PickupSystem        m_pickupSystem;         // [11/17] 경험치구 생성·획득 판정
     ProgressionSystem   m_progressionSystem;    // [11/17] 경험치 지급·레벨

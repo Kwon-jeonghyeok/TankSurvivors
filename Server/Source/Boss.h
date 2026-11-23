@@ -118,8 +118,8 @@ public:
     // 흡수 횟수·크기·최대 체력을 성장 규칙에 따라 갱신한다.
     void    AbsorbMonster();
     float   GetSize() const { return m_state.size; }
-    float   GetCollisionWidth() const { return std::max(0.0f, m_config.collisionWidth) * m_state.size; }
-    float   GetCollisionDepth() const { return std::max(0.0f, m_config.collisionDepth) * m_state.size; }
+    float   GetCollisionWidth() const { return (std::max)(0.0f, m_config.collisionWidth) * m_state.size; }
+    float   GetCollisionDepth() const { return (std::max)(0.0f, m_config.collisionDepth) * m_state.size; }
 
     float   GetVerticalSpeed() const { return m_verticalSpeed; }
     void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
@@ -128,7 +128,7 @@ public:
 
     // 접촉 공격의 남은 대기 시간.
     float   GetAttackCooldown() const { return m_attackCooldown; }
-    void    SetAttackCooldown(float seconds) { m_attackCooldown = std::max(0.0f, seconds); }
+    void    SetAttackCooldown(float seconds) { m_attackCooldown = (std::max)(0.0f, seconds); }
 
     // 투척·얼음탄·감금의 대기 시간을 각각 보관한다.
     float GetPatternCooldown(BossAttackType type) const;

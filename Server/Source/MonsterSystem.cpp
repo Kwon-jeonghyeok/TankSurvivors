@@ -85,20 +85,26 @@ void MonsterSystem::Reset()
 
 void MonsterSystem::Update(std::unordered_map<std::uint32_t, Monster>& monsters,
     const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
-    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+    std::uint32_t serverTick, std::vector<CombatEvent>& events,
+    bool allowSpawn, bool allowAI)
 {
     if (deltaSeconds <= 0.0f)
         return;
 
     m_elapsedSeconds += deltaSeconds;
-    SpawnByTime(monsters, tanks, terrain, serverTick, events);
+
+    if (allowSpawn)
+        SpawnByTime(monsters, tanks, terrain, serverTick, events);
+
+    if (!allowAI)
+        return;
 
     for (auto& entry : monsters)
     {
         Monster& monster = entry.second;
         MonsterState& state = monster.GetState();
 
-        if (state.hp <= 0.0f || state.behavior == MonsterBehavior::Dead)
+        if (!monster.IsAlive())
             continue;
 
         const Tank* target = SelectTarget(monster, tanks);

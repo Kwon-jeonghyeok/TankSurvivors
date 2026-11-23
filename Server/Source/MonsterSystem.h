@@ -18,7 +18,8 @@ public:
     // 새로 생긴 몬스터는 events 에 MonsterSpawn 으로 남긴다 (11/15)
     void Update(std::unordered_map<std::uint32_t, Monster>& monsters,
         const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
-        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+        std::uint32_t serverTick, std::vector<CombatEvent>& events,
+        bool allowSpawn = true, bool allowAI = true);
 
     // 새 라운드가 시작되면 스폰 시간과 몬스터 ID 카운터를 초기화한다.
     void Reset();

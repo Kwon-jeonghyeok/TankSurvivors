@@ -34,6 +34,8 @@ struct BossAttackRequest
 class BossSystem
 {
 public:
+    BossSystem();
+
     // 생성된 보스는 월드가 소유한다. nullptr인 상태부터 집결·생성·성장·전투를 갱신한다.
     void Update(std::unique_ptr<Boss>& boss,
         std::unordered_map<std::uint32_t, Monster>& monsters,

@@ -9,6 +9,31 @@
 
 namespace
 {
+    // 보스의 기본 수치. 밸런스 조정은 이 설정에서 한다.
+    constexpr BossConfig BOSS_CONFIG
+    {
+        100.0f, // 초기 최대 체력
+        10.0f,  // 이동 속도
+        10.0f,  // 접촉 공격력
+        2.0f,   // 접촉 공격 사거리
+        1.0f,   // 접촉 공격 간격(초)
+        1.0f,   // 크기 1일 때의 충돌 폭
+        1.0f,   // 크기 1일 때의 충돌 깊이
+        1.0f,   // 초기 크기
+        1.0f,   // 몬스터 한 마리 흡수 시 크기 증가량
+        100.0f, // 몬스터 한 마리 흡수 시 최대 체력 증가량
+        20.0f,  // 점프 초기 속도
+        -60.0f, // 중력
+
+        // 실제 공격 객체 연결 전까지 패턴 사거리는 0으로 두어 실행하지 않는다.
+        {},     // Throw, Freeze, SummonCage 순서의 패턴 설정
+        0.0f,   // 투척 속도
+        0.0f,   // 얼음탄 속도
+        0.0f,   // 빙결 지속 시간
+        0.0f,   // 감금 지속 시간
+        {}      // 감금 영역 크기
+    };
+
     constexpr float RAD_TO_DEG = 180.0f / 3.14159265f;
     constexpr float GATHER_SPEED_MULTIPLIER = 10.0f;
     constexpr float MONSTER_JUMP_SPEED = 20.0f;
@@ -109,6 +134,11 @@ namespace
         if (grounded)
             verticalSpeed = 0.0f;
     }
+}
+
+BossSystem::BossSystem()
+    : m_config(BOSS_CONFIG)
+{
 }
 
 void BossSystem::Update(std::unique_ptr<Boss>& boss,
@@ -270,7 +300,6 @@ bool BossSystem::HasReachedGatherPoint(const Monster& monster) const
 
 std::unique_ptr<Boss> BossSystem::CreateBoss(const Terrain& terrain)
 {
-    // 생성 전 SetConfig()로 유효한 보스 수치를 설정해야 한다.
     if (!std::isfinite(m_config.maxHp) || m_config.maxHp <= 0.0f)
         return {};
 

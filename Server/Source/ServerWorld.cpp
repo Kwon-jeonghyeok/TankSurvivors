@@ -12,15 +12,8 @@ void ServerWorld::PrepareRound(
 {
     m_tanks.reserve(playerIds.size());
     m_terrain.Generate(terrainSeed);
-    m_tanks.clear();
 
-    // [11/15] 이전 판의 몬스터·포탄·사건을 비운다 (몬스터 ID 도 1부터 다시)
-    m_monsters.clear();
-    m_events.clear();
-    m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
-    m_monsterSystem.Reset();
-    m_combatSystem.Reset();
-    m_pickupSystem.Reset();     // [11/17] 이전 판 경험치구
+    Reset();
 
     constexpr float SPAWN_SPACING = 4.0f;
     constexpr float SPAWN_Z = 0.0f;
@@ -52,9 +45,26 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     // 계획서 4장 서버 틱 순서: 이동 → 몬스터(스폰·AI) → 전투(명중·피해) → 드롭·획득 → 정리
     const std::size_t firstEvent = m_events.size();     // 이번 틱 사건의 시작 위치
 
+    //-------------------[movement update]-------------------
     m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
-    m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
+
+    //-------------------[boss update]-------------------
+    const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
+    m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds);
+
+    //-------------------[monster update]-------------------
+    const BossEncounterPhase currentPhase = m_bossSystem.GetPhase();
+    const bool allowSpawn = (currentPhase == BossEncounterPhase::Waiting);
+    const bool allowAI = (currentPhase == BossEncounterPhase::Waiting ||
+                        (previousPhase == BossEncounterPhase::Fighting &&
+                        currentPhase == BossEncounterPhase::Fighting));
+    m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events,
+        allowSpawn, allowAI);
+
+    //-------------------[combat update]-------------------
     m_combatSystem.Update(m_tanks, m_monsters, m_terrain, deltaSeconds, serverTick, m_events);
+
+    //-------------------[item update]-------------------
     m_itemSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
 
     // [11/17] 이번 틱 처치 → 경험치구 생성, 그다음 획득 판정 (이동이 끝난 위치 기준)      [11/21] 아이템 생성/획득 판정 추가
@@ -243,7 +253,20 @@ void ServerWorld::DebugKillAllMonsters(std::uint32_t serverTick)
 
 void ServerWorld::Reset()
 {
+    // 이번 라운드의 객체와 사건을 정리한다.
+    m_tanks.clear();
+    m_monsters.clear();
+    m_boss.reset();
 
+    m_events.clear();
+    m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
+
+    // 각 시스템의 시간·ID·예약·보관 목록을 초기화한다.
+    m_monsterSystem.Reset();
+    m_bossSystem.Reset();
+    m_combatSystem.Reset();
+    m_pickupSystem.Reset();
+    m_itemSystem.Reset();
 }
 
 bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq)
