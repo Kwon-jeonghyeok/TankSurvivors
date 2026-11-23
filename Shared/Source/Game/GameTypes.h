@@ -88,6 +88,13 @@ struct MonsterPose
 	DashPhase dashPhase = DashPhase::None;
 };
 
+struct BossPose
+{
+	std::uint32_t serverTick = 0;
+	float pos[3]{};
+	float yaw = 0.0f;
+};
+
 // ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------
 //   - 서버 ServerWorld 가 틱마다 모아서 TCP msg_CombatEvent 로 묶어 보낸다 (반드시 도착해야 하는 사건)
 //   - 위치처럼 계속 바뀌는 "상태"는 UDP, 한 번 일어나는 "사건"은 이 이벤트로 보낸다
@@ -95,6 +102,7 @@ enum class CombatEventKind : std::uint8_t
 {
 	None = 0,
 	MonsterSpawn,    // target=몬스터 ID, pos=생성 위치, value=MonsterType
+	BossSpawn,		 // pos=생성위치
 	Fire,            // source=쏜 playerId, target=표적 몬스터 ID, projectileId, pos=발사 위치, value=포탄 속도
 	MonsterHit,      // source=쏜 playerId, target=몬스터 ID, projectileId, pos=명중 위치, value=남은 HP
 	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과

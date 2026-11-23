@@ -203,6 +203,10 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 
+	case CombatEventKind::BossSpawn:
+		//TODO: 월드에 보스 없으며 보스 생성
+		break;
+
 	case CombatEventKind::MonsterHit:
 		if (aboutMonster) {
 			auto it = m_monsters.find(e.targetId);

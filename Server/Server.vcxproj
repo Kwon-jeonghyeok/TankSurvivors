@@ -137,6 +137,8 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Source\Boss.cpp" />
+    <ClCompile Include="Source\BossSystem.cpp" />
     <ClCompile Include="Source\GameServer.cpp" />
     <ClCompile Include="Source\ItemSystem.cpp" />
     <ClCompile Include="Source\main.cpp" />
@@ -160,6 +162,8 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Boss.h" />
+    <ClInclude Include="Source\BossSystem.h" />
     <ClInclude Include="Source\GameServer.h" />
     <ClInclude Include="Source\ItemDrop.h" />
     <ClInclude Include="Source\ItemSystem.h" />
