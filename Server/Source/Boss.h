@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "Game/GameTypes.h"
@@ -99,31 +101,34 @@ class Boss
 public:
     Boss(const std::array<float, 3>& spawnPos, const BossConfig& config);
 
-    std::uint32_t GetBossId() const;
-    BossState& GetState();
-    const BossState& GetState() const;
-    const BossConfig& GetConfig() const;
-    const BossAttackConfig& GetAttackConfig(BossAttackType type) const;
+    std::uint32_t           GetBossId() const { return m_state.bossId; }
+    BossState&              GetState() { return m_state; }
+    const BossState&        GetState() const { return m_state; }
+    const BossConfig&       GetConfig() const { return m_config; }
+    const BossAttackConfig& GetAttackConfig(BossAttackType type) const
+    {
+        return m_config.attacks.at(static_cast<std::size_t>(type));
+    }
 
-    float GetHp() const;
-    float GetMaxHp() const;
-    void SetHp(float hp);
-    bool IsAlive() const;
+    float   GetHp() const { return m_state.hp; }
+    float   GetMaxHp() const { return m_state.maxHp; }
+    void    SetHp(float hp);
+    bool    IsAlive() const;
 
     // 흡수 횟수·크기·최대 체력을 성장 규칙에 따라 갱신한다.
-    void AbsorbMonster();
-    float GetSize() const;
-    float GetCollisionWidth() const;
-    float GetCollisionDepth() const;
+    void    AbsorbMonster();
+    float   GetSize() const { return m_state.size; }
+    float   GetCollisionWidth() const { return std::max(0.0f, m_config.collisionWidth) * m_state.size; }
+    float   GetCollisionDepth() const { return std::max(0.0f, m_config.collisionDepth) * m_state.size; }
 
-    float GetVerticalSpeed() const;
-    void SetVerticalSpeed(float speed);
-    bool IsGrounded() const;
-    void SetGrounded(bool grounded);
+    float   GetVerticalSpeed() const { return m_verticalSpeed; }
+    void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
+    bool    IsGrounded() const { return m_grounded; }
+    void    SetGrounded(bool grounded) { m_grounded = grounded; }
 
     // 접촉 공격의 남은 대기 시간.
-    float GetAttackCooldown() const;
-    void SetAttackCooldown(float seconds);
+    float   GetAttackCooldown() const { return m_attackCooldown; }
+    void    SetAttackCooldown(float seconds) { m_attackCooldown = std::max(0.0f, seconds); }
 
     // 투척·얼음탄·감금의 대기 시간을 각각 보관한다.
     float GetPatternCooldown(BossAttackType type) const;
