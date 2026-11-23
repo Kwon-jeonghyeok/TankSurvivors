@@ -51,7 +51,24 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
 
     //-------------------[boss update]-------------------
     const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
+    const std::uint32_t previousBossId = m_boss ? m_boss->GetBossId() : 0;
     m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds);
+    // 새 보스가 생성된 틱에만 TCP 생성 사건을 남긴다.
+    if (m_boss && m_boss->IsAlive() && m_boss->GetBossId() != previousBossId)
+    {
+        const BossState& state = m_boss->GetState();
+        CombatEvent e{};
+        e.kind = CombatEventKind::BossSpawn;
+        e.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+        e.serverTick = serverTick;
+        e.targetId = state.bossId;
+        for (int i = 0; i < 3; ++i)
+            e.pos[i] = state.pos[i];
+        e.bossSpawn.size = state.size;
+        e.bossSpawn.hp = state.hp;
+        e.bossSpawn.maxHp = state.maxHp;
+        m_events.push_back(e);
+    }
     ProcessBossAttackRequests(serverTick);
 
     //-------------------[monster update]-------------------

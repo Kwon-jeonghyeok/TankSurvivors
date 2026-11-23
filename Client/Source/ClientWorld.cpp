@@ -18,6 +18,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
 	m_monsters.clear();
+	m_boss.reset();
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();
@@ -109,6 +110,15 @@ bool ClientWorld::ApplyMonsterPose(
 	return CreateMonster(pose) != nullptr;
 }
 
+bool ClientWorld::ApplyBossPose(std::uint32_t bossId, std::uint32_t serverTick,
+	const std::array<float, 3>& pos, float yaw, float size)
+{
+	if (!HasRound() || !m_boss || m_boss->GetBossId() != bossId)
+		return false;
+
+	return m_boss->ApplyPose(serverTick, pos, yaw, size);
+}
+
 void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 	const std::array<float, 3>& pos)
 {
@@ -184,6 +194,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		return;
 
 	const std::uint64_t now = GetTickCount64();
+	const bool aboutBoss = (e.targetType == static_cast<std::uint8_t>(EntityType::Boss));
 	const bool aboutMonster = (e.targetType == static_cast<std::uint8_t>(EntityType::Monster));
 	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
 	const bool aboutProjectile = (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile));
@@ -204,8 +215,19 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		break;
 
 	case CombatEventKind::BossSpawn:
-		//TODO: 월드에 보스 없으며 보스 생성
+	{
+		// 동일한 생성 사건을 다시 받아도 이후의 상태를 초기값으로 되돌리지 않는다.
+		if (!aboutBoss || e.targetId == 0 || (m_boss && m_boss->GetBossId() == e.targetId))
+			break;
+
+		const std::array<float, 3> spawnPos{ e.pos[0], e.pos[1], e.pos[2] };
+		m_boss = std::make_unique<Boss>(e.targetId, e.serverTick, spawnPos, e.bossSpawn);
+		net::Log("ClientWorld", "보스 생성 수신: bossId=%u pos=(%.2f, %.2f, %.2f) size=%.2f hp=%.0f/%.0f",
+			m_boss->GetBossId(), spawnPos[0], spawnPos[1], spawnPos[2],
+			m_boss->GetSize(), m_boss->GetHp(), m_boss->GetMaxHp());
 		break;
+
+	}
 
 	case CombatEventKind::MonsterHit:
 		if (aboutMonster) {
@@ -393,6 +415,9 @@ void ClientWorld::Interpolate()
 	for (auto& entry : m_shields)
 		entry.second.Interpolate(renderTick);
 
+	if (m_boss)
+		m_boss->Interpolate(renderTick);
+
 	if (HasRound() && m_clock.Valid())
 		OnFrameStats(nowMs, localStarved);
 }
@@ -457,6 +482,7 @@ void ClientWorld::Clear()
 	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
 	m_players.clear();
 	m_monsters.clear();
+	m_boss.reset();
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();

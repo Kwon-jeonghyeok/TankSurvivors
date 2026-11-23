@@ -8,13 +8,21 @@
 //
 //   본문: [u8 count] + count × [u8 kind][u8 targetType][u32 serverTick][u32 sourceId]
 //                              [u32 targetId][u32 projectileId][f32 value][f32 x][f32 y][f32 z]
-//   - 사건 1개 = 34바이트, 한 프레임에 최대 14개 (1 + 14×34 = 477 ≤ TCP 본문 최대 508 = 512 - 헤더 4)
-//   - 사건이 더 많으면 보내는 쪽이 14개씩 나눠 여러 프레임으로 보낸다
+//   - 기본 사건은 34바이트. BossSpawn은 [f32 size][f32 hp][f32 maxHp]를 덧붙여 46바이트.
+//   - 프레임당 최대 14개이며, 실제 본문도 508바이트 이하로 나눠야 한다.
+//   - 보내는 쪽은 사건 수와 직렬화 크기를 함께 확인해 순서대로 묶는다.
 //   - 정수·실수는 ByteWriter/ByteReader 로 네트워크 바이트 순서 변환
 // =============================================================================
 
 constexpr int COMBAT_EVENT_SIZE = 34;
+constexpr int BOSS_SPAWN_EXTRA_SIZE = 12;
 constexpr int COMBAT_EVENTS_PER_FRAME = 14;
+
+constexpr int GetCombatEventEncodedSize(CombatEventKind kind)
+{
+    return COMBAT_EVENT_SIZE +
+        (kind == CombatEventKind::BossSpawn ? BOSS_SPAWN_EXTRA_SIZE : 0);
+}
 
 // events[0..count) 를 out 에 쓴다. 성공하면 쓴 바이트 수, 실패(count 범위·버퍼 부족)하면 -1
 int  EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap);

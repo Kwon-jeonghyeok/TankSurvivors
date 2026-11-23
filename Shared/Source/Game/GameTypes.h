@@ -102,7 +102,7 @@ enum class CombatEventKind : std::uint8_t
 {
 	None = 0,
 	MonsterSpawn,    // target=몬스터 ID, pos=생성 위치, value=MonsterType
-	BossSpawn,		 // pos=생성위치
+	BossSpawn,        // target=보스 ID, pos=생성 위치, bossSpawn=크기·현재/최대 HP
 	Fire,            // source=쏜 playerId, target=표적 몬스터 ID, projectileId, pos=발사 위치, value=포탄 속도
 	MonsterHit,      // source=쏜 playerId, target=몬스터 ID, projectileId, pos=명중 위치, value=남은 HP
 	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과
@@ -131,6 +131,14 @@ enum class CombatEventKind : std::uint8_t
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
 constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerBuff;
 
+// BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
+struct BossSpawnData
+{
+	float size = 1.0f;
+	float hp = 0.0f;
+	float maxHp = 0.0f;
+};
+
 struct CombatEvent
 {
 	CombatEventKind kind = CombatEventKind::None;
@@ -141,6 +149,7 @@ struct CombatEvent
 	std::uint32_t   projectileId = 0;    // 포탄 사건이면 포탄 ID, 아니면 0
 	float           value = 0.0f;        // 종류별 값 (남은 HP, 속도, 몬스터 종류)
 	float           pos[3]{};            // 사건 위치
+	BossSpawnData   bossSpawn{};         // BossSpawn일 때만 직렬화
 };
 
 enum UpgradeType : std::uint8_t

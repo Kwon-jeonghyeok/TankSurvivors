@@ -23,7 +23,7 @@
 #include "CameraMain.h"
 #include "Bullet.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Stage.h"
 #include "Ice.h"
 #include "UserInterface.h"

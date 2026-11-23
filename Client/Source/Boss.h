@@ -1,73 +1,41 @@
 #pragma once
 
-#include <gl/glew.h>
-#include <gl/freeglut.h>
-#include <gl/glm/glm.hpp>
+#include <array>
+#include <cstdint>
 
-struct Model;
-class Tank;
+#include "Game/GameTypes.h"
+#include "SnapshotBuffer.h"
 
+// 서버가 결정한 보스 상태와 표시 좌표만 관리한다. AI·이동 판정·GL 자원은 갖지 않는다.
 class Boss
 {
 public:
-    Boss(Model* model, Tank* target, glm::vec3 initLoc); // ������ �� ��ũ �����͸� �޴´�.
-    ~Boss();
-    void SetColor();
-    void SetViewPoint();
-    void SetScaleMat();
-    void SetTransMat();
-    void SetModelMat();
-    void SetRotateMat();
-    void SetCenter();
-    void Update();
-    glm::vec3 GetCenter();
-    void Draw(std::string camera);
-    void TakeDamage(float attack);
-    bool GetDestroyed();
-    bool CollisionWithTarget();
-    void ApplyKnockback();
-    float GetBoundRadius();
-    void IncreaseSize(int cnt);
-    glm::mat4 GetModelMat();
-    float GetSize();
-    void ThrowAttack();
-    void StageAttack();
-    void FreezeAttack();
+    Boss(std::uint32_t bossId, std::uint32_t serverTick,
+        const std::array<float, 3>& spawnPos, const BossSpawnData& spawn);
 
-    float GetBossHP() { return this->hp; }
-    float GetBossMaxHP() { return this->maxHp; }
+    // 위치·회전은 보간하고 크기는 최신 서버 값을 사용한다. 과거·중복 틱은 거절한다.
+    bool ApplyPose(std::uint32_t serverTick, const std::array<float, 3>& pos,
+        float yaw, float size);
+    void Interpolate(double renderTick);
+    void SetHp(float hp);
+    void SetMaxHp(float maxHp);
+
+    std::uint32_t GetBossId() const { return m_bossId; }
+    std::uint32_t GetLastServerTick() const { return m_lastServerTick; }
+    const std::array<float, 3>& GetRenderPosition() const { return m_renderPos; }
+    float GetRenderYaw() const { return m_renderYaw; }
+    float GetSize() const { return m_size; }
+    float GetHp() const { return m_hp; }
+    float GetMaxHp() const { return m_maxHp; }
+    bool IsAlive() const { return m_hp > 0.0f; }
 
 private:
-    Model* model;
-    GLuint VAO;
-    GLuint VBO_pos, VBO_nol, EBO;
-    GLuint vCount, fCount;
-    GLuint uModelLoc, uViewLoc, uProjLoc;
-    GLuint uLightPosLoc, uLightColorLoc, uObjColorLoc, uViewPosLoc, uAlphaLoc;
-    glm::vec3 uColor;
-    float uAlpha;
-    glm::mat4 scaleMat;
-    glm::mat4 modelMat;
-    glm::mat4 transMat;
-    glm::mat4 rotateMat;
-    Tank* target;
-    glm::vec3 viewPoint;
-    glm::vec3 frontVec;
-    glm::vec3 center;
-    float rotateSpeed;
-    float velocity, yVelocity;
-    float jumpForce, gravity;
-    float atk_basic, atk_jump, hp, maxHp;
-    float size;
-    float boundRadius;
-    bool isDestroyed;
-    bool isJumping;
-    bool isOnGround;
-    bool isKnockbacking;
-    float maxKnockbackDis;
-    float currKnockbackDis;
-    float lastThrowAttackTime, throwCoolTime;
-    float lastStageAttackTime, stageCoolTime;
-    float lastFreezeAttackTime, freezeCoolTime;
+    std::uint32_t m_bossId = 0;
+    std::uint32_t m_lastServerTick = 0;
+    float m_size = 1.0f;
+    float m_maxHp = 0.0f;
+    float m_hp = 0.0f;
+    interp::SnapshotBuffer m_poses;
+    std::array<float, 3> m_renderPos{};
+    float m_renderYaw = 0.0f;
 };
-

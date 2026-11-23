@@ -19,7 +19,7 @@
 #include "CameraMain.h"
 #include "Bullet.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Stage.h"
 #include "Ice.h"
 #include "Monster.h"
@@ -40,8 +40,9 @@ bool SceneRenderer::Init()
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
 	}
-	if (!m_rangedBulletRenderer.Init("bullet.obj")) {	// 원거리 탄·경험치구 모델 (임시)
-		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
+	if (!m_bossRenderer.Init("boss.obj"))
+	{
+		net::Log("SceneRenderer", "Boss renderer initialization failed");
 		ok = false;
 	}
 	if (!m_shieldRenderer.Init("shield.obj")) {
@@ -65,7 +66,8 @@ bool SceneRenderer::Init()
 
 void SceneRenderer::Release()
 {
-	m_shieldRenderer.Release();               // 기존 ClientApp::OnClose 와 같이 방패만 해제 (창이 닫히기 전에)
+	m_bossRenderer.Release();
+	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.
 	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
 }
 
@@ -190,9 +192,17 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	effects.Draw();                        // [11/15] 포탄·파티클
 	lap(4);                                  // 포탄·파티클
 
-	if (myBoss) {
-		myBoss->Draw("main");
+	if (const Boss* boss = world.GetBoss())
+	{
+		if (boss->IsAlive())
+		{
+			const auto& pos = boss->GetRenderPosition();
+			m_bossRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]),
+				boss->GetRenderYaw(), boss->GetSize(), "main");
+		}
 	}
+	if (!world.HasRound() && myBoss)
+		myBoss->Draw("main");
 	if (myStage) {
 		myStage->DrawStage("main");
 	}

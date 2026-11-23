@@ -333,14 +333,32 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 	if (events.empty())
 		return;
 
-	// 14개씩 나눠 프레임 하나씩 (TCP 본문 최대 508바이트)
-	for (std::size_t first = 0; first < events.size(); first += COMBAT_EVENTS_PER_FRAME)
+	// 사건 수와 바이트 수를 함께 제한해 BossSpawn의 추가 본문도 프레임 안에 넣는다.
+	for (std::size_t first = 0; first < events.size();)
 	{
-		const int count = static_cast<int>(
-			std::min<std::size_t>(COMBAT_EVENTS_PER_FRAME, events.size() - first));
+		int count = 0;
+		int encodedSize = 1; // count 필드
+		while (count < COMBAT_EVENTS_PER_FRAME && first + count < events.size())
+		{
+			const int eventSize = GetCombatEventEncodedSize(events[first + count].kind);
+			if (encodedSize + eventSize > TCP_MAX_PAYLOAD)
+				break;
+			encodedSize += eventSize;
+			++count;
+		}
+
+		// 앞으로 사건 형식이 늘어나도 같은 사건에서 반복하지 않는다.
+		if (count == 0)
+		{
+			net::Log("GameServer", "전투 사건이 TCP 본문 제한을 초과함");
+			++first;
+			continue;
+		}
+		const std::size_t batchFirst = first;
+		first += count;
 
 		char payload[TCP_MAX_PAYLOAD];
-		const int payloadLen = EncodeCombatEvents(&events[first], count, payload, sizeof(payload));
+		const int payloadLen = EncodeCombatEvents(&events[batchFirst], count, payload, sizeof(payload));
 		if (payloadLen < 0)
 		{
 			net::Log("GameServer", "전투 사건 인코딩 실패 (%d개)", count);
@@ -359,7 +377,10 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
 	for (const CombatEvent& e : events)
 	{
-		if (e.kind == CombatEventKind::MonsterKill)
+		if (e.kind == CombatEventKind::BossSpawn)
+			net::Log("GameServer", "보스 생성: bossId=%u size=%.2f hp=%.0f/%.0f",
+				e.targetId, e.bossSpawn.size, e.bossSpawn.hp, e.bossSpawn.maxHp);
+		else if (e.kind == CombatEventKind::MonsterKill)
 			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
 		else if (e.kind == CombatEventKind::PlayerHit)
 			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);

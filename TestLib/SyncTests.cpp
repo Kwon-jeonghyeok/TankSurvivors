@@ -128,12 +128,18 @@ namespace
 	{
 		std::printf("\n[5] 전투 사건 묶음 (msg_CombatEvent)\n");
 		CombatEvent e[COMBAT_EVENTS_PER_FRAME + 1];
-		for (int i = 0; i <= COMBAT_EVENTS_PER_FRAME; i++) {
+		for (int i = 0; i <= COMBAT_EVENTS_PER_FRAME; i++)
+		{
 			e[i].kind = static_cast<CombatEventKind>(1 + i % 7);
 			e[i].targetType = static_cast<std::uint8_t>(EntityType::Monster);
 			e[i].serverTick = 500u + i; e[i].sourceId = 1; e[i].targetId = 9000u + i;
 			e[i].projectileId = 42; e[i].value = 0.5f * i;
 			e[i].pos[0] = -1.0f; e[i].pos[1] = 2.0f; e[i].pos[2] = 3.0f;
+			if (e[i].kind == CombatEventKind::BossSpawn)
+			{
+				e[i].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+				e[i].bossSpawn = { 1.5f + static_cast<float>(i), 75.5f, 200.75f };
+			}
 		}
 		char buf[TCP_MAX_PAYLOAD];
 		const int n = EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME, buf, sizeof(buf));
@@ -141,15 +147,48 @@ namespace
 		const bool ok = DecodeCombatEvents(buf, n, out);
 		bool same = ok && out.size() == static_cast<std::size_t>(COMBAT_EVENTS_PER_FRAME);
 		for (int i = 0; same && i < COMBAT_EVENTS_PER_FRAME; i++)
+		{
 			same = out[i].kind == e[i].kind && out[i].targetId == e[i].targetId && out[i].value == e[i].value;
+			if (same && e[i].kind == CombatEventKind::BossSpawn)
+			{
+				same = out[i].targetType == e[i].targetType &&
+					out[i].bossSpawn.size == e[i].bossSpawn.size &&
+					out[i].bossSpawn.hp == e[i].bossSpawn.hp &&
+					out[i].bossSpawn.maxHp == e[i].bossSpawn.maxHp &&
+					out[i].pos[0] == e[i].pos[0] && out[i].pos[1] == e[i].pos[1] &&
+					out[i].pos[2] == e[i].pos[2];
+			}
+		}
 		Check(n > 0 && n <= TCP_MAX_PAYLOAD, "14개 묶음이 TCP 본문 최대(508바이트) 안에 들어감");
 		Check(same, "14개 왕복 (종류·대상·값)");
 		Check(EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME + 1, buf, sizeof(buf)) == -1, "15개는 인코딩 거절 (보내는 쪽이 나눠야 함)");
 
 		std::vector<CombatEvent> bad;
 		Check(!DecodeCombatEvents(buf, n - 1, bad) && bad.empty(), "길이가 1바이트라도 틀리면 거절하고 출력 안 건드림");
+		if (n > 0 && n < static_cast<int>(sizeof(buf)))
+			buf[n] = 0;
+		Check(n > 0 && n < static_cast<int>(sizeof(buf)) &&
+			!DecodeCombatEvents(buf, n + 1, bad) && bad.empty(), "추가 바이트가 남아도 거절");
 		buf[1] = 99;   // 첫 사건 종류를 모르는 값으로
 		Check(!DecodeCombatEvents(buf, n, bad), "모르는 사건 종류는 거절");
+
+		CombatEvent boss = e[1];
+		boss.bossSpawn.size = 0.0f;
+		Check(EncodeCombatEvents(&boss, 1, buf, sizeof(buf)) == -1,
+			"BossSpawn의 잘못된 크기는 거절");
+
+		CombatEvent bosses[12];
+		for (CombatEvent& entry : bosses)
+			entry = e[1];
+		const int bossBytes = EncodeCombatEvents(bosses, 11, buf, sizeof(buf));
+		std::vector<CombatEvent> decodedBosses;
+		Check(bossBytes == 507 && DecodeCombatEvents(buf, bossBytes, decodedBosses) &&
+			decodedBosses.size() == 11, "BossSpawn 11개는 507바이트로 송수신");
+		Check(!DecodeCombatEvents(buf, bossBytes - 1, bad) && bad.empty(),
+			"BossSpawn 추가 필드가 잘리면 거절");
+		Check(EncodeCombatEvents(bosses, 12, buf, sizeof(buf)) == -1,
+			"BossSpawn 12개는 TCP 본문 초과로 거절");
+
 	}
 
 	// ---- 6. 로비 상태 ----------------------------------------------------------------
