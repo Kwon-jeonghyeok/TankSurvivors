@@ -73,7 +73,7 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 			if (shooter)
 				muzzle = shooter->GetBulletInitLoc();   // 화면상 포구 위치에서 출발
 			PlayRecoil(shooter);                       // 포신 반동
-			OnFire(e.projectileId, e.targetId, muzzle, e.value);
+			OnFire(e.projectileId, static_cast<EntityType>(e.targetType), e.targetId, muzzle, e.value);
 			break;
 		}
 		case CombatEventKind::MonsterHit:
@@ -171,12 +171,16 @@ void EffectSystem::PlayRecoil(Tank* tank)
 		tank->PlayRecoil();
 }
 
-void EffectSystem::OnFire(std::uint32_t projectileId, std::uint32_t targetMonsterId,
+void EffectSystem::OnFire(std::uint32_t projectileId, EntityType targetType, std::uint32_t targetId,
 	const glm::vec3& muzzle, float speed)
 {
+	if (targetId == 0 || (targetType != EntityType::Monster && targetType != EntityType::Boss))
+		return;
+
 	Shell s;
 	s.projectileId = projectileId;
-	s.targetMonsterId = targetMonsterId;
+	s.targetType = targetType;
+	s.targetId = targetId;
 	s.pos = muzzle;
 	s.speed = speed > 0.0f ? speed : 60.0f;
 	m_shells.push_back(s);
@@ -212,15 +216,42 @@ void EffectSystem::Update(float dt, const ClientWorld& world)
 	if (dt <= 0.0f)
 		return;
 
-	// 포탄: 표적 몬스터의 현재 화면 위치를 따라감 (서버 유도탄과 같은 방식)
+	// 포탄은 사건의 대상 종류·ID로 찾은 표적을 추적한다. 명중·소멸은 서버 사건이 결정한다.
 	for (auto it = m_shells.begin(); it != m_shells.end();) {
 		it->life -= dt;
-		const Monster* target = world.FindMonster(it->targetMonsterId);
-		if (target == nullptr || it->life <= 0.0f) {
+		glm::vec3 goal{ 0.0f };
+		bool hasTarget = false;
+		switch (it->targetType)
+		{
+		case EntityType::Monster:
+		{
+			const Monster* target = world.FindMonster(it->targetId);
+			if (target != nullptr)
+			{
+				goal = target->GetRenderPosition() + glm::vec3(0.0f, MONSTER_CENTER_HEIGHT, 0.0f);
+				hasTarget = true;
+			}
+			break;
+		}
+		case EntityType::Boss:
+		{
+			const Boss* target = world.GetBoss();
+			if (target != nullptr && target->GetBossId() == it->targetId && target->IsAlive())
+			{
+				const auto& pos = target->GetRenderPosition();
+				goal = glm::vec3(pos[0], pos[1] + target->GetSize() * 0.5f, pos[2]);
+				hasTarget = true;
+			}
+			break;
+		}
+		default:
+			break;
+		}
+		if (!hasTarget || it->life <= 0.0f)
+		{
 			it = m_shells.erase(it);
 			continue;
 		}
-		const glm::vec3 goal = target->GetRenderPosition() + glm::vec3(0.0f, MONSTER_CENTER_HEIGHT, 0.0f);
 		const glm::vec3 d = goal - it->pos;
 		const float dist = glm::length(d);
 		const float step = it->speed * dt;

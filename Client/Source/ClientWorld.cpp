@@ -110,13 +110,12 @@ bool ClientWorld::ApplyMonsterPose(
 	return CreateMonster(pose) != nullptr;
 }
 
-bool ClientWorld::ApplyBossPose(std::uint32_t bossId, std::uint32_t serverTick,
-	const std::array<float, 3>& pos, float yaw, float size)
+bool ClientWorld::ApplyBossPose(const BossPose& pose)
 {
-	if (!HasRound() || !m_boss || m_boss->GetBossId() != bossId)
+	if (!HasRound() || !m_boss || m_boss->GetBossId() != pose.bossId)
 		return false;
 
-	return m_boss->ApplyPose(serverTick, pos, yaw, size);
+	return m_boss->ApplyPose(pose);
 }
 
 void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,

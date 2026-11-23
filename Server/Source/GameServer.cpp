@@ -194,6 +194,7 @@ void GameServer::UpdateGame(float dt)
 	BroadcastPose(targets);
 	BroadcastShieldState(targets);
 	BroadcastMonsters(targets);
+	BroadcastBoss(targets);
 	BroadcastRangedBullet(targets);
 }
 
@@ -322,6 +323,51 @@ void GameServer::BroadcastMonsters(
 					static_cast<unsigned int>(state.monsterId),
 					target.clientId);
 			}
+		}
+	}
+}
+
+void GameServer::BroadcastBoss(const std::vector<RoundUdpTarget>& targets)
+{
+	const Boss* boss = m_world.GetBoss();
+	if (targets.empty() || boss == nullptr || !boss->IsAlive())
+		return;
+
+	const BossState& state = boss->GetState();
+	MsgBossDisp message{};
+	message.m_Time = m_serverTick;
+	message.m_Id = state.bossId;
+	for (int i = 0; i < 3; ++i)
+		message.m_Pos[i] = state.pos[i];
+	message.m_Rot = state.yaw;
+	message.m_Type = EntityType::Boss;
+	message.m_Size = state.size;
+
+	char* encoded = nullptr;
+	const std::uint16_t payloadLen = UdpCodecEncode(&message, msg_BossState, encoded);
+	const std::unique_ptr<char[]> payload(encoded);
+	if (payloadLen != BOSS_STATE_PAYLOAD_SIZE || !payload)
+	{
+		net::Log("GameServer", "BOSS_STATE 인코딩 실패: bossId=%u", state.bossId);
+		return;
+	}
+
+	const std::uint32_t seq = ++m_bossSeq;
+	for (const RoundUdpTarget& target : targets)
+	{
+		UdpSendRequest req{};
+		req.to.sin_family = AF_INET;
+		req.to.sin_addr.s_addr = target.ip;
+		req.to.sin_port = target.port;
+		req.len = BuildUdpPacket(msg_BossState, seq, target.token,
+			payload.get(), payloadLen, req.data, sizeof(req.data));
+
+		// 받는 사람·보스 ID별로 가장 최신 상태 하나만 송신한다.
+		if (req.len < 0 || !m_udpChannel.sendBox.Replace(
+			UdpStateKey(msg_BossState, UdpTargetDiscriminator(target.clientId, state.bossId)), req, seq))
+		{
+			net::Log("GameServer", "BOSS_STATE 송신 요청 실패: bossId=%u clientId=%d",
+				state.bossId, target.clientId);
 		}
 	}
 }

@@ -1,5 +1,17 @@
 #include "Codec/UdpCodec.h"
 #include "Net/ByteStream.h"
+#include <cmath>
+
+namespace
+{
+	bool IsValidBossState(const MsgBossDisp& message)
+	{
+		return message.m_Type == EntityType::Boss && message.m_Id != 0 &&
+			std::isfinite(message.m_Size) && message.m_Size > 0.0f &&
+			std::isfinite(message.m_Rot) && std::isfinite(message.m_Pos[0]) &&
+			std::isfinite(message.m_Pos[1]) && std::isfinite(message.m_Pos[2]);
+	}
+}
 #pragma once
 
 std::uint16_t UdpCodecEncode(std::uint8_t Data, MessageType msgType, char*& pResult)		//override:std::uint8_t 자료형 전용
@@ -220,6 +232,29 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			break;
 		}
+		case msg_BossState:
+		{
+			const auto* message = static_cast<const MsgBossDisp*>(pData);
+			if (message == nullptr || !IsValidBossState(*message))
+				return 0;
+
+			m_Size = BOSS_STATE_PAYLOAD_SIZE;
+			resultStr.resize(m_Size);
+			ByteWriter writer(&resultStr[0], m_Size);
+			writer.WriteU32(message->m_Time);
+			writer.WriteU32(message->m_Id);
+			for (float pos : message->m_Pos)
+				writer.WriteF32(pos);
+			writer.WriteF32(message->m_Rot);
+			writer.WriteU8(static_cast<std::uint8_t>(message->m_Type));
+			writer.WriteF32(message->m_Size);
+			if (!writer.Ok())
+				return 0;
+
+			pResult = new char[m_Size];
+			std::memcpy(pResult, resultStr.data(), m_Size);
+			break;
+		}
 		case msg_ProjectileState:
 		{
 			const auto* projectile = static_cast<const MsgProjectileDisp*>(pData);
@@ -360,6 +395,32 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)
 				return false;
 
 			pOutput = new MsgMonsterDisp(decoded);
+			return true;
+		}
+		case msg_BossState:
+		{
+			if (pInput == nullptr)
+				return false;
+
+			// 본문 길이는 호출부에서 29바이트인지 먼저 검사한다.
+			MsgBossDisp decoded{};
+			ByteReader reader(pInput, BOSS_STATE_PAYLOAD_SIZE);
+			reader.ReadU32(decoded.m_Time);
+			reader.ReadU32(decoded.m_Id);
+			for (float& pos : decoded.m_Pos)
+				reader.ReadF32(pos);
+			reader.ReadF32(decoded.m_Rot);
+			std::uint8_t entityType = 0;
+			reader.ReadU8(entityType);
+			reader.ReadF32(decoded.m_Size);
+			if (!reader.Ok() || entityType != static_cast<std::uint8_t>(EntityType::Boss))
+				return false;
+
+			decoded.m_Type = EntityType::Boss;
+			if (!IsValidBossState(decoded))
+				return false;
+
+			pOutput = new MsgBossDisp(decoded);
 			return true;
 		}
 		case msg_ProjectileState:

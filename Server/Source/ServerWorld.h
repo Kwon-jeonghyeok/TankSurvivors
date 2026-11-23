@@ -21,6 +21,7 @@ public:
     std::uint32_t GetTerrainSeed() const { return m_terrain.GetSeed(); }
     const std::vector<Tank>& GetTanks() const { return m_tanks; }
     const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
+    const Boss* GetBoss() const { return m_boss.get(); }
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_combatSystem.GetRangedBullets(); }
     const std::vector<ShieldState>& GetShields() const { return m_combatSystem.GetShields(); }
 

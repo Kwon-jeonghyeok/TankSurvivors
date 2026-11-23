@@ -194,6 +194,18 @@ void ClientUdpNetwork::ReceivePackets()
 			ch->stateBox.Replace(UdpStateKey(h.type, monsterId), ev, h.seq);
 			continue;
 		}
+		if (h.type == msg_BossState)
+		{
+			if (h.payloadLen != BOSS_STATE_PAYLOAD_SIZE)
+				continue;
+
+			std::uint32_t serverTick = 0;
+			std::uint32_t bossId = 0;
+			ByteReader reader(ev.payload, h.payloadLen);
+			if (reader.ReadU32(serverTick) && reader.ReadU32(bossId) && bossId != 0)
+				ch->stateBox.Replace(UdpStateKey(h.type, bossId), ev, h.seq);
+			continue;
+		}
 		if (h.type == msg_ProjectileState && h.payloadLen == 25)
 		{
 			std::uint32_t serverTick = 0;

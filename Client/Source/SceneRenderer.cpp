@@ -386,31 +386,51 @@ Tank* SceneRenderer::FindTank(int playerId, int localPlayerId)
 	return nullptr;
 }
 
-// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
+// 가장 가까운 몬스터·보스를 후보로 골라 포탑 방향만 맞춘다. 실제 발사 표적은 서버가 결정한다.
 void SceneRenderer::UpdateTurretAims(const ClientWorld& world, int localPlayerId)
 {
 	if (!world.HasRound())
-		return;                              // 혼자 시작: 기존 LocalMonster 조준
+		return;
 
-	for (const WorldPlayer& p : world.GetPlayers()) {
-		Tank* tank = FindTank(p.playerId, localPlayerId);
+	for (const WorldPlayer& player : world.GetPlayers())
+	{
+		Tank* tank = FindTank(player.playerId, localPlayerId);
 		if (tank == nullptr)
 			continue;
 
-		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
-		const Monster* best = nullptr;
-		float bestSq = TURRET_AIM_RANGE * TURRET_AIM_RANGE;
-		for (const auto& entry : world.GetMonsters()) {
-			const glm::vec3 d = entry.second.GetRenderPosition() - me;
-			const float sq = glm::dot(d, d);
-			if (sq < bestSq) {
-				bestSq = sq;
-				best = &entry.second;
+		const glm::vec3 me(player.renderPos[0], player.renderPos[1], player.renderPos[2]);
+		glm::vec3 aimPoint{ 0.0f };
+		bool hasTarget = false;
+		float bestSquared = TURRET_AIM_RANGE * TURRET_AIM_RANGE;
+		for (const auto& entry : world.GetMonsters())
+		{
+			const glm::vec3 pos = entry.second.GetRenderPosition();
+			const glm::vec3 difference = pos - me;
+			const float squared = glm::dot(difference, difference);
+			if (squared <= bestSquared)
+			{
+				bestSquared = squared;
+				aimPoint = pos;
+				hasTarget = true;
 			}
 		}
-		if (best)
-			tank->SetAimPoint(best->GetRenderPosition());
+
+		const Boss* boss = world.GetBoss();
+		if (boss != nullptr && boss->IsAlive())
+		{
+			const auto& pos = boss->GetRenderPosition();
+			const glm::vec3 feet(pos[0], pos[1], pos[2]);
+			const glm::vec3 difference = feet - me;
+			const float squared = glm::dot(difference, difference);
+			if (squared <= bestSquared)
+			{
+				aimPoint = feet + glm::vec3(0.0f, boss->GetSize() * 0.5f, 0.0f);
+				hasTarget = true;
+			}
+		}
+		if (hasTarget)
+			tank->SetAimPoint(aimPoint);
 		else
-			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
+			tank->ClearAimPoint();
 	}
 }

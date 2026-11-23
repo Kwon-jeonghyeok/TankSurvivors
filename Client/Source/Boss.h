@@ -14,8 +14,7 @@ public:
         const std::array<float, 3>& spawnPos, const BossSpawnData& spawn);
 
     // 위치·회전은 보간하고 크기는 최신 서버 값을 사용한다. 과거·중복 틱은 거절한다.
-    bool ApplyPose(std::uint32_t serverTick, const std::array<float, 3>& pos,
-        float yaw, float size);
+    bool ApplyPose(const BossPose& pose);
     void Interpolate(double renderTick);
     void SetHp(float hp);
     void SetMaxHp(float maxHp);

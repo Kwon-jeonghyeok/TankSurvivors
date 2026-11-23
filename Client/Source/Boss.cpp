@@ -18,29 +18,28 @@ Boss::Boss(std::uint32_t bossId, std::uint32_t serverTick,
     m_poses.Push(sample);
 }
 
-bool Boss::ApplyPose(std::uint32_t serverTick, const std::array<float, 3>& pos,
-    float yaw, float size)
+bool Boss::ApplyPose(const BossPose& pose)
 {
-    if (serverTick <= m_lastServerTick || !std::isfinite(yaw) ||
-        !std::isfinite(size) || size <= 0.0f)
+    if (pose.bossId != m_bossId || pose.serverTick <= m_lastServerTick ||
+        !std::isfinite(pose.yaw) || !std::isfinite(pose.size) || pose.size <= 0.0f)
     {
         return false;
     }
-    for (float value : pos)
+    for (float value : pose.pos)
     {
         if (!std::isfinite(value))
             return false;
     }
 
     interp::Snap sample;
-    sample.tick = serverTick;
-    sample.pos = pos;
-    sample.yawDeg = yaw;
+    sample.tick = pose.serverTick;
+    sample.pos = { pose.pos[0], pose.pos[1], pose.pos[2] };
+    sample.yawDeg = pose.yaw;
     if (!m_poses.Push(sample))
         return false;
 
-    m_lastServerTick = serverTick;
-    m_size = size;
+    m_lastServerTick = pose.serverTick;
+    m_size = pose.size;
     return true;
 }
 

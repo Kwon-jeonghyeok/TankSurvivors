@@ -3,6 +3,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <memory>
 #include <vector>
 
 #include "Net/NetInterface.h"       // NetQueue, LatestMailbox, UdpEvent
@@ -11,6 +13,7 @@
 #include "Net/NetControl.h"
 #include "Net/WinsockContext.h"
 #include "Codec/EventCodec.h"
+#include "Codec/UdpCodec.h"
 #include "Codec/Protocol.h"
 
 namespace
@@ -214,6 +217,62 @@ namespace
 		Check(EncodeLobbyState(four, buf, sizeof(buf)) == -1, "4명 이상은 인코딩 거절");
 		Check(!DecodeLobbyState(buf, n - 1, out), "길이 틀리면 거절");
 	}
+
+	void TestBossState()
+	{
+		std::printf("\n[UDP] 보스 상태 (msg_BossState)\n");
+		MsgBossDisp state{};
+		state.m_Time = 0x01234567u;
+		state.m_Id = 0xF1234567u;
+		state.m_Type = EntityType::Boss;
+		state.m_Pos[0] = -12.5f;
+		state.m_Pos[1] = 3.25f;
+		state.m_Pos[2] = 80.0f;
+		state.m_Rot = 315.5f;
+		state.m_Size = 12.5f;
+		char* encoded = nullptr;
+		const int length = UdpCodecEncode(&state, msg_BossState, encoded);
+		const std::unique_ptr<char[]> payload(encoded);
+		Check(length == BOSS_STATE_PAYLOAD_SIZE && payload != nullptr,
+			"BOSS_STATE 본문은 29바이트");
+		if (length != BOSS_STATE_PAYLOAD_SIZE || !payload)
+			return;
+
+		void* decoded = nullptr;
+		const bool ok = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> result(static_cast<MsgBossDisp*>(decoded));
+		Check(ok && result && result->m_Time == state.m_Time && result->m_Id == state.m_Id &&
+			result->m_Type == state.m_Type && result->m_Rot == state.m_Rot &&
+			result->m_Size == state.m_Size && result->m_Pos[0] == state.m_Pos[0] &&
+			result->m_Pos[1] == state.m_Pos[1] && result->m_Pos[2] == state.m_Pos[2],
+			"보스 ID·틱·위치·회전·크기 왕복");
+		Check(static_cast<unsigned char>(payload[0]) == 0x01 &&
+			static_cast<unsigned char>(payload[1]) == 0x23 &&
+			static_cast<unsigned char>(payload[4]) == 0xF1 &&
+			static_cast<unsigned char>(payload[25]) == 0x41 &&
+			static_cast<unsigned char>(payload[26]) == 0x48,
+			"정수와 실수는 네트워크 바이트 순서로 기록");
+
+		payload[24] = static_cast<char>(EntityType::Monster);
+		decoded = nullptr;
+		const bool wrongType = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> wrongResult(static_cast<MsgBossDisp*>(decoded));
+		Check(!wrongType && !wrongResult, "보스가 아닌 개체 종류는 거절");
+		payload[24] = static_cast<char>(EntityType::Boss);
+		for (int i = 25; i < 29; ++i)
+			payload[i] = 0;
+		decoded = nullptr;
+		const bool zeroSize = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> zeroResult(static_cast<MsgBossDisp*>(decoded));
+		Check(!zeroSize && !zeroResult, "크기가 0인 보스 상태는 거절");
+
+		state.m_Size = std::numeric_limits<float>::quiet_NaN();
+		encoded = nullptr;
+		const int invalidLength = UdpCodecEncode(&state, msg_BossState, encoded);
+		const std::unique_ptr<char[]> invalidPayload(encoded);
+		Check(invalidLength == 0 && !invalidPayload, "NaN 크기는 인코딩하지 않음");
+	}
+
 }
 
 int RunSyncTests()
@@ -225,6 +284,7 @@ int RunSyncTests()
 	TestControl();
 	TestCombatEvents();
 	TestLobbyState();
+	TestBossState();
 	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
 	return g_fail;
 }

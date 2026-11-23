@@ -79,9 +79,8 @@ public:
 	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 		const std::array<float, 3>& pos);
 	void ApplyShieldSnapshot(const ShieldSnapshot& snapshot);
-	// UDP 수신부는 다음 단계에서 연결한다. TCP로 생성된 보스와 ID가 같을 때만 갱신한다.
-	bool ApplyBossPose(std::uint32_t bossId, std::uint32_t serverTick,
-		const std::array<float, 3>& pos, float yaw, float size);
+	// TCP로 생성된 보스와 ID가 같을 때만 최신 UDP 상태를 반영한다.
+	bool ApplyBossPose(const BossPose& pose);
 	// [11/21] starbuff
 	void StarBuffUpdate(uint32_t serverTick);
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다

@@ -90,9 +90,11 @@ struct MonsterPose
 
 struct BossPose
 {
+	std::uint32_t bossId = 0;
 	std::uint32_t serverTick = 0;
 	float pos[3]{};
 	float yaw = 0.0f;
+	float size = 1.0f;
 };
 
 // ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------
