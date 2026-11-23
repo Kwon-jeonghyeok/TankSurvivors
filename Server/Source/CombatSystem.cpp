@@ -7,6 +7,7 @@
 #include "Codec/Protocol.h"     // EntityType
 #include "Monster.h"
 #include "Boss.h"
+#include "BossSystem.h"
 #include "Tank.h"
 #include "Terrain.h"
 
@@ -366,6 +367,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
     UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
     ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
+    UpdateBossAttack(boss, tanks, serverTick, events);
     UpdatePendingBursts(tanks, monsters, boss, serverTick, events);
 
     // 이번 틱의 공격으로 소유자가 죽은 방패는 접촉 피해와 송신 대상에서 제거한다.
@@ -871,6 +873,60 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
             break;
         }
     }
+}
+
+void CombatSystem::UpdateBossAttack(Boss* boss, std::vector<Tank>& tanks,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+{
+    if (boss == nullptr || !boss->IsAlive() || boss->GetAttackCooldown() > 0.0f)
+        return;
+
+    const BossState& state = boss->GetState();
+    if (state.behavior != BossBehavior::Attack || state.attack.phase != BossAttackPhase::None)
+        return;
+
+    const BossConfig& config = boss->GetConfig();
+    if (config.attackDamage <= 0.0f)
+        return;
+
+    const auto target = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+    {
+        return tank.GetPlayerId() == state.targetPlayerId;
+    });
+    if (target == tanks.end() || !target->IsAlive())
+        return;
+
+    const auto& targetPos = target->GetState().pos;
+    const float dx = targetPos[0] - state.pos[0];
+    const float dz = targetPos[2] - state.pos[2];
+    const float range = boss->GetContactAttackRange();
+    if (dx * dx + dz * dz > range * range)
+        return;
+
+    // 수평 거리가 가까워도 높이가 분리된 탱크에게는 닿지 않는다.
+    constexpr float TANK_HEIGHT = 2.0f;
+    const float bossTop = state.pos[1] + boss->GetSize();
+    if (targetPos[1] > bossTop || targetPos[1] + TANK_HEIGHT < state.pos[1])
+        return;
+
+    // 무적으로 피해를 막아도 접촉 공격 1회의 간격은 소모한다.
+    boss->SetAttackCooldown(config.attackCooldownSeconds);
+    if (target->IsDashing() || target->GetStarDuration() > 0.0f)
+        return;
+
+    ApplyTankDamage(*target, config.attackDamage, boss->GetBossId(), serverTick, events);
+}
+
+bool CombatSystem::TryCreateBossIceProjectile(const BossAttackRequest&, const BossConfig&)
+{
+    // TODO: 요청의 발사 위치·조준 정보와 설정값으로 얼음탄을 생성한다.
+    return false;
+}
+
+bool CombatSystem::TryCreateBossCage(const BossAttackRequest&, const BossConfig&)
+{
+    // TODO: 요청 위치에 설정된 크기·지속 시간의 감금 영역을 생성한다.
+    return false;
 }
 
 bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,

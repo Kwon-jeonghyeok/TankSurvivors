@@ -15,7 +15,7 @@ namespace
         100.0f, // 초기 최대 체력
         10.0f,  // 이동 속도
         10.0f,  // 접촉 공격력
-        2.0f,   // 접촉 공격 사거리
+        2.0f,   // 몸통 경계에서의 접촉 공격 거리
         1.0f,   // 접촉 공격 간격(초)
         1.0f,   // 크기 1일 때의 충돌 폭
         1.0f,   // 크기 1일 때의 충돌 깊이
@@ -383,7 +383,7 @@ void BossSystem::UpdateAI(Boss& boss, const Tank* target, const Terrain& terrain
         state.behavior = BossBehavior::Idle;
     else
     {
-        const float range = std::max(0.0f, boss.GetConfig().attackRange);
+        const float range = boss.GetContactAttackRange();
         state.behavior = HorizontalDistanceSquared(state.pos, target->GetState().pos) <= range * range
             ? BossBehavior::Attack : BossBehavior::Chase;
     }
@@ -397,7 +397,7 @@ void BossSystem::UpdateMovement(Boss& boss, const Tank* target, const Terrain& t
     GroundMoveConfig movement;
     if (target && state.attack.phase == BossAttackPhase::None)
         movement.speed = std::max(0.0f, config.moveSpeed);
-    movement.stopDistance = std::max(0.0f, config.attackRange);
+    movement.stopDistance = boss.GetContactAttackRange();
     movement.width = boss.GetCollisionWidth();
     movement.depth = boss.GetCollisionDepth();
     movement.jumpSpeed = std::max(0.0f, config.jumpSpeed);

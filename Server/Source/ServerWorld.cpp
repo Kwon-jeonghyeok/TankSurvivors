@@ -1,4 +1,5 @@
-﻿#include <cstddef>
+﻿#include <algorithm>
+#include <cstddef>
 
 #include "ServerWorld.h"
 #include "Game/GameTypes.h"
@@ -51,6 +52,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     //-------------------[boss update]-------------------
     const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
     m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds);
+    ProcessBossAttackRequests(serverTick);
 
     //-------------------[monster update]-------------------
     const BossEncounterPhase currentPhase = m_bossSystem.GetPhase();
@@ -117,6 +119,57 @@ void ServerWorld::CollectPlayerStatusEvents(std::uint32_t serverTick)
             m_events.push_back(e);
             sent.dashCharges = charges;
             sent.dashMaxCharges = maxCharges;
+        }
+    }
+}
+
+void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
+{
+    // TakeAttackRequests()는 추가 방식이므로 매번 빈 목록으로 받는다.
+    std::vector<BossAttackRequest> requests;
+    m_bossSystem.TakeAttackRequests(requests);
+    if (requests.empty() || !m_boss || !m_boss->IsAlive() ||
+        m_bossSystem.GetPhase() != BossEncounterPhase::Fighting)
+    {
+        return;
+    }
+
+    const BossConfig& config = m_boss->GetConfig();
+    for (const BossAttackRequest& request : requests)
+    {
+        if (request.bossId != m_boss->GetBossId())
+            continue;
+
+        const auto target = std::find_if(m_tanks.begin(), m_tanks.end(), [&](const Tank& tank)
+        {
+            return tank.GetPlayerId() == request.targetPlayerId && tank.IsAlive();
+        });
+        if (target == m_tanks.end())
+            continue;
+
+        bool created = false;
+        switch (request.type)
+        {
+        case BossAttackType::Throw:
+            created = m_monsterSystem.TrySpawnThrownMonster(request, config, m_monsters, m_terrain);
+            break;
+        case BossAttackType::Freeze:
+            created = m_combatSystem.TryCreateBossIceProjectile(request, config);
+            break;
+        case BossAttackType::SummonCage:
+            created = m_combatSystem.TryCreateBossCage(request, config);
+            break;
+        default:
+            continue;
+        }
+
+        // 생성 부분은 TODO이므로 요청 전달을 실제 생성 성공으로 처리하지 않는다.
+        if (!created)
+        {
+            net::Log("ServerWorld", "보스 패턴 객체 생성 실패(생성부 TODO): bossId=%u type=%u tick=%u",
+                static_cast<unsigned int>(request.bossId),
+                static_cast<unsigned int>(request.type),
+                static_cast<unsigned int>(serverTick));
         }
     }
 }

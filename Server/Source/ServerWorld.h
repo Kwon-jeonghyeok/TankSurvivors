@@ -90,6 +90,9 @@ private:
     std::unordered_map<PlayerId, SentPlayerStatus> m_sentStatus;
     void CollectPlayerStatusEvents(std::uint32_t serverTick);
 
+    // 보스 요청을 비우며 회수하고, 유효한 요청을 생성 담당 시스템에 전달한다.
+    void ProcessBossAttackRequests(std::uint32_t serverTick);
+
     void RemoveDeadMonsters();      // 처치된 몬스터를 목록에서 지운다 (MonsterKill 사건은 이미 기록됨)
     // [11/17] m_events[firstEvent..] 중 MonsterKill 마다 그 자리에 경험치구 생성 (몬스터를 지우기 전에 호출: 종류 확인)
     void SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serverTick);

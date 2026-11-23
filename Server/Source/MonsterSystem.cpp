@@ -4,6 +4,7 @@
 #include <random>
 
 #include "MonsterSystem.h"
+#include "BossSystem.h"
 #include "Monster.h"
 #include "Tank.h"
 #include "Terrain.h"
@@ -75,6 +76,13 @@ static constexpr SpawnRule SPAWN_RULES[]
     { 45.0f, MonsterType::Dash,       DASH_CONFIG }
 };
 //===========================================================================
+
+bool MonsterSystem::TrySpawnThrownMonster(const BossAttackRequest&, const BossConfig&,
+    std::unordered_map<std::uint32_t, Monster>&, const Terrain&)
+{
+    // TODO: 기존 몬스터 ID 발급 경로로 투척 상태의 몬스터를 생성해 월드 목록에 넣는다.
+    return false;
+}
 
 void MonsterSystem::Reset()
 {

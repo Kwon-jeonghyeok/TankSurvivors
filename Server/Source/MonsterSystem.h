@@ -9,6 +9,8 @@
 class Monster;
 class Tank;
 class Terrain;
+struct BossAttackRequest;
+struct BossConfig;
 
 class MonsterSystem
 {
@@ -23,6 +25,10 @@ public:
 
     // 새 라운드가 시작되면 스폰 시간과 몬스터 ID 카운터를 초기화한다.
     void Reset();
+
+    // 보스의 투척 요청 진입점. 객체 생성 구현 전까지는 false를 반환한다.
+    bool TrySpawnThrownMonster(const BossAttackRequest& request, const BossConfig& config,
+        std::unordered_map<std::uint32_t, Monster>& monsters, const Terrain& terrain);
 
 
 private:

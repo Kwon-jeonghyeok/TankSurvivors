@@ -15,6 +15,8 @@
 class Tank;
 class Monster;
 class Boss;
+struct BossAttackRequest;
+struct BossConfig;
 class Terrain;
 
 // 서버가 관리하는 방패 상태. 송신할 때 pose만 스냅샷에 담는다.
@@ -58,6 +60,10 @@ public:
         const Terrain& terrain,
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
+
+    // 월드가 보스 요청을 전달하는 진입점. 실제 객체 생성은 후속 구현이므로 현재는 false를 반환한다.
+    bool TryCreateBossIceProjectile(const BossAttackRequest& request, const BossConfig& config);
+    bool TryCreateBossCage(const BossAttackRequest& request, const BossConfig& config);
 
     void Reset();   // 새 판: 포탄·ID 초기화
 
@@ -114,6 +120,10 @@ private:
         std::unordered_map<std::uint32_t, Monster>& monsters,
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
+
+    // 패턴 중에는 접촉 공격을 하지 않으며, 쿨타임 감소는 BossSystem에서만 처리한다.
+    void UpdateBossAttack(Boss* boss, std::vector<Tank>& tanks,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     bool TryFireRangedBullet(Monster& monster, const Tank& target,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);

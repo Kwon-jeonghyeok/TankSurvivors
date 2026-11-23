@@ -73,7 +73,7 @@ struct BossConfig
     float maxHp;
     float moveSpeed;
     float attackDamage;
-    float attackRange;
+    float attackRange; // 몸통 경계에서 추가로 닿는 접촉 공격 거리.
     float attackCooldownSeconds;
     float collisionWidth;
     float collisionDepth;
@@ -120,6 +120,13 @@ public:
     float   GetSize() const { return m_state.size; }
     float   GetCollisionWidth() const { return (std::max)(0.0f, m_config.collisionWidth) * m_state.size; }
     float   GetCollisionDepth() const { return (std::max)(0.0f, m_config.collisionDepth) * m_state.size; }
+
+    // 추적 종료와 접촉 타격에 같은 XZ 중심 거리를 사용한다.
+    float GetContactAttackRange() const
+    {
+        const float bodyRadius = (std::max)(GetCollisionWidth(), GetCollisionDepth()) * 0.5f;
+        return bodyRadius + (std::max)(0.0f, m_config.attackRange);
+    }
 
     float   GetVerticalSpeed() const { return m_verticalSpeed; }
     void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
