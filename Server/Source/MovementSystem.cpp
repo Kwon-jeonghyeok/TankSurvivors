@@ -27,6 +27,27 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
             continue;
         }
         MoveTank(tank, terrain, deltaSeconds);
+
+        UpdateDash(tank, deltaSeconds);
+    }
+}
+
+void MovementSystem::UpdateDash(Tank& tank, float deltaSeconds)
+{
+    TankDashState& dash = tank.GetDashState();
+
+    if (dash.active || dash.charges == tank.GetMaxDashCharges()) // Dash 풀차징
+    {
+        return;
+    }
+    
+    dash.cooldownRemainingSeconds -= deltaSeconds;
+
+    // 쿨 돌면 -> 충전 + 쿨 타임 재설정
+    if (dash.cooldownRemainingSeconds <= 0.0f)
+    {
+        ++dash.charges;
+        dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
     }
 }
 
@@ -34,7 +55,7 @@ bool MovementSystem::TryStartDash(Tank& tank)
 {
     TankDashState& dash = tank.GetDashState();
     if (!tank.IsAlive() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
-        dash.active || dash.cooldownRemainingSeconds > 0.0f)
+        dash.active /*|| dash.cooldownRemainingSeconds > 0.0f*/)
     {
         return false;
     }
@@ -101,10 +122,6 @@ void MovementSystem::EndDash(Tank& tank)
     dash.active = false;
     dash.distanceRemaining = 0.0f;
     dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
-
-    // 쿨타임이 없으면 종료 즉시 충전을 회복해 다음 입력에 사용할 수 있게 한다.
-    if (dash.cooldownRemainingSeconds <= 0.0f)
-        dash.charges = tank.GetMaxDashCharges();
 }
 
 void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)

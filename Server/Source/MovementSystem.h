@@ -13,12 +13,13 @@ public:
     static constexpr float DASH_SPEED = 60.0f;
     static constexpr float DASH_DISTANCE = 18.0f;
     // 대시 입력 테스트를 위해 모든 단계의 쿨타임을 0초로 둔다. (테스트 후 삭제 예정)
-    static constexpr std::array<float, 3> DASH_COOLDOWN_SECONDS{ 0.0f, 0.0f, 0.0f };
+    static constexpr std::array<float, 3> DASH_COOLDOWN_SECONDS{ 6.0f, 4.0f, 2.0f };
 
     // 생존, 증강 단계, 충전, 진행 여부와 쿨타임을 확인해 대시를 시작한다.
     bool TryStartDash(Tank& tank);
     // 모든 탱크의 입력을 반영하여 이동 상태를 갱신한다.
     void Update(std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds);
+    void UpdateDash(Tank& tank, float deltaSeconds);
     bool TryStartJump(Tank& tank);
 
 private:
