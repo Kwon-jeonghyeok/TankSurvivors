@@ -6,6 +6,7 @@
 #include "CombatSystem.h"
 #include "Codec/Protocol.h"     // EntityType
 #include "Monster.h"
+#include "Boss.h"
 #include "Tank.h"
 #include "Terrain.h"
 
@@ -175,48 +176,102 @@ namespace
     }
 }
 
-const Monster* CombatSystem::SelectTarget(const Tank& shooter,
-    const std::unordered_map<std::uint32_t, Monster>& monsters) const
+bool CombatSystem::SelectTarget(
+    const Tank& shooter,
+    const std::unordered_map<std::uint32_t, Monster>& monsters,
+    const Boss* boss,
+    CombatTarget& outTarget) const
 {
-    const auto& p = shooter.GetState().pos;
-    const Monster* best = nullptr;
-    float bestSq = FIRE_RANGE * FIRE_RANGE;
+    const auto& pos = shooter.GetState().pos;
+    float bestSquared = FIRE_RANGE * FIRE_RANGE;
+    CombatTarget bestTarget{};
+    bool found = false;
 
     for (const auto& [id, monster] : monsters)
     {
         if (!monster.IsAlive())
             continue;
-        const auto& m = monster.GetState().pos;
-        const float dx = m[0] - p[0], dy = m[1] - p[1], dz = m[2] - p[2];
-        const float sq = dx * dx + dy * dy + dz * dz;
-        if (sq <= bestSq)
+
+        const auto& targetPos = monster.GetState().pos;
+        const float dx = targetPos[0] - pos[0];
+        const float dy = targetPos[1] - pos[1];
+        const float dz = targetPos[2] - pos[2];
+        const float squared = dx * dx + dy * dy + dz * dz;
+        if (squared <= bestSquared)
         {
-            best = &monster;
-            bestSq = sq;
+            bestSquared = squared;
+            bestTarget = { EntityType::Monster, id };
+            found = true;
         }
     }
-    return best;
+
+    if (boss != nullptr && boss->IsAlive() && boss->GetBossId() != 0)
+    {
+        const auto& targetPos = boss->GetState().pos;
+        const float dx = targetPos[0] - pos[0];
+        const float dy = targetPos[1] - pos[1];
+        const float dz = targetPos[2] - pos[2];
+        const float squared = dx * dx + dy * dy + dz * dz;
+        if (squared <= bestSquared)
+        {
+            bestTarget = { EntityType::Boss, boss->GetBossId() };
+            found = true;
+        }
+    }
+
+    if (found)
+        outTarget = bestTarget;
+    return found;
 }
 
-bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t, Monster>& monsters,
+bool CombatSystem::TryGetTargetPosition(const CombatTarget& target,
+    const std::unordered_map<std::uint32_t, Monster>& monsters,
+    const Boss* boss, std::array<float, 3>& outPosition) const
+{
+    if (target.id == 0)
+        return false;
+
+    switch (target.type)
+    {
+    case EntityType::Monster:
+    {
+        const auto it = monsters.find(target.id);
+        if (it == monsters.end() || !it->second.IsAlive())
+            return false;
+
+        outPosition = it->second.GetState().pos;
+        outPosition[1] += MONSTER_CENTER_HEIGHT;
+        return true;
+    }
+    case EntityType::Boss:
+        if (boss == nullptr || boss->GetBossId() != target.id || !boss->IsAlive())
+            return false;
+
+        outPosition = boss->GetState().pos;
+        outPosition[1] += boss->GetSize() * 0.5f;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool CombatSystem::TryFire(Tank& shooter,
+    const std::unordered_map<std::uint32_t, Monster>& monsters, const Boss* boss,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    // 1. 발사 조건: 살아 있고 발사 간격이 지났을 것
     if (!shooter.IsAlive() || shooter.GetFireCooldown() > 0.0f)
         return false;
 
-    // 2. 자동 조준: 사거리 안 가장 가까운 몬스터 (없으면 거절 - 기존 게임도 표적이 없으면 쏘지 않음)
-    const Monster* target = SelectTarget(shooter, monsters);
-    if (target == nullptr)
+    CombatTarget target{};
+    if (!SelectTarget(shooter, monsters, boss, target))
         return false;
 
-    // 3. 포탄 생성
-    SpawnPlayerProjectile(shooter, *target, serverTick, events);
+    SpawnPlayerProjectile(shooter, target, serverTick, events);
     const int remainingShots = shooter.GetMultishotLevel();
     if (remainingShots > 0)
     {
         m_pendingBursts.push_back({
-            shooter.GetPlayerId(), target->GetState().monsterId, serverTick, remainingShots
+            shooter.GetPlayerId(), target, serverTick, remainingShots
         });
     }
 
@@ -224,13 +279,13 @@ bool CombatSystem::TryFire(Tank& shooter, const std::unordered_map<std::uint32_t
     return true;
 }
 
-void CombatSystem::SpawnPlayerProjectile(const Tank& shooter, const Monster& target,
+void CombatSystem::SpawnPlayerProjectile(const Tank& shooter, const CombatTarget& target,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     Projectile shot{};
     shot.projectileId = m_nextProjectileId++;
     shot.ownerPlayerId = shooter.GetPlayerId();
-    shot.targetMonsterId = target.GetState().monsterId;
+    shot.target = target;
     shot.pos = shooter.GetState().pos;
     shot.pos[1] += MUZZLE_HEIGHT;
     shot.speed = PROJECTILE_SPEED;
@@ -238,29 +293,29 @@ void CombatSystem::SpawnPlayerProjectile(const Tank& shooter, const Monster& tar
     shot.lifeSeconds = PROJECTILE_LIFE;
     m_projectiles.push_back(shot);
 
-    CombatEvent e = MakeEvent(CombatEventKind::Fire, EntityType::Monster, serverTick,
-        static_cast<std::uint32_t>(shot.ownerPlayerId), shot.targetMonsterId, shot.pos);
+    CombatEvent e = MakeEvent(CombatEventKind::Fire, shot.target.type, serverTick,
+        static_cast<std::uint32_t>(shot.ownerPlayerId), shot.target.id, shot.pos);
     e.projectileId = shot.projectileId;
     e.value = shot.speed;
     events.push_back(e);
 }
 
 void CombatSystem::UpdatePendingBursts(const std::vector<Tank>& tanks,
-    const std::unordered_map<std::uint32_t, Monster>& monsters,
+    const std::unordered_map<std::uint32_t, Monster>& monsters, const Boss* boss,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     constexpr std::uint32_t BURST_SHOT_INTERVAL_TICKS = 2;
 
     for (auto it = m_pendingBursts.begin(); it != m_pendingBursts.end();)
     {
-        const auto target = monsters.find(it->targetMonsterId);
+        std::array<float, 3> targetPos{};
+        const bool targetExists = TryGetTargetPosition(it->target, monsters, boss, targetPos);
         const auto shooter = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
         {
             return tank.GetPlayerId() == it->playerId;
         });
 
-        if (target == monsters.end() || !target->second.IsAlive() ||
-            shooter == tanks.end() || !shooter->IsAlive())
+        if (!targetExists || shooter == tanks.end() || !shooter->IsAlive())
         {
             it = m_pendingBursts.erase(it);
             continue;
@@ -272,7 +327,7 @@ void CombatSystem::UpdatePendingBursts(const std::vector<Tank>& tanks,
             continue;
         }
 
-        SpawnPlayerProjectile(*shooter, target->second, serverTick, events);
+        SpawnPlayerProjectile(*shooter, it->target, serverTick, events);
         --it->remainingShots;
         if (it->remainingShots == 0)
         {
@@ -288,6 +343,7 @@ void CombatSystem::UpdatePendingBursts(const std::vector<Tank>& tanks,
 
 void CombatSystem::Update(std::vector<Tank>& tanks,
     std::unordered_map<std::uint32_t, Monster>& monsters,
+    Boss* boss,
     const Terrain& terrain,
     float deltaSeconds, std::uint32_t serverTick,
     std::vector<CombatEvent>& events)
@@ -305,12 +361,12 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
         }
     }
 
-    ResolveHits(monsters, deltaSeconds, serverTick, events);
+    ResolveHits(monsters, boss, deltaSeconds, serverTick, events);
     UpdateShieldPoses(tanks, serverTick);
     UpdateRangedBullets(tanks, terrain, deltaSeconds, serverTick, events);
     ResolveDashHits(tanks, monsters, terrain, serverTick, events);
     UpdateMonsterAttacks(tanks, monsters, deltaSeconds, serverTick, events);
-    UpdatePendingBursts(tanks, monsters, serverTick, events);
+    UpdatePendingBursts(tanks, monsters, boss, serverTick, events);
 
     // 이번 틱의 공격으로 소유자가 죽은 방패는 접촉 피해와 송신 대상에서 제거한다.
     m_shields.erase(std::remove_if(m_shields.begin(), m_shields.end(),
@@ -322,7 +378,7 @@ void CombatSystem::Update(std::vector<Tank>& tanks,
             });
             return owner == tanks.end() || !owner->IsAlive();
         }), m_shields.end());
-    ResolveShieldHits(monsters, serverTick, events);
+    ResolveShieldHits(monsters, boss, serverTick, events);
 }
 
 void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick)
@@ -394,7 +450,7 @@ void CombatSystem::UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32
 }
 
 void CombatSystem::ResolveShieldHits(
-    std::unordered_map<std::uint32_t, Monster>& monsters,
+    std::unordered_map<std::uint32_t, Monster>& monsters, Boss* boss,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     // 간격이 지난 기록은 지워 사라진 몬스터의 타격 기록이 계속 쌓이지 않게 한다.
@@ -415,8 +471,9 @@ void CombatSystem::ResolveShieldHits(
                 continue;
 
             MonsterState& state = monster.GetState();
-            const std::uint64_t hitKey =
-                (static_cast<std::uint64_t>(shield.pose.ownerPlayerId) << 32) | state.monsterId;
+            const ShieldHitKey hitKey{
+                shield.pose.ownerPlayerId, EntityType::Monster, state.monsterId
+            };
             if (m_shieldLastHitTicks.find(hitKey) != m_shieldLastHitTicks.end())
                 continue;
 
@@ -444,22 +501,40 @@ void CombatSystem::ResolveShieldHits(
                     shield.pose.ownerPlayerId, state.monsterId, state.pos));
             }
         }
+
+        if (boss == nullptr || !boss->IsAlive())
+            continue;
+
+        const ShieldHitKey hitKey{
+            shield.pose.ownerPlayerId, EntityType::Boss, boss->GetBossId()
+        };
+        if (m_shieldLastHitTicks.find(hitKey) != m_shieldLastHitTicks.end())
+            continue;
+
+        std::array<float, 3> center = boss->GetState().pos;
+        center[1] += boss->GetSize() * 0.5f;
+        const float radius = (std::max)(boss->GetCollisionWidth(), boss->GetCollisionDepth()) * 0.5f;
+        if (!IntersectSphereOBB(center, radius, shield.collisionBox))
+            continue;
+
+        ApplyDamage(*boss, SHIELD_DAMAGE);
+        m_shieldLastHitTicks.insert_or_assign(hitKey, serverTick);
+        // 보스 HP·사망 통지는 후속 통신 단계에서 연결한다.
     }
 }
 
-void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, float deltaSeconds,
+void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters,
+    Boss* boss, float deltaSeconds,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     for (auto it = m_projectiles.begin(); it != m_projectiles.end();)
     {
         Projectile& shot = *it;
         shot.lifeSeconds -= deltaSeconds;
+        std::array<float, 3> targetPos{};
+        const bool targetExists = TryGetTargetPosition(shot.target, monsters, boss, targetPos);
 
-        auto target = monsters.find(shot.targetMonsterId);
-        const bool targetGone = (target == monsters.end() || !target->second.IsAlive());
-
-        // 표적이 사라졌거나 수명이 끝나면 소멸 (클라는 포탄 연출만 지움)
-        if (targetGone || shot.lifeSeconds <= 0.0f)
+        if (!targetExists || shot.lifeSeconds <= 0.0f)
         {
             CombatEvent e = MakeEvent(CombatEventKind::Despawn, EntityType::Projectile, serverTick,
                 static_cast<std::uint32_t>(shot.ownerPlayerId), shot.projectileId, shot.pos);
@@ -469,30 +544,53 @@ void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monst
             continue;
         }
 
-        // 유도: 이번 틱 이동 거리만큼 표적 중심 쪽으로
-        Monster& monster = target->second;
-        const auto& m = monster.GetState().pos;
-        const float tx = m[0], ty = m[1] + MONSTER_CENTER_HEIGHT, tz = m[2];
-        const float dx = tx - shot.pos[0], dy = ty - shot.pos[1], dz = tz - shot.pos[2];
+        const float dx = targetPos[0] - shot.pos[0];
+        const float dy = targetPos[1] - shot.pos[1];
+        const float dz = targetPos[2] - shot.pos[2];
         const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
         const float step = shot.speed * deltaSeconds;
+        float hitRadius = HIT_RADIUS;
+        if (shot.target.type == EntityType::Boss)
+            hitRadius = (std::max)(HIT_RADIUS,
+                (std::max)(boss->GetCollisionWidth(), boss->GetCollisionDepth()) * 0.5f);
 
-        if (dist <= HIT_RADIUS + step)
+        if (dist <= hitRadius + step)
         {
-            // 명중
-            shot.pos = { tx, ty, tz };
-            const bool killed = ApplyDamage(monster, shot.damage);
-
-            CombatEvent hit = MakeEvent(CombatEventKind::MonsterHit, EntityType::Monster, serverTick,
-                static_cast<std::uint32_t>(shot.ownerPlayerId), shot.targetMonsterId, shot.pos);
-            hit.projectileId = shot.projectileId;
-            hit.value = monster.GetState().hp;
-            events.push_back(hit);
-
-            if (killed)
+            if (shot.target.type == EntityType::Monster)
             {
-                events.push_back(MakeEvent(CombatEventKind::MonsterKill, EntityType::Monster, serverTick,
-                    static_cast<std::uint32_t>(shot.ownerPlayerId), shot.targetMonsterId, monster.GetState().pos));
+                shot.pos = targetPos;
+                Monster& monster = monsters.find(shot.target.id)->second;
+                const bool killed = ApplyDamage(monster, shot.damage);
+
+                CombatEvent hit = MakeEvent(CombatEventKind::MonsterHit, shot.target.type, serverTick,
+                    static_cast<std::uint32_t>(shot.ownerPlayerId), shot.target.id, shot.pos);
+                hit.projectileId = shot.projectileId;
+                hit.value = monster.GetState().hp;
+                events.push_back(hit);
+
+                if (killed)
+                {
+                    events.push_back(MakeEvent(CombatEventKind::MonsterKill, shot.target.type, serverTick,
+                        static_cast<std::uint32_t>(shot.ownerPlayerId), shot.target.id, monster.GetState().pos));
+                }
+            }
+            else if (shot.target.type == EntityType::Boss)
+            {
+                // 크기가 커져도 중심으로 순간이동하지 않고 몸통 경계에서 멈춘다.
+                if (dist > 0.0f)
+                {
+                    const float impactStep = (std::min)(step, (std::max)(0.0f, dist - hitRadius));
+                    shot.pos[0] += dx / dist * impactStep;
+                    shot.pos[1] += dy / dist * impactStep;
+                    shot.pos[2] += dz / dist * impactStep;
+                }
+                ApplyDamage(*boss, shot.damage);
+
+                // 보스 HP·사망 통지는 후속 작업. 명중한 포탄은 기존 사건으로 정리한다.
+                CombatEvent e = MakeEvent(CombatEventKind::Despawn, EntityType::Projectile, serverTick,
+                    static_cast<std::uint32_t>(shot.ownerPlayerId), shot.projectileId, shot.pos);
+                e.projectileId = shot.projectileId;
+                events.push_back(e);
             }
             it = m_projectiles.erase(it);
             continue;
@@ -518,6 +616,15 @@ bool CombatSystem::ApplyDamage(Monster& monster, float damage)
         return true;
     }
     return false;
+}
+
+bool CombatSystem::ApplyDamage(Boss& boss, float damage)
+{
+    if (!boss.IsAlive())
+        return false;
+
+    boss.SetHp(boss.GetHp() - damage);
+    return !boss.IsAlive();
 }
 
 void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,

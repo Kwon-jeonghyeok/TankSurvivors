@@ -62,7 +62,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
         allowSpawn, allowAI);
 
     //-------------------[combat update]-------------------
-    m_combatSystem.Update(m_tanks, m_monsters, m_terrain, deltaSeconds, serverTick, m_events);
+    m_combatSystem.Update(m_tanks, m_monsters, m_boss.get(), m_terrain, deltaSeconds, serverTick, m_events);
 
     //-------------------[item update]-------------------
     m_itemSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
@@ -126,7 +126,7 @@ bool ServerWorld::TryFire(PlayerId playerId, std::uint32_t serverTick)
     for (Tank& tank : m_tanks)
     {
         if (tank.GetPlayerId() == playerId)
-            return m_combatSystem.TryFire(tank, m_monsters, serverTick, m_events);
+            return m_combatSystem.TryFire(tank, m_monsters, m_boss.get(), serverTick, m_events);
     }
     return false;
 }
