@@ -1,0 +1,123 @@
+[
+  {
+    "object": "monster_dash_wedge",
+    "firstIndex": 0,
+    "indexCount": 36,
+    "color": [
+      0.550000011920929,
+      0.6100000143051147,
+      0.6499999761581421,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_cockpit",
+    "firstIndex": 36,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_optic",
+    "firstIndex": 168,
+    "indexCount": 132,
+    "color": [
+      1.0,
+      0.3199999928474426,
+      0.03500000014901161,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_booster",
+    "firstIndex": 300,
+    "indexCount": 84,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_exhaust",
+    "firstIndex": 384,
+    "indexCount": 84,
+    "color": [
+      1.0,
+      0.3199999928474426,
+      0.03500000014901161,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_skid",
+    "firstIndex": 468,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_fin",
+    "firstIndex": 600,
+    "indexCount": 24,
+    "color": [
+      0.550000011920929,
+      0.6100000143051147,
+      0.6499999761581421,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_booster.001",
+    "firstIndex": 624,
+    "indexCount": 84,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_exhaust.001",
+    "firstIndex": 708,
+    "indexCount": 84,
+    "color": [
+      1.0,
+      0.3199999928474426,
+      0.03500000014901161,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_skid.001",
+    "firstIndex": 792,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_dash_fin.001",
+    "firstIndex": 924,
+    "indexCount": 24,
+    "color": [
+      0.550000011920929,
+      0.6100000143051147,
+      0.6499999761581421,
+      1.0
+    ]
+  }
+]

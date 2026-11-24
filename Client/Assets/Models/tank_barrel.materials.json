@@ -1,0 +1,68 @@
+[
+  {
+    "object": "tank_barrel_mantlet",
+    "firstIndex": 0,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_barrel_cannon",
+    "firstIndex": 132,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.57,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "tank_barrel_collar",
+    "firstIndex": 240,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_barrel_collar",
+    "firstIndex": 348,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_barrel_muzzle",
+    "firstIndex": 456,
+    "indexCount": 132,
+    "color": [
+      0.12,
+      0.34,
+      0.3,
+      1
+    ]
+  },
+  {
+    "object": "tank_barrel_bore",
+    "firstIndex": 588,
+    "indexCount": 132,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  }
+]

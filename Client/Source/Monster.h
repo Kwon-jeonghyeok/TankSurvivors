@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 
@@ -9,6 +10,7 @@
 #include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 
 struct Model; // MyStruct.h에 정의된 타입
+struct MaterialRange;   // [11/24] MyStruct.h
 
 class Monster
 {
@@ -51,6 +53,7 @@ private:
 
     GLuint m_vao = 0;                     // [11/17] 공유 메시의 VAO (이 몬스터가 지우지 않음)
     GLsizei m_indexCount = 0;
+    const std::vector<MaterialRange>* m_materials = nullptr;   // [11/24] 공유 메시의 재질색 (이 몬스터가 지우지 않음)
 
     GLint uModelLoc = -1;
     GLint uViewLoc = -1;

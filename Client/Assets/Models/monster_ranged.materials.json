@@ -1,0 +1,156 @@
+[
+  {
+    "object": "monster_ranged_body",
+    "firstIndex": 0,
+    "indexCount": 60,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_collar",
+    "firstIndex": 60,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_sensor",
+    "firstIndex": 168,
+    "indexCount": 132,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_eye",
+    "firstIndex": 300,
+    "indexCount": 132,
+    "color": [
+      0.07999999821186066,
+      0.800000011920929,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_pod",
+    "firstIndex": 432,
+    "indexCount": 132,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_thruster",
+    "firstIndex": 564,
+    "indexCount": 108,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_engine_glow",
+    "firstIndex": 672,
+    "indexCount": 108,
+    "color": [
+      0.07999999821186066,
+      0.800000011920929,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_pod.001",
+    "firstIndex": 780,
+    "indexCount": 132,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_thruster.001",
+    "firstIndex": 912,
+    "indexCount": 108,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_engine_glow.001",
+    "firstIndex": 1020,
+    "indexCount": 108,
+    "color": [
+      0.07999999821186066,
+      0.800000011920929,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_gun",
+    "firstIndex": 1128,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_gun_ring",
+    "firstIndex": 1236,
+    "indexCount": 108,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_bore",
+    "firstIndex": 1344,
+    "indexCount": 108,
+    "color": [
+      0.07999999821186066,
+      0.800000011920929,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_ranged_keel",
+    "firstIndex": 1452,
+    "indexCount": 60,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  }
+]

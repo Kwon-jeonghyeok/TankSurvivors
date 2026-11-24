@@ -57,6 +57,7 @@ Boss::Boss(Model* model, Tank* target, glm::vec3 initLoc) : VAO(0), VBO_pos(0), 
 
 	InitBuffers(VAO, VBO_pos, VBO_nol, EBO, model->vertices, model->normals,
 		model->faces, vCount, fCount, model->normal_count);
+	LoadMaterialRanges("boss.obj", static_cast<GLsizei>(fCount * 3), m_materials);   // [11/24] 모델 재질색
 	SetColor();
 	SetViewPoint();
 	SetModelMat();
@@ -112,9 +113,14 @@ void Boss::Draw(std::string camera) {
 		cameraPos = myMainCamera->GetEye();
 
 	glUniform3f(uViewPosLoc, cameraPos.x, cameraPos.y, cameraPos.z);
-	glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
-	glUniform1f(uAlphaLoc, uAlpha);
-	glDrawElements(GL_TRIANGLES, fCount * 3, GL_UNSIGNED_INT, (void*)(0));
+	glUniform1f(uAlphaLoc, uAlpha);           // 체력에 따른 투명도는 그대로
+	if (!m_materials.empty()) {
+		DrawMaterialRanges(m_materials, uObjColorLoc);   // [11/24] 모델 재질색
+	}
+	else {
+		glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
+		glDrawElements(GL_TRIANGLES, fCount * 3, GL_UNSIGNED_INT, (void*)(0));
+	}
 	glBindVertexArray(0);
 
 	//std::cout << "Monster x : " << this->center.x << "//";

@@ -17,7 +17,7 @@
 // [11/24] 몬스터 종류별 모델 4개 (선정팩 2단계). 종류마다 칸이 하나씩, 그 종류가 처음 나올 때 한 번만 읽는다
 //   Melee → monster_melee.obj (근접 집게), Ranged → monster_ranged.obj (호버 포탑),
 //   HeavyMelee → monster_heavy.obj (중장갑 방패), Dash → monster_dash.obj (돌진 쐐기)
-//   색은 그대로 종류별 단색 (SetColor), 피격·돌진 경고 색도 그대로
+//   색: 평소에는 모델 재질색(monster_*.materials.json), 피격·돌진 경고 때만 전체 단색 (SetColor 는 재질 파일이 없을 때 쓰임)
 // =============================================================================
 namespace
 {
@@ -26,6 +26,7 @@ namespace
         bool    tried = false;
         GLuint  vao = 0, positionVbo = 0, normalVbo = 0, ebo = 0;
         GLsizei indexCount = 0;
+        std::vector<MaterialRange> materials;      // [11/24] monster_*.materials.json 부품별 색
         GLint   modelLoc = -1, viewLoc = -1, projLoc = -1, lightPosLoc = -1,
                 lightColorLoc = -1, viewPosLoc = -1, objColorLoc = -1, alphaLoc = -1;
     };
@@ -58,6 +59,7 @@ namespace
                 model.vertices, model.normals, model.faces,
                 model.vertex_count, model.face_count, model.normal_count);
             mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
+            LoadMaterialRanges(MONSTER_MESH_FILES[slot], mesh.indexCount, mesh.materials);   // [11/24]
         }
         if (model.vertices) free(model.vertices);     // GPU 에 올렸으니 CPU 쪽 정점은 필요 없음
         if (model.normals)  free(model.normals);
@@ -98,6 +100,7 @@ void Monster::UseMeshForType()
     const SharedMonsterMesh& mesh = GetSharedMonsterMesh(m_type);
     m_vao = mesh.vao;
     m_indexCount = mesh.indexCount;
+    m_materials = &mesh.materials;
     uLightPosLoc = mesh.lightPosLoc;
     uLightColorLoc = mesh.lightColorLoc;
     uModelLoc = mesh.modelLoc;
@@ -165,10 +168,16 @@ void Monster::Draw(std::string camera) const
     const glm::vec3 hitColor{ 1.0f, 0.15f, 0.15f };
     const bool dashWarning = m_dashPhase == DashPhase::Windup || m_dashPhase == DashPhase::Dashing;
     const bool flashing = !dashWarning && m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs;
-    glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
     glUniform1f(uAlphaLoc, uAlpha);
 
-    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    // [11/24] 평소에는 모델 재질색. 피격(빨강)·돌진 경고(주황)는 알아보기 쉽게 몬스터 전체를 한 색으로
+    if (!flashing && !dashWarning && m_materials && !m_materials->empty()) {
+        DrawMaterialRanges(*m_materials, uObjColorLoc);
+    }
+    else {
+        glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
+        glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    }
     glBindVertexArray(0);
 }
 

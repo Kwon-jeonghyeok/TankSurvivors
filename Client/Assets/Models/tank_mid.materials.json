@@ -1,0 +1,156 @@
+[
+  {
+    "object": "tank_mid_hull",
+    "firstIndex": 0,
+    "indexCount": 132,
+    "color": [
+      0.12,
+      0.34,
+      0.3,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_front_glacis",
+    "firstIndex": 132,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.57,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_rear_engine",
+    "firstIndex": 264,
+    "indexCount": 132,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_engine_fin",
+    "firstIndex": 396,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_engine_fin",
+    "firstIndex": 528,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_engine_fin",
+    "firstIndex": 660,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_engine_fin",
+    "firstIndex": 792,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_engine_fin",
+    "firstIndex": 924,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_fender",
+    "firstIndex": 1056,
+    "indexCount": 132,
+    "color": [
+      0.12,
+      0.34,
+      0.3,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_headlamp",
+    "firstIndex": 1188,
+    "indexCount": 132,
+    "color": [
+      0.15,
+      0.85,
+      1,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_side_plate",
+    "firstIndex": 1320,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.57,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_fender",
+    "firstIndex": 1452,
+    "indexCount": 132,
+    "color": [
+      0.12,
+      0.34,
+      0.3,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_headlamp",
+    "firstIndex": 1584,
+    "indexCount": 132,
+    "color": [
+      0.15,
+      0.85,
+      1,
+      1
+    ]
+  },
+  {
+    "object": "tank_mid_side_plate",
+    "firstIndex": 1716,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.57,
+      0.46,
+      1
+    ]
+  }
+]

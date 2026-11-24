@@ -1,0 +1,211 @@
+[
+  {
+    "object": "monster_melee_track",
+    "firstIndex": 0,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel",
+    "firstIndex": 132,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel.001",
+    "firstIndex": 240,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel.002",
+    "firstIndex": 348,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_fender",
+    "firstIndex": 456,
+    "indexCount": 132,
+    "color": [
+      0.6399999856948853,
+      0.4000000059604645,
+      0.07000000029802322,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_track.001",
+    "firstIndex": 588,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel.003",
+    "firstIndex": 720,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel.004",
+    "firstIndex": 828,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_wheel.005",
+    "firstIndex": 936,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_fender.001",
+    "firstIndex": 1044,
+    "indexCount": 132,
+    "color": [
+      0.6399999856948853,
+      0.4000000059604645,
+      0.07000000029802322,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_hull",
+    "firstIndex": 1176,
+    "indexCount": 132,
+    "color": [
+      0.6399999856948853,
+      0.4000000059604645,
+      0.07000000029802322,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_neck",
+    "firstIndex": 1308,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_sensor",
+    "firstIndex": 1416,
+    "indexCount": 132,
+    "color": [
+      0.6399999856948853,
+      0.4000000059604645,
+      0.07000000029802322,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_visor",
+    "firstIndex": 1548,
+    "indexCount": 132,
+    "color": [
+      1.0,
+      0.3199999928474426,
+      0.03500000014901161,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_arm",
+    "firstIndex": 1680,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_pincer",
+    "firstIndex": 1812,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_arm.001",
+    "firstIndex": 1944,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_pincer.001",
+    "firstIndex": 2076,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_melee_ram",
+    "firstIndex": 2208,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  }
+]
