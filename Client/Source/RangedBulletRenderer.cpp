@@ -62,17 +62,31 @@ bool RangedBulletRenderer::Init(const char* modelPath)
     }
 
     m_indexCount = static_cast<GLsizei>(model.face_count * 3);
+    LoadMaterialRanges(modelPath, m_indexCount, m_materials);   // [11/24] 모델 재질색 (없으면 단색)
     return true;
 }
 
 void RangedBulletRenderer::Draw(const glm::vec3& pos, const std::string& camera) const
 {
-    constexpr float BULLET_SCALE = 3.0f;
-    DrawMesh(pos, glm::vec3(0.2f, 0.7f, 1.0f), BULLET_SCALE, 0.0f, camera);
+    constexpr float BULLET_SCALE = 5.0f;
+    // [11/24] 적 탄: 모델 재질색 (enemy_bullet.materials.json). 없으면 기존 하늘색
+    DrawImpl(pos, glm::vec3(0.2f, 0.7f, 1.0f), BULLET_SCALE, 0.0f, camera, true);
 }
 
 void RangedBulletRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale,
     float yawDeg, const std::string& camera) const
+{
+    DrawImpl(pos, color, scale, yawDeg, camera, false);
+}
+
+void RangedBulletRenderer::DrawWithMaterials(const glm::vec3& pos, const glm::vec3& fallbackColor, float scale,
+    float yawDeg, const std::string& camera) const
+{
+    DrawImpl(pos, fallbackColor, scale, yawDeg, camera, true);
+}
+
+void RangedBulletRenderer::DrawImpl(const glm::vec3& pos, const glm::vec3& color, float scale,
+    float yawDeg, const std::string& camera, bool useMaterials) const
 {
     if (m_indexCount == 0)
         return;
@@ -97,10 +111,18 @@ void RangedBulletRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color
     glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));
-    glUniform3fv(glGetUniformLocation(shaderProgramID, "objectColor"), 1, glm::value_ptr(color));
     glUniform1f(glGetUniformLocation(shaderProgramID, "alpha"), 1.0f);
 
-    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    const GLint colorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+    if (useMaterials && !m_materials.empty())
+    {
+        DrawMaterialRanges(m_materials, colorLoc);   // [11/24] 모델 재질색
+    }
+    else
+    {
+        glUniform3fv(colorLoc, 1, glm::value_ptr(color));
+        glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    }
     glBindVertexArray(0);
 }
 
@@ -120,4 +142,5 @@ void RangedBulletRenderer::Release()
     m_normalVbo = 0;
     m_ebo = 0;
     m_indexCount = 0;
+    m_materials.clear();
 }

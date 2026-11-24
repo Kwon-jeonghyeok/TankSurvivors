@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <algorithm>
+#include <cstdio>
 #include <gl/glm/gtc/matrix_transform.hpp>
 #include <gl/glm/gtc/type_ptr.hpp>
 
@@ -17,7 +18,7 @@
 
 namespace
 {
-	constexpr float SHELL_SCALE = 5.0f;          // 기존 Bullet 과 같은 크기
+	constexpr float SHELL_SCALE = 5.0f;          // 기존 Bullet 과 같은 크기 ([11/24] player_bullet 길이 0.12 → 약 0.6)
 	constexpr float GRAVITY = -25.0f;            // 파티클 낙하
 	constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
 
@@ -27,31 +28,46 @@ namespace
 EffectSystem::~EffectSystem()
 {
 	// 종료 시점에는 GL 컨텍스트가 이미 닫혔을 수 있어 GL 해제는 하지 않는다 (기존 myTank 와 같은 정책)
-	if (m_model != nullptr) {
-		if (m_model->vertices) free(m_model->vertices);
-		if (m_model->normals)  free(m_model->normals);
-		if (m_model->faces)    free(m_model->faces);
-		delete m_model;
+	// [11/24] CPU 쪽 정점은 LoadMesh 에서 GPU 에 올린 뒤 바로 해제하므로 여기서 지울 것이 없다
+}
+
+// [11/24] OBJ 하나를 GPU 에 올리고 같은 이름의 재질색(.materials.json)을 읽는다
+bool EffectSystem::LoadMesh(const char* file, Mesh& mesh)
+{
+	if (mesh.indexCount != 0)
+		return true;
+
+	std::FILE* f = nullptr;                      // read_obj_file 은 파일이 없으면 프로그램을 끝내므로 먼저 확인
+	if (fopen_s(&f, file, "r") != 0 || f == nullptr) {
+		net::Log("EffectSystem", "%s 를 찾지 못함 - 이 연출은 꺼짐", file);
+		return false;
 	}
+	std::fclose(f);
+
+	Model model{};
+	read_obj_file(file, &model);
+	bool ok = (model.normals != nullptr && model.normal_count > 0 && model.face_count > 0);
+	if (ok) {
+		InitBuffers(mesh.vao, mesh.positionVbo, mesh.normalVbo, mesh.ebo,
+			model.vertices, model.normals, model.faces,
+			model.vertex_count, model.face_count, model.normal_count);
+		mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
+		LoadMaterialRanges(file, mesh.indexCount, mesh.materials);
+	}
+	else {
+		net::Log("EffectSystem", "%s 를 읽지 못함 - 이 연출은 꺼짐", file);
+	}
+	if (model.vertices) free(model.vertices);
+	if (model.normals)  free(model.normals);
+	if (model.faces)    free(model.faces);
+	return ok;
 }
 
 bool EffectSystem::Init()
 {
-	if (m_model != nullptr)
-		return true;
-
-	m_model = new Model{};
-	read_obj_file("bullet.obj", m_model);
-	if (!m_model->normals || m_model->normal_count == 0) {
-		net::Log("EffectSystem", "bullet.obj 를 읽지 못함 - 전투 연출 꺼짐");
-		return false;
-	}
-
-	InitBuffers(m_vao, m_positionVbo, m_normalVbo, m_ebo,
-		m_model->vertices, m_model->normals, m_model->faces,
-		m_model->vertex_count, m_model->face_count, m_model->normal_count);
-	m_indexCount = static_cast<GLsizei>(m_model->face_count * 3);
-	return true;
+	const bool shellOk = LoadMesh("player_bullet.obj", m_shellMesh);     // [11/24] 포탄 (예전 bullet.obj)
+	const bool particleOk = LoadMesh("particle.obj", m_particleMesh);    // [11/24] 파편 (예전 bullet.obj)
+	return shellOk && particleOk;
 }
 
 void EffectSystem::Clear()
@@ -224,6 +240,8 @@ void EffectSystem::Update(float dt, const ClientWorld& world)
 		const glm::vec3 d = goal - it->pos;
 		const float dist = glm::length(d);
 		const float step = it->speed * dt;
+		if (dist > 1e-4f)
+			it->dir = d / dist;    // [11/24] 모델 앞(+Z)을 날아가는 방향으로
 		if (dist <= step) {
 			it->pos = goal;        // 도착: 명중 사건이 오면 지워진다 (오기 전까지 표적에 붙어 있음)
 		}
@@ -247,26 +265,34 @@ void EffectSystem::Update(float dt, const ClientWorld& world)
 
 void EffectSystem::Draw() const
 {
-	if (m_indexCount == 0)
-		return;
-
-	for (const Shell& s : m_shells) {
-		const glm::mat4 m = glm::translate(glm::mat4(1.0f), s.pos) *
-			glm::scale(glm::mat4(1.0f), glm::vec3(SHELL_SCALE));
-		DrawMesh(m, glm::vec3(0.2f, 0.2f, 0.2f), 1.0f);
+	// [11/24] 포탄: player_bullet 의 +Z 를 진행 방향으로 (yaw = 수평 방향, pitch = 위아래)
+	if (m_shellMesh.indexCount != 0) {
+		for (const Shell& s : m_shells) {
+			const float yaw = std::atan2(s.dir.x, s.dir.z);
+			const float pitch = -std::asin(std::clamp(s.dir.y, -1.0f, 1.0f));
+			const glm::mat4 m = glm::translate(glm::mat4(1.0f), s.pos) *
+				glm::rotate(glm::mat4(1.0f), yaw, glm::vec3(0.0f, 1.0f, 0.0f)) *
+				glm::rotate(glm::mat4(1.0f), pitch, glm::vec3(1.0f, 0.0f, 0.0f)) *
+				glm::scale(glm::mat4(1.0f), glm::vec3(SHELL_SCALE));
+			DrawMesh(m_shellMesh, m, glm::vec3(0.2f, 0.2f, 0.2f), 1.0f, true);   // 모델 재질색 (파일이 없으면 기존 회색)
+		}
 	}
-	for (const Particle& p : m_particles) {
-		const float k = p.life / p.maxLife;                  // 1 → 0 으로 줄어들며 사라짐
-		const glm::mat4 m = glm::translate(glm::mat4(1.0f), p.pos) *
-			glm::scale(glm::mat4(1.0f), glm::vec3(p.scale * (0.4f + 0.6f * k)));
-		DrawMesh(m, p.color, k);
+	// 파편: particle.obj 모양, 색은 사건별 색 그대로 (명중 주황·처치 노랑·피격 빨강 ...)
+	if (m_particleMesh.indexCount != 0) {
+		for (const Particle& p : m_particles) {
+			const float k = p.life / p.maxLife;                  // 1 → 0 으로 줄어들며 사라짐
+			const glm::mat4 m = glm::translate(glm::mat4(1.0f), p.pos) *
+				glm::scale(glm::mat4(1.0f), glm::vec3(p.scale * (0.4f + 0.6f * k)));
+			DrawMesh(m_particleMesh, m, p.color, k, false);
+		}
 	}
 }
 
-void EffectSystem::DrawMesh(const glm::mat4& modelMat, const glm::vec3& color, float alpha) const
+void EffectSystem::DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha,
+	bool useMaterials) const
 {
 	glUseProgram(shaderProgramID);
-	glBindVertexArray(m_vao);
+	glBindVertexArray(mesh.vao);
 
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));
@@ -278,9 +304,15 @@ void EffectSystem::DrawMesh(const glm::mat4& modelMat, const glm::vec3& color, f
 	if (myMainCamera)
 		cameraPos = myMainCamera->GetEye();
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
-	glUniform3fv(glGetUniformLocation(shaderProgramID, "objectColor"), 1, glm::value_ptr(color));
 	glUniform1f(glGetUniformLocation(shaderProgramID, "alpha"), alpha);
 
-	glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+	const GLint colorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+	if (useMaterials && !mesh.materials.empty()) {
+		DrawMaterialRanges(mesh.materials, colorLoc);      // [11/24] 모델 재질색
+	}
+	else {
+		glUniform3fv(colorLoc, 1, glm::value_ptr(color));
+		glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, nullptr);
+	}
 	glBindVertexArray(0);
 }

@@ -1,0 +1,46 @@
+[
+  {
+    "object": "enemy_bullet_plasma",
+    "firstIndex": 0,
+    "indexCount": 60,
+    "color": [
+      0.07999999821186066,
+      0.800000011920929,
+      1.0,
+      1.0
+    ]
+  },
+  {
+    "object": "enemy_bullet_core_band",
+    "firstIndex": 60,
+    "indexCount": 84,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "enemy_bullet_core_band.001",
+    "firstIndex": 144,
+    "indexCount": 84,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  },
+  {
+    "object": "enemy_bullet_core_band.002",
+    "firstIndex": 228,
+    "indexCount": 84,
+    "color": [
+      0.05999999865889549,
+      0.3799999952316284,
+      0.5699999928474426,
+      1.0
+    ]
+  }
+]

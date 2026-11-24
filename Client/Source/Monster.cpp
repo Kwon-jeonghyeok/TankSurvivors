@@ -147,7 +147,7 @@ void Monster::Draw(std::string camera) const
     const glm::mat4 modelMat =
         glm::translate(glm::mat4{ 1.0f }, m_renderPos) *
         glm::rotate(glm::mat4{ 1.0f }, glm::radians(m_renderYawDeg),
-            glm::vec3{ 0.0f, 1.0f, 0.0f });
+            glm::vec3{ 0.0f, 1.0f, 0.0f })* glm::scale(glm::mat4{ 1.0f }, glm::vec3{ 1.5f });
 
     glUseProgram(shaderProgramID);
     glBindVertexArray(m_vao);
