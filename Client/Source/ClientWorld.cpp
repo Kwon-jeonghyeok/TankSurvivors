@@ -386,6 +386,7 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		if (aboutPlayer) {
 			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
 				p->hp = e.value;
+				p->alive = (p->hp > 0.0f);           // [11/24] 부활: 다시 살아 있는 사람으로 (전원 사망 판정·잔해 표시가 이 값을 씀)
 				//파티클/메세지 추가
 			}
 		}
@@ -412,7 +413,8 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	m_pendingEffects.push_back(e);
 	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
 		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp ||
-		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash)   // [11/20]
+		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash ||   // [11/20]
+		e.kind == CombatEventKind::PlayerRevive)                                          // [11/24]
 	{
 		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
 			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);

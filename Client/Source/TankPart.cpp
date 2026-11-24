@@ -91,6 +91,19 @@ void TankPart::SetFrozenColor() {
 		this->uColor = glm::vec3(0.4f, 0.5f, 0.9f);
 }
 
+// [11/24] 사망한 탱크: 재질색 대신 그을린 어두운 색 (부품마다 조금씩 달라 형태는 보이게)
+void TankPart::SetWreckColor() {
+	this->m_tintOverride = true;
+	if (name == "bottom")
+		this->uColor = glm::vec3(0.06f, 0.06f, 0.06f);
+	else if (name == "mid")
+		this->uColor = glm::vec3(0.10f, 0.09f, 0.08f);
+	else if (name == "top")
+		this->uColor = glm::vec3(0.14f, 0.12f, 0.10f);
+	else if (name == "barrel")
+		this->uColor = glm::vec3(0.18f, 0.15f, 0.12f);
+}
+
 void TankPart::SetStaredColor(float slider) {
 	this->m_tintOverride = true;                // [11/24] 별(무적) 효과: 탱크 전체를 한 색으로
 	if (name == "bottom")

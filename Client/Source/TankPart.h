@@ -17,6 +17,7 @@ public:
     void SetColor();
     void SetFrozenColor();
     void SetStaredColor(float slider);
+    void SetWreckColor();               // [11/24] 사망: 그을린 잔해색 (전체 한 색)
     void SetModelMat(glm::mat4 m);
     void DrawPart(std::string str);
     void SetChild(TankPart* child);

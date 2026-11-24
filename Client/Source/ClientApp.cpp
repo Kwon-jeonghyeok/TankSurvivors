@@ -655,6 +655,13 @@ void ClientApp::UpdatePlay()
 		}
 	}
 
+	// [11/24] 사망·부활 표시: 서버가 알려 준 생사를 화면 탱크에 (죽으면 잔해색, 부활하면 원래 색)
+	for (const WorldPlayer& p : m_world.GetPlayers())
+	{
+		if (Tank* t = FindTankByPlayer(p.playerId))
+			t->SetNetDead(!p.alive);
+	}
+
 	for (auto& it : m_world.GetStarbuff())
 	{
 		Tank* t = FindTankByPlayer(it.first);

@@ -123,7 +123,14 @@ void Tank::Update() {
 
     if (this->netControlled) {
         SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
-        if (this->isStared)
+        if (this->netDead)                   // [11/24] 사망: 잔해색이 별·기본색보다 먼저
+        {
+            this->bottom->SetWreckColor();
+            this->mid->SetWreckColor();
+            this->top->SetWreckColor();
+            this->barrel->SetWreckColor();
+        }
+        else if (this->isStared)
         {   
             this->bottom->SetStaredColor(currTime);
             this->mid->SetStaredColor(currTime);
