@@ -168,7 +168,9 @@ void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
         switch (request.type)
         {
         case BossAttackType::Throw:
-            created = m_monsterSystem.TrySpawnThrownMonster(request, config, m_monsters, m_terrain);
+            created = m_monsterSystem.TrySpawnThrownMonster(
+                request, config, m_monsters, m_terrain,
+                serverTick, m_events);
             break;
         case BossAttackType::Freeze:
             created = m_combatSystem.TryCreateBossIceProjectile(request, config);

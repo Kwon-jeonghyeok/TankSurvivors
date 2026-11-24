@@ -26,7 +26,24 @@ namespace
         -60.0f, // 중력
 
         // 실제 공격 객체 연결 전까지 패턴 사거리는 0으로 두어 실행하지 않는다.
-        {},     // Throw, Freeze, SummonCage 순서의 패턴 설정
+        {{
+            //Throw
+            {   
+                5.0f,   // cooldownSeconds
+                0.5f,   // windupSeconds
+                0.2f,   // activeSeconds
+                1.0f,   // recoverySeconds
+                0.0f,   // damage
+                400.0f  // range
+            },
+        
+            //Freeze
+            {},
+
+            //SummonCage
+            {}  
+        }},
+
         0.0f,   // 투척 속도
         0.0f,   // 얼음탄 속도
         0.0f,   // 빙결 지속 시간
