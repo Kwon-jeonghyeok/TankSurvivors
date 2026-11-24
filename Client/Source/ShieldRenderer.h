@@ -1,8 +1,10 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
+#include "MyStruct.h"   // [11/24] MaterialRange
 
 class ShieldRenderer
 {
@@ -21,4 +23,5 @@ private:
     GLuint m_normalVbo = 0;
     GLuint m_ebo = 0;
     GLsizei m_indexCount = 0;
+    std::vector<MaterialRange> m_materials;   // [11/24] shield.materials.json (테두리·세라믹 장갑·아연 면·청록 표시등). 비어 있으면 기존 금색 한 색
 };

@@ -1,0 +1,145 @@
+[
+  {
+    "object": "shield_left_structural_rim",
+    "firstIndex": 0,
+    "indexCount": 84,
+    "color": [
+      0.06,
+      0.095,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "shield_left_raised_ceramic",
+    "firstIndex": 84,
+    "indexCount": 84,
+    "color": [
+      0.19,
+      0.39,
+      0.32,
+      1
+    ]
+  },
+  {
+    "object": "shield_left_inset_face",
+    "firstIndex": 168,
+    "indexCount": 84,
+    "color": [
+      0.33,
+      0.45,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "shield_left_status_slot",
+    "firstIndex": 252,
+    "indexCount": 84,
+    "color": [
+      0.12,
+      0.72,
+      0.77,
+      1
+    ]
+  },
+  {
+    "object": "shield_center_structural_rim",
+    "firstIndex": 336,
+    "indexCount": 84,
+    "color": [
+      0.06,
+      0.095,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "shield_center_raised_ceramic",
+    "firstIndex": 420,
+    "indexCount": 84,
+    "color": [
+      0.19,
+      0.39,
+      0.32,
+      1
+    ]
+  },
+  {
+    "object": "shield_center_inset_face",
+    "firstIndex": 504,
+    "indexCount": 84,
+    "color": [
+      0.33,
+      0.45,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "shield_center_status_slot",
+    "firstIndex": 588,
+    "indexCount": 84,
+    "color": [
+      0.12,
+      0.72,
+      0.77,
+      1
+    ]
+  },
+  {
+    "object": "shield_right_structural_rim",
+    "firstIndex": 672,
+    "indexCount": 84,
+    "color": [
+      0.06,
+      0.095,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "shield_right_raised_ceramic",
+    "firstIndex": 756,
+    "indexCount": 84,
+    "color": [
+      0.19,
+      0.39,
+      0.32,
+      1
+    ]
+  },
+  {
+    "object": "shield_right_inset_face",
+    "firstIndex": 840,
+    "indexCount": 84,
+    "color": [
+      0.33,
+      0.45,
+      0.46,
+      1
+    ]
+  },
+  {
+    "object": "shield_right_status_slot",
+    "firstIndex": 924,
+    "indexCount": 84,
+    "color": [
+      0.12,
+      0.72,
+      0.77,
+      1
+    ]
+  },
+  {
+    "object": "shield_rear_coupling",
+    "firstIndex": 1008,
+    "indexCount": 84,
+    "color": [
+      0.06,
+      0.095,
+      0.12,
+      1
+    ]
+  }
+]
