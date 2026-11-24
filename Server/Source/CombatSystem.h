@@ -61,8 +61,9 @@ public:
         float deltaSeconds, std::uint32_t serverTick,
         std::vector<CombatEvent>& events);
 
-    // 월드가 보스 요청을 전달하는 진입점. 실제 객체 생성은 후속 구현이므로 현재는 false를 반환한다.
-    bool TryCreateBossIceProjectile(const BossAttackRequest& request, const BossConfig& config);
+    // 얼음탄을 생성하고 기존 EnemyFire 사건에 등록한다.
+    bool TryCreateBossIceProjectile(const BossAttackRequest& request, const BossConfig& config,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
     bool TryCreateBossCage(const BossAttackRequest& request, const BossConfig& config);
 
     void Reset();   // 새 판: 포탄·ID 초기화
@@ -89,7 +90,7 @@ private:
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     // 매 틱 연발 예약을 확인해 2틱 간격으로 후속탄을 쏜다.
-    // 발사자나 표적이 죽거나 사라지면 남은 발사를 취소한다.
+    // 발사자나 표적이 죽거나 사라지거나, 발사자가 빙결되면 남은 발사를 취소한다.
     void UpdatePendingBursts(const std::vector<Tank>& tanks,
         const std::unordered_map<std::uint32_t, Monster>& monsters, const Boss* boss,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
@@ -106,6 +107,9 @@ private:
 
     void ResolveHits(std::unordered_map<std::uint32_t, Monster>& monsters, Boss* boss, float deltaSeconds,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
+    // 유도 대상이 없거나 죽었으면 false. 속력을 유지하며 현재 대상의 몸통 중심을 향한다.
+    bool UpdateHomingDirection(RangedBullet& bullet, const std::vector<Tank>& tanks);
 
     void UpdateRangedBullets(std::vector<Tank>& tanks,
         const Terrain& terrain,

@@ -56,6 +56,11 @@ public:
     float   GetStarDuration() const { return m_starDuration; }       // 0보다 크면 무적, 이속/공속 증가, 
     void    SetStarDuration(float seconds) { m_starDuration = seconds; }
 
+    float GetFreezeDuration() const { return m_freezeRemainingSeconds; }
+    bool IsFrozen() const { return m_freezeRemainingSeconds > 0.0f; }
+    // 남은 빙결 시간. 0이면 해제되며, MovementSystem이 매 틱 감소시킨다.
+    void SetFreezeDuration(float seconds) { m_freezeRemainingSeconds = (std::max)(0.0f, seconds); }
+
     int     GetMultishotLevel() const { return m_multishotLevel; }
     void    SetMultishotLevel(int level) { m_multishotLevel = std::clamp(level, 0, MAX_MULTISHOT_LEVEL); }
 
@@ -127,6 +132,8 @@ private:
     bool m_jumpWasDown = false;
     float m_fireCooldown = 0.0f;    // 남은 발사 대기 시간(초). CombatSystem 이 줄인다
     float m_starDuration = 0.0f;     // [11/21] 남은 무적돌진 지속시간(초). CombatSystem에서 줄인다.
+
+    float m_freezeRemainingSeconds = 0.0f;
 
     float m_attackDamage = RulesConfig::ATTACK_BY_LEVEL[0];
     float m_maxMoveSpeed = RulesConfig::SPEED_BY_LEVEL[0];

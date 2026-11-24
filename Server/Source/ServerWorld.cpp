@@ -173,7 +173,7 @@ void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
                 serverTick, m_events);
             break;
         case BossAttackType::Freeze:
-            created = m_combatSystem.TryCreateBossIceProjectile(request, config);
+            created = m_combatSystem.TryCreateBossIceProjectile(request, config, serverTick, m_events);
             break;
         case BossAttackType::SummonCage:
             created = m_combatSystem.TryCreateBossCage(request, config);
@@ -182,10 +182,10 @@ void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
             continue;
         }
 
-        // 생성 부분은 TODO이므로 요청 전달을 실제 생성 성공으로 처리하지 않는다.
+        // 객체가 실제로 생성되지 않았으면 실패를 남긴다. 감금 생성부는 아직 TODO다.
         if (!created)
         {
-            net::Log("ServerWorld", "보스 패턴 객체 생성 실패(생성부 TODO): bossId=%u type=%u tick=%u",
+            net::Log("ServerWorld", "보스 패턴 객체 생성 실패: bossId=%u type=%u tick=%u",
                 static_cast<unsigned int>(request.bossId),
                 static_cast<unsigned int>(request.type),
                 static_cast<unsigned int>(serverTick));

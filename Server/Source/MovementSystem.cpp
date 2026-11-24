@@ -24,11 +24,14 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
         {
             if (tank.IsDashing())
                 EndDash(tank);
-            continue;
         }
-        MoveTank(tank, terrain, deltaSeconds);
-
-        UpdateDash(tank, deltaSeconds);
+        else
+        {
+            MoveTank(tank, terrain, deltaSeconds);
+            UpdateDash(tank, deltaSeconds);
+        }
+        // 이 틱의 이동을 제한한 뒤 시간을 줄여 짧은 빙결도 무시되지 않게 한다.
+        tank.SetFreezeDuration(tank.GetFreezeDuration() - deltaSeconds);
     }
 }
 
@@ -54,7 +57,7 @@ void MovementSystem::UpdateDash(Tank& tank, float deltaSeconds)
 bool MovementSystem::TryStartDash(Tank& tank)
 {
     TankDashState& dash = tank.GetDashState();
-    if (!tank.IsAlive() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
+    if (!tank.IsAlive() || tank.IsFrozen() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
         dash.active /*|| dash.cooldownRemainingSeconds > 0.0f*/)
     {
         return false;
@@ -73,7 +76,7 @@ bool MovementSystem::TryStartDash(Tank& tank)
 
 bool MovementSystem::TryStartJump(Tank& tank)
 {
-    if (!tank.IsGrounded() || tank.IsDashing())
+    if (!tank.IsGrounded() || tank.IsDashing() || tank.IsFrozen())
         return false;
 
     constexpr float JUMP_SPEED = 20.0f;
@@ -138,10 +141,17 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
     PlayerState& state = tank.GetState();
     const std::uint8_t input = tank.GetInputBits();
 
+    const bool frozen = tank.IsFrozen();
+    if (frozen)
+    {
+        tank.SetForwardSpeed(0.0f);
+        if (tank.IsDashing())
+            EndDash(tank);
+    }
     const bool wasDashing = tank.IsDashing();
     if (wasDashing)
         MoveDash(tank, terrain, deltaSeconds);
-    else
+    else if (!frozen)
     {
         // 1. W/S 입력으로 목표 속도를 정하고 가속·감속한다.
         const bool forward = (input & INPUT_FORWARD) != 0;
@@ -191,8 +201,12 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
     const bool jumpDown = (input & INPUT_JUMP) != 0;
     const bool jumpPressed = jumpDown && !tank.WasJumpDown();
     tank.SetJumpDown(jumpDown);
-    if (jumpPressed && !wasDashing)
+    if (jumpPressed && !wasDashing && !frozen)
         TryStartJump(tank);
+
+    // 빙결 중에는 공중에서도 위치를 고정한다. 해제 후 기존 수직 속도로 운동을 재개한다.
+    if (frozen)
+        return;
 
     // 5. 이동 후 지형 높이를 기준으로 중력과 착지를 처리한다.
     float verticalSpeed = tank.GetVerticalSpeed() + GRAVITY * deltaSeconds;

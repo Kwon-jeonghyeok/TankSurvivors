@@ -260,7 +260,7 @@ bool CombatSystem::TryFire(Tank& shooter,
     const std::unordered_map<std::uint32_t, Monster>& monsters, const Boss* boss,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    if (!shooter.IsAlive() || shooter.GetFireCooldown() > 0.0f)
+    if (!shooter.IsAlive() || shooter.IsFrozen() || shooter.GetFireCooldown() > 0.0f)
         return false;
 
     CombatTarget target{};
@@ -316,7 +316,7 @@ void CombatSystem::UpdatePendingBursts(const std::vector<Tank>& tanks,
             return tank.GetPlayerId() == it->playerId;
         });
 
-        if (!targetExists || shooter == tanks.end() || !shooter->IsAlive())
+        if (!targetExists || shooter == tanks.end() || !shooter->IsAlive() || shooter->IsFrozen())
         {
             it = m_pendingBursts.erase(it);
             continue;
@@ -629,6 +629,35 @@ bool CombatSystem::ApplyDamage(Boss& boss, float damage)
     return !boss.IsAlive();
 }
 
+bool CombatSystem::UpdateHomingDirection(RangedBullet& bullet, const std::vector<Tank>& tanks)
+{
+    const auto target = std::find_if(tanks.begin(), tanks.end(), [&](const Tank& tank)
+    {
+        return tank.GetPlayerId() == bullet.targetPlayerId && tank.IsAlive();
+    });
+    if (target == tanks.end())
+        return false;
+
+    const auto& pos = target->GetState().pos;
+    constexpr float TANK_CENTER_HEIGHT = 1.0f;
+    const float dx = pos[0] - bullet.pos[0];
+    const float dy = pos[1] + TANK_CENTER_HEIGHT - bullet.pos[1];
+    const float dz = pos[2] - bullet.pos[2];
+    const float distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared <= 0.000001f)
+        return true; // 이미 중심에 있으면 뒤의 공통 충돌 검사에 맡긴다.
+
+    const auto& velocity = bullet.velocity;
+    const float speed = std::sqrt(velocity[0] * velocity[0] +
+        velocity[1] * velocity[1] + velocity[2] * velocity[2]);
+    if (!std::isfinite(speed) || speed <= 0.0f)
+        return false;
+
+    const float scale = speed / std::sqrt(distanceSquared);
+    bullet.velocity = { dx * scale, dy * scale, dz * scale };
+    return true;
+}
+
 void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
     const Terrain& terrain,
     float deltaSeconds, std::uint32_t serverTick,
@@ -643,6 +672,15 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
     for (auto it = m_rangedBullets.begin(); it != m_rangedBullets.end();)
     {
         RangedBullet& bullet = *it;
+        if (bullet.type == EnemyBulletType::Ice && !UpdateHomingDirection(bullet, tanks))
+        {
+            CombatEvent despawn = MakeEvent(CombatEventKind::Despawn, EntityType::Projectile,
+                serverTick, bullet.ownerId, bullet.projectileId, bullet.pos);
+            despawn.projectileId = bullet.projectileId;
+            events.push_back(despawn);
+            it = m_rangedBullets.erase(it);
+            continue;
+        }
         const auto startPos = bullet.pos;
         const auto& velocity = bullet.velocity;
 
@@ -734,10 +772,20 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
             }
         }
 
-        if (hitTank)
+        // 실제로 탱크에 명중한 경우에만 피해·빙결을 적용한다. 대시·별 무적은 둘 다 막는다.
+        if (hitTank != nullptr && !hitTank->IsDashing() && hitTank->GetStarDuration() <= 0.0f)
         {
-           if (!hitTank->GetStarDuration()<=0)ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerMonsterId,
-                serverTick, events, bullet.projectileId);
+            if (bullet.damage > 0.0f)
+            {
+                ApplyTankDamage(*hitTank, bullet.damage, bullet.ownerId,
+                    serverTick, events, bullet.projectileId);
+            }
+            if (hitTank->IsAlive() && bullet.type == EnemyBulletType::Ice)
+            {
+                // 다시 맞아도 기존 빙결 시간을 줄이지 않는다.
+                hitTank->SetFreezeDuration((std::max)(
+                    hitTank->GetFreezeDuration(), bullet.freezeDurationSeconds));
+            }
         }
 
         // 방패에 차단된 탄은 피해 적용 없이 기존 소멸 이벤트로 제거한다.
@@ -745,7 +793,7 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
         {
             CombatEvent despawn = MakeEvent(
                 CombatEventKind::Despawn, EntityType::Projectile, serverTick,
-                bullet.ownerMonsterId, bullet.projectileId, bullet.pos);
+                bullet.ownerId, bullet.projectileId, bullet.pos);
             despawn.projectileId = bullet.projectileId;
             events.push_back(despawn);
 
@@ -917,10 +965,56 @@ void CombatSystem::UpdateBossAttack(Boss* boss, std::vector<Tank>& tanks,
     ApplyTankDamage(*target, config.attackDamage, boss->GetBossId(), serverTick, events);
 }
 
-bool CombatSystem::TryCreateBossIceProjectile(const BossAttackRequest&, const BossConfig&)
+bool CombatSystem::TryCreateBossIceProjectile(const BossAttackRequest& request, const BossConfig& config,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    // TODO: 요청의 발사 위치·조준 정보와 설정값으로 얼음탄을 생성한다.
-    return false;
+    const BossAttackConfig& pattern = config.attacks[static_cast<std::size_t>(BossAttackType::Freeze)];
+    if (request.type != BossAttackType::Freeze || request.bossId == 0 || request.targetPlayerId <= 0 ||
+        !std::isfinite(config.freezeProjectileSpeed) || config.freezeProjectileSpeed <= 0.0f ||
+        !std::isfinite(config.freezeDurationSeconds) || config.freezeDurationSeconds <= 0.0f ||
+        !std::isfinite(pattern.range) || pattern.range <= 0.0f ||
+        !std::isfinite(pattern.damage) || pattern.damage < 0.0f)
+    {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        if (!std::isfinite(request.origin[i]) || !std::isfinite(request.targetPos[i]))
+            return false;
+    }
+
+    RangedBullet bullet{};
+    bullet.projectileId = m_nextProjectileId++;
+    bullet.ownerId = request.bossId;
+    bullet.ownerType = EntityType::Boss;
+    bullet.targetPlayerId = request.targetPlayerId;
+    bullet.type = EnemyBulletType::Ice;
+    bullet.spawnPos = request.origin;
+    bullet.pos = request.origin;
+    bullet.damage = pattern.damage;
+    bullet.freezeDurationSeconds = config.freezeDurationSeconds;
+    bullet.maxTravelDistance = pattern.range;
+
+    constexpr float TANK_CENTER_HEIGHT = 1.0f;
+    const float dx = request.targetPos[0] - bullet.pos[0];
+    const float dy = request.targetPos[1] + TANK_CENTER_HEIGHT - bullet.pos[1];
+    const float dz = request.targetPos[2] - bullet.pos[2];
+    const float distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared > 0.000001f)
+    {
+        const float scale = config.freezeProjectileSpeed / std::sqrt(distanceSquared);
+        bullet.velocity = { dx * scale, dy * scale, dz * scale };
+    }
+    else
+        bullet.velocity = { 0.0f, 0.0f, config.freezeProjectileSpeed };
+
+    // 다음 이동 틱부터는 저장한 대상 ID의 현재 위치로 유도한다.
+    m_rangedBullets.push_back(bullet);
+    CombatEvent fire = MakeEvent(CombatEventKind::EnemyFire, EntityType::Projectile,
+        serverTick, bullet.ownerId, bullet.projectileId, bullet.spawnPos);
+    fire.projectileId = bullet.projectileId;
+    events.push_back(fire);
+    return true;
 }
 
 bool CombatSystem::TryCreateBossCage(const BossAttackRequest&, const BossConfig&)
@@ -958,14 +1052,17 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
     bullet.velocity = { dx * scale, dy * scale, dz * scale };
 
     bullet.projectileId = m_nextProjectileId++;
-    bullet.ownerMonsterId = state.monsterId;
+    bullet.ownerId = state.monsterId;
+    bullet.ownerType = EntityType::Monster;
+    bullet.type = EnemyBulletType::Normal;
+    bullet.freezeDurationSeconds = 0.0f;
     bullet.damage = monster.GetConfig().attackDamage;
     bullet.maxTravelDistance = MAX_TRAVEL_DISTANCE;
 
     m_rangedBullets.push_back(bullet);
 
     CombatEvent fire = MakeEvent(CombatEventKind::EnemyFire, EntityType::Projectile, serverTick,
-        bullet.ownerMonsterId, bullet.projectileId, bullet.spawnPos);
+        bullet.ownerId, bullet.projectileId, bullet.spawnPos);
     fire.projectileId = bullet.projectileId;
     events.push_back(fire);
     return true;
