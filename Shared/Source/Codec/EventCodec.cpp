@@ -17,6 +17,26 @@ namespace
             std::isfinite(data.maxHp) && data.maxHp > 0.0f && data.hp <= data.maxHp &&
             std::isfinite(e.pos[0]) && std::isfinite(e.pos[1]) && std::isfinite(e.pos[2]);
     }
+
+	bool IsValidCageSpawn(const CombatEvent& e)
+	{
+		if (e.targetType != static_cast<std::uint8_t>(EntityType::Cage) ||
+			e.targetId == 0 || e.sourceId == 0 || e.cageSpawn.targetPlayerId == 0 ||
+			!std::isfinite(e.value) || e.value <= 0.0f)
+		{
+			return false;
+		}
+		for (int i = 0; i < 3; ++i)
+		{
+			if (!std::isfinite(e.pos[i]) || !std::isfinite(e.cageSpawn.size[i]) ||
+				e.cageSpawn.size[i] <= 0.0f)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 }
 
 int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap)
@@ -30,7 +50,8 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 	for (int i = 0; i < count; i++)
 	{
 		const CombatEvent& e = events[i];
-		if (e.kind == CombatEventKind::BossSpawn && !IsValidBossSpawn(e))
+		if ((e.kind == CombatEventKind::BossSpawn && !IsValidBossSpawn(e)) ||
+			(e.kind == CombatEventKind::CageSpawn && !IsValidCageSpawn(e)))
 			return -1;
 		w.WriteU8(static_cast<std::uint8_t>(e.kind));
 		w.WriteU8(e.targetType);
@@ -47,6 +68,12 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 			w.WriteF32(e.bossSpawn.size);
 			w.WriteF32(e.bossSpawn.hp);
 			w.WriteF32(e.bossSpawn.maxHp);
+		}
+		else if (e.kind == CombatEventKind::CageSpawn)
+		{
+			w.WriteU32(e.cageSpawn.targetPlayerId);
+			for (float size : e.cageSpawn.size)
+				w.WriteF32(size);
 		}
 	}
 	return w.Ok() ? w.Size() : -1;
@@ -90,6 +117,14 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 			r.ReadF32(e.bossSpawn.hp);
 			r.ReadF32(e.bossSpawn.maxHp);
 			if (!r.Ok() || !IsValidBossSpawn(e))
+				return false;
+		}
+		else if (e.kind == CombatEventKind::CageSpawn)
+		{
+			r.ReadU32(e.cageSpawn.targetPlayerId);
+			for (float& size : e.cageSpawn.size)
+				r.ReadF32(size);
+			if (!r.Ok() || !IsValidCageSpawn(e))
 				return false;
 		}
 		decoded.push_back(e);

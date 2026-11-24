@@ -1017,10 +1017,66 @@ bool CombatSystem::TryCreateBossIceProjectile(const BossAttackRequest& request, 
     return true;
 }
 
-bool CombatSystem::TryCreateBossCage(const BossAttackRequest&, const BossConfig&)
+bool CombatSystem::TryCreateBossCage(const BossAttackRequest& request, const BossConfig& config,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    // TODO: 요청 위치에 설정된 크기·지속 시간의 감금 영역을 생성한다.
-    return false;
+    if (m_cage.cageId != 0 || m_nextCageId == 0 ||
+        request.type != BossAttackType::SummonCage || request.bossId == 0 ||
+        request.targetPlayerId <= 0 || !std::isfinite(config.cageDurationSeconds) ||
+        config.cageDurationSeconds <= 0.0f)
+    {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        if (!std::isfinite(request.targetPos[i]) ||
+            !std::isfinite(config.cageSize[i]) || config.cageSize[i] <= 0.0f)
+        {
+            return false;
+        }
+    }
+
+    // 탱크 몸통이 들어갈 수 없는 영역은 만들지 않는다.
+    if (config.cageSize[0] < Tank::COLLISION_WIDTH || config.cageSize[2] < Tank::COLLISION_DEPTH)
+        return false;
+
+    CageState cage{};
+    cage.ownerBossId = request.bossId;
+    cage.targetPlayerId = request.targetPlayerId;
+    cage.center = request.targetPos;
+    cage.size = config.cageSize;
+    // center는 박스 중심이므로 바닥이 지면에 놓이도록 높이의 절반을 더한다.
+    cage.center[1] += cage.size[1] * 0.5f;
+    if (!std::isfinite(cage.center[1]))
+        return false;
+
+    cage.remainingSeconds = config.cageDurationSeconds;
+    cage.cageId = m_nextCageId++;
+    m_cage = cage;
+
+    CombatEvent spawn = MakeEvent(CombatEventKind::CageSpawn, EntityType::Cage,
+        serverTick, cage.ownerBossId, cage.cageId, cage.center);
+    spawn.value = cage.remainingSeconds;
+    spawn.cageSpawn.targetPlayerId = static_cast<std::uint32_t>(cage.targetPlayerId);
+    for (int i = 0; i < 3; ++i)
+        spawn.cageSpawn.size[i] = cage.size[i];
+    events.push_back(spawn);
+    return true;
+}
+
+void CombatSystem::UpdateCage(float deltaSeconds, std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
+{
+    if (m_cage.cageId == 0 || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f)
+        return;
+
+    m_cage.remainingSeconds = (std::max)(0.0f, m_cage.remainingSeconds - deltaSeconds);
+    if (m_cage.remainingSeconds <= 0.0f)
+    {
+        events.push_back(MakeEvent(CombatEventKind::Despawn, EntityType::Cage,
+            serverTick, m_cage.ownerBossId, m_cage.cageId, m_cage.center));
+        m_cage = {};
+    }
 }
 
 bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
@@ -1070,6 +1126,8 @@ bool CombatSystem::TryFireRangedBullet(Monster& monster, const Tank& target,
 
 void CombatSystem::Reset()
 {
+    m_cage = {};
+    m_nextCageId = 1;
     m_shields.clear();
     m_shieldLastHitTicks.clear();
     m_pendingBursts.clear();

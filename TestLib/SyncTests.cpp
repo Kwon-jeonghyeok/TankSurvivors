@@ -273,6 +273,66 @@ namespace
 		Check(invalidLength == 0 && !invalidPayload, "NaN 크기는 인코딩하지 않음");
 	}
 
+
+	void TestCageEvents()
+	{
+		std::printf("\n[TCP] 케이지 생성·삭제\n");
+		CombatEvent events[3]{};
+		events[0].kind = CombatEventKind::BossSpawn;
+		events[0].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+		events[0].targetId = 7;
+		events[0].bossSpawn = { 2.0f, 100.0f, 200.0f };
+		CombatEvent& cage = events[1];
+		cage.kind = CombatEventKind::CageSpawn;
+		cage.targetType = static_cast<std::uint8_t>(EntityType::Cage);
+		cage.serverTick = 100;
+		cage.sourceId = 7;
+		cage.targetId = 9;
+		cage.pos[0] = -25.5f;
+		cage.pos[1] = 12.0f;
+		cage.pos[2] = 31.25f;
+		cage.value = 10.0f;
+		cage.cageSpawn.targetPlayerId = 2;
+		cage.cageSpawn.size[0] = 100.0f;
+		cage.cageSpawn.size[1] = 20.0f;
+		cage.cageSpawn.size[2] = 100.0f;
+		events[2] = cage;
+		events[2].kind = CombatEventKind::Despawn;
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int bytes = EncodeCombatEvents(events, 3, payload, sizeof(payload));
+		std::vector<CombatEvent> decoded;
+		const bool ok = DecodeCombatEvents(payload, bytes, decoded);
+		Check(bytes == 131 && ok && decoded.size() == 3,
+			"BossSpawn·CageSpawn·Despawn 혼합 본문은 131바이트");
+		Check(ok && decoded.size() == 3 && decoded[0].bossSpawn.hp == 100.0f &&
+			decoded[1].targetId == 9 && decoded[1].sourceId == 7 &&
+			decoded[1].cageSpawn.targetPlayerId == 2 && decoded[1].value == 10.0f &&
+			decoded[1].pos[0] == -25.5f && decoded[1].pos[1] == 12.0f &&
+			decoded[1].pos[2] == 31.25f && decoded[1].cageSpawn.size[0] == 100.0f &&
+			decoded[1].cageSpawn.size[1] == 20.0f && decoded[1].cageSpawn.size[2] == 100.0f &&
+			decoded[2].kind == CombatEventKind::Despawn && decoded[2].targetId == 9 &&
+			decoded[2].targetType == static_cast<std::uint8_t>(EntityType::Cage),
+			"케이지 ID·대상·중심·크기·지속 시간과 삭제 종류 유지");
+		std::vector<CombatEvent> bad;
+		Check(!DecodeCombatEvents(payload, bytes - 1, bad) && bad.empty(),
+			"케이지 혼합 본문이 잘리면 출력을 변경하지 않음");
+
+		CombatEvent batch[11];
+		for (CombatEvent& entry : batch)
+			entry = cage;
+		const int batchBytes = EncodeCombatEvents(batch, 10, payload, sizeof(payload));
+		std::vector<CombatEvent> cages;
+		Check(batchBytes == 501 && DecodeCombatEvents(payload, batchBytes, cages) && cages.size() == 10,
+			"CageSpawn 10개는 501바이트로 송수신");
+		Check(EncodeCombatEvents(batch, 11, payload, sizeof(payload)) == -1,
+			"CageSpawn 11개는 TCP 본문 제한으로 거절");
+		CombatEvent invalid = cage;
+		invalid.cageSpawn.size[0] = 0.0f;
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"잘못된 케이지 크기는 거절");
+	}
+
 }
 
 int RunSyncTests()
@@ -285,6 +345,7 @@ int RunSyncTests()
 	TestCombatEvents();
 	TestLobbyState();
 	TestBossState();
+	TestCageEvents();
 	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
 	return g_fail;
 }

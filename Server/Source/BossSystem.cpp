@@ -25,7 +25,7 @@ namespace
         20.0f,  // 점프 초기 속도
         -60.0f, // 중력
 
-        // 패턴 설정. 아직 구현하지 않은 감금은 사거리 0으로 비활성화한다.
+        // 패턴별 대기·준비·회복 시간과 사거리.
         {{
             //Throw
             {   
@@ -47,15 +47,22 @@ namespace
                 400.0f  // range
             },
 
-            //SummonCage
-            {}  
+            // SummonCage: 기존 로컬 Stage의 15초 주기를 기준으로 한다.
+            {
+                25.0f,  // cooldownSeconds
+                0.5f,   // windupSeconds
+                0.2f,   // activeSeconds
+                1.0f,   // recoverySeconds
+                0.0f,   // damage
+                400.0f  // range
+            }
         }},
 
         0.0f,   // 투척 속도
         30.0f,  // 얼음탄 속도 (기존 60의 절반)
         3.0f,   // 빙결 지속 시간 (초)
-        0.0f,   // 감금 지속 시간
-        {}      // 감금 영역 크기
+        10.0f,  // 감금 지속 시간 (초)
+        { 100.0f, 20.0f, 100.0f } // 감금 영역의 전체 폭·높이·깊이
     };
 
     constexpr float RAD_TO_DEG = 180.0f / 3.14159265f;

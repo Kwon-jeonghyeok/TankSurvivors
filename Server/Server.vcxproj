@@ -164,6 +164,7 @@
   <ItemGroup>
     <ClInclude Include="Source\Boss.h" />
     <ClInclude Include="Source\BossSystem.h" />
+    <ClInclude Include="Source\Cage.h" />
     <ClInclude Include="Source\GameServer.h" />
     <ClInclude Include="Source\ItemDrop.h" />
     <ClInclude Include="Source\ItemSystem.h" />

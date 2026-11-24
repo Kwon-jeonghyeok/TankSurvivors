@@ -40,6 +40,9 @@ struct TankDashState
 class Tank
 {
 public:
+    // 지형·감금 경계에 사용하는 탱크의 전체 충돌 폭·깊이.
+    static constexpr float COLLISION_WIDTH = 1.0f;
+    static constexpr float COLLISION_DEPTH = 2.0f;
     Tank(int playerId, float x, float y, float z, float yaw, float hp);
 
     // Accept the first input, then only newer sequence numbers.

@@ -46,8 +46,11 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     // 계획서 4장 서버 틱 순서: 이동 → 몬스터(스폰·AI) → 전투(명중·피해) → 드롭·획득 → 정리
     const std::size_t firstEvent = m_events.size();     // 이번 틱 사건의 시작 위치
 
+    // 만료된 케이지는 이동 경계를 검사하기 전에 제거한다.
+    m_combatSystem.UpdateCage(deltaSeconds, serverTick, m_events);
+
     //-------------------[movement update]-------------------
-    m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
+    m_movementSystem.Update(m_tanks, m_terrain, m_combatSystem.GetCage(), deltaSeconds);
 
     //-------------------[boss update]-------------------
     const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
@@ -176,13 +179,21 @@ void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
             created = m_combatSystem.TryCreateBossIceProjectile(request, config, serverTick, m_events);
             break;
         case BossAttackType::SummonCage:
-            created = m_combatSystem.TryCreateBossCage(request, config);
+        {
+            // 준비 시점의 좌표가 아닌 실제 생성 시점의 대상 주위에 놓는다.
+            BossAttackRequest cageRequest = request;
+            cageRequest.targetPos = target->GetState().pos;
+            cageRequest.targetPos[1] = m_terrain.GetHeight(
+                cageRequest.targetPos[0], cageRequest.targetPos[2]);
+            cageRequest.origin = cageRequest.targetPos;
+            created = m_combatSystem.TryCreateBossCage(cageRequest, config, serverTick, m_events);
             break;
+        }
         default:
             continue;
         }
 
-        // 객체가 실제로 생성되지 않았으면 실패를 남긴다. 감금 생성부는 아직 TODO다.
+        // 중복 생성이나 잘못된 설정으로 객체를 만들지 못했으면 실패를 남긴다.
         if (!created)
         {
             net::Log("ServerWorld", "보스 패턴 객체 생성 실패: bossId=%u type=%u tick=%u",

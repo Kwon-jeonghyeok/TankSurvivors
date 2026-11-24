@@ -90,6 +90,7 @@
   <ItemGroup>
     <ClCompile Include="Source\Boss.cpp" />
     <ClCompile Include="Source\BossRenderer.cpp" />
+    <ClCompile Include="Source\CageRenderer.cpp" />
     <ClCompile Include="Source\LocalBoss.cpp" />
     <ClCompile Include="Source\Bullet.cpp" />
     <ClCompile Include="Source\CameraMain.cpp" />
@@ -120,6 +121,8 @@
   <ItemGroup>
     <ClInclude Include="Source\Boss.h" />
     <ClInclude Include="Source\BossRenderer.h" />
+    <ClInclude Include="Source\Cage.h" />
+    <ClInclude Include="Source\CageRenderer.h" />
     <ClInclude Include="Source\LocalBoss.h" />
     <ClInclude Include="Source\Bullet.h" />
     <ClInclude Include="Source\CameraMain.h" />

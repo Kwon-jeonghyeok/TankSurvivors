@@ -40,6 +40,11 @@ bool SceneRenderer::Init()
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
 	}
+	if (!m_cageRenderer.Init("stage.obj"))
+	{
+		net::Log("SceneRenderer", "Cage renderer initialization failed");
+		ok = false;
+	}
 	if (!m_bossRenderer.Init("boss.obj"))
 	{
 		net::Log("SceneRenderer", "Boss renderer initialization failed");
@@ -67,6 +72,7 @@ bool SceneRenderer::Init()
 void SceneRenderer::Release()
 {
 	m_bossRenderer.Release();
+	m_cageRenderer.Release();
 	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.
 	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
 }
@@ -230,6 +236,14 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
+
+	// 반투명한 감금 벽은 하늘까지 그린 뒤에 겹친다. TCP 삭제 사건을 받으면 더 이상 그리지 않는다.
+	if (const WorldCage* cage = world.GetCage())
+	{
+		m_cageRenderer.Draw(
+			glm::vec3(cage->center[0], cage->center[1], cage->center[2]),
+			glm::vec3(cage->size[0], cage->size[1], cage->size[2]), "main");
+	}
 
 	lap(7);                                  // 하늘
 }

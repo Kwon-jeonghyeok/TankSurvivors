@@ -302,7 +302,8 @@ enum class EntityType : std::uint8_t
 	Boss,
 	Projectile,
 	Drop,
-	Item
+	Item,
+	Cage
 };
 
 class MsgEntityDisp : public MsgGeneral			

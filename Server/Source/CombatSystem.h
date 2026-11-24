@@ -11,6 +11,7 @@
 #include "Game/CollisionTypes.h"
 #include "Projectile.h"
 #include "RangedBullet.h"
+#include "Cage.h"
 
 class Tank;
 class Monster;
@@ -64,7 +65,11 @@ public:
     // 얼음탄을 생성하고 기존 EnemyFire 사건에 등록한다.
     bool TryCreateBossIceProjectile(const BossAttackRequest& request, const BossConfig& config,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
-    bool TryCreateBossCage(const BossAttackRequest& request, const BossConfig& config);
+    // targetPos는 생성 위치의 지면 좌표다. 기존 케이지가 있으면 생성하지 않는다.
+    bool TryCreateBossCage(const BossAttackRequest& request, const BossConfig& config,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+    // 이동 갱신 전에 호출해 만료된 감금 영역을 정리한다.
+    void UpdateCage(float deltaSeconds, std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     void Reset();   // 새 판: 포탄·ID 초기화
 
@@ -72,6 +77,7 @@ public:
 
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
     const std::vector<ShieldState>& GetShields() const { return m_shields; }
+    const CageState* GetCage() const { return m_cage.cageId != 0 ? &m_cage : nullptr; }
 
 private:
     bool SelectTarget(
@@ -85,6 +91,7 @@ private:
         const std::unordered_map<std::uint32_t, Monster>& monsters,
         const Boss* boss, std::array<float, 3>& outPosition) const;
 
+
     // 플레이어 포탄 한 발을 생성해 고유 ID를 부여하고 Fire 이벤트를 등록한다.
     void SpawnPlayerProjectile(const Tank& shooter, const CombatTarget& target,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
@@ -97,6 +104,7 @@ private:
 
     // 이번 틱의 탱크 위치를 기준으로 방패의 위치, 방향, 충돌박스를 갱신한다.
     void UpdateShieldPoses(const std::vector<Tank>& tanks, std::uint32_t serverTick);
+
 
     // 방패 OBB와 몬스터·보스의 구를 검사한다. 같은 소유자의 방패들은 타격 간격을 공유한다.
     void ResolveShieldHits(std::unordered_map<std::uint32_t, Monster>& monsters, Boss* boss,
@@ -156,4 +164,7 @@ private:
     std::vector<Projectile>     m_projectiles;
     std::vector<RangedBullet>   m_rangedBullets;
     std::uint32_t               m_nextProjectileId = 1;
+
+    CageState       m_cage{};
+    std::uint32_t   m_nextCageId = 1;
 };
