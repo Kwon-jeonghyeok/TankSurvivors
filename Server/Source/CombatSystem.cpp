@@ -521,7 +521,7 @@ void CombatSystem::ResolveShieldHits(
 
         ApplyDamage(*boss, SHIELD_DAMAGE);
         m_shieldLastHitTicks.insert_or_assign(hitKey, serverTick);
-        // 보스 HP·사망 통지는 후속 통신 단계에서 연결한다.
+        // 변경된 보스 HP는 틱 끝에 ServerWorld가 알린다.
     }
 }
 
@@ -588,7 +588,7 @@ void CombatSystem::ResolveHits(std::unordered_map<std::uint32_t, Monster>& monst
                 }
                 ApplyDamage(*boss, shot.damage);
 
-                // 보스 HP·사망 통지는 후속 작업. 명중한 포탄은 기존 사건으로 정리한다.
+                // 보스 HP는 틱 끝에 알리고, 명중한 포탄은 기존 사건으로 정리한다.
                 CombatEvent e = MakeEvent(CombatEventKind::Despawn, EntityType::Projectile, serverTick,
                     static_cast<std::uint32_t>(shot.ownerPlayerId), shot.projectileId, shot.pos);
                 e.projectileId = shot.projectileId;

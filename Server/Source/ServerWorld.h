@@ -91,6 +91,16 @@ private:
     std::unordered_map<PlayerId, SentPlayerStatus> m_sentStatus;
     void CollectPlayerStatusEvents(std::uint32_t serverTick);
 
+    // BossSpawn·BossHp로 마지막에 알린 값. 흡수와 피해를 모두 반영한 뒤 비교한다.
+    struct SentBossStatus
+    {
+        std::uint32_t bossId = 0;
+        float hp = 0.0f;
+        float maxHp = 0.0f;
+    };
+    SentBossStatus m_sentBossStatus{};
+    void CollectBossStatusEvents(std::uint32_t serverTick);
+
     // 보스 요청을 비우며 회수하고, 유효한 요청을 생성 담당 시스템에 전달한다.
     void ProcessBossAttackRequests(std::uint32_t serverTick);
 

@@ -230,6 +230,15 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 
 	}
 
+	case CombatEventKind::BossHp:
+		if (aboutBoss && m_boss && m_boss->GetBossId() == e.targetId)
+		{
+			// 증가한 HP가 기존 상한에 잘리지 않도록 최대 HP를 먼저 반영한다.
+			m_boss->SetMaxHp(e.bossHp.maxHp);
+			m_boss->SetHp(e.value);
+		}
+		break;
+
 	case CombatEventKind::CageSpawn:
 	{
 		if (!aboutCage || e.targetId == 0 || m_cage.cageId == e.targetId)

@@ -333,6 +333,66 @@ namespace
 			"잘못된 케이지 크기는 거절");
 	}
 
+
+	void TestBossHpEvents()
+	{
+		std::printf("\n[TCP] 보스 HP \n");
+		CombatEvent events[4]{};
+		CombatEvent& spawn = events[0];
+		spawn.kind = CombatEventKind::BossSpawn;
+		spawn.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+		spawn.targetId = 7;
+		spawn.bossSpawn = { 2.0f, 100.0f, 100.0f };
+		for (int i = 1; i < 4; ++i)
+		{
+			events[i].kind = CombatEventKind::BossHp;
+			events[i].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+			events[i].targetId = 7;
+			events[i].serverTick = 100 + i;
+			events[i].bossHp.maxHp = 250.75f;
+		}
+		events[1].value = 250.75f;
+		events[2].value = 127.5f;
+		events[3].value = 0.0f;
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int bytes = EncodeCombatEvents(events, 4, payload, sizeof(payload));
+		std::vector<CombatEvent> decoded;
+		const bool ok = DecodeCombatEvents(payload, bytes, decoded);
+		Check(bytes == 161 && ok && decoded.size() == 4 &&
+			decoded[0].bossSpawn.hp == 100.0f && decoded[1].value == 250.75f &&
+			decoded[2].value == 127.5f && decoded[3].value == 0.0f &&
+			decoded[3].targetId == 7 && decoded[3].serverTick == 103 &&
+			decoded[3].bossHp.maxHp == 250.75f,
+			"BossSpawn 뒤 성장·피해·HP 0을 순서대로 복원");
+		Check(GetCombatEventEncodedSize(CombatEventKind::BossHp) == 38,
+			"BossHp의 직렬화 크기는 38바이트");
+		std::vector<CombatEvent> unchanged(1, spawn);
+		Check(!DecodeCombatEvents(payload, bytes - 1, unchanged) &&
+			unchanged.size() == 1 && unchanged[0].kind == CombatEventKind::BossSpawn,
+			"최대 HP 필드가 잘리면 출력을 변경하지 않음");
+
+		CombatEvent batch[14];
+		for (CombatEvent& entry : batch)
+			entry = events[2];
+		Check(EncodeCombatEvents(batch, 13, payload, sizeof(payload)) == 495 &&
+			EncodeCombatEvents(batch, 14, payload, sizeof(payload)) == -1,
+			"BossHp 13개는 허용하고 14개는 TCP 본문 제한으로 거절");
+		CombatEvent invalid = events[2];
+		invalid.value = invalid.bossHp.maxHp + 1.0f;
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"최대 HP보다 큰 현재 HP는 거절");
+		invalid = events[2];
+		invalid.bossHp.maxHp = std::numeric_limits<float>::quiet_NaN();
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"NaN 최대 HP는 거절");
+		const int hpBytes = EncodeCombatEvents(&events[2], 1, payload, sizeof(payload));
+		if (hpBytes == 39)
+			std::memset(payload + 1 + COMBAT_EVENT_SIZE, 0, BOSS_HP_EXTRA_SIZE);
+		Check(hpBytes == 39 && !DecodeCombatEvents(payload, hpBytes, unchanged) && unchanged.size() == 1,
+			"수신한 최대 HP가 0이면 거절");
+	}
+
 }
 
 int RunSyncTests()
@@ -346,6 +406,7 @@ int RunSyncTests()
 	TestLobbyState();
 	TestBossState();
 	TestCageEvents();
+	TestBossHpEvents();
 	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
 	return g_fail;
 }

@@ -37,6 +37,13 @@ namespace
 		return true;
 	}
 
+    bool IsValidBossHp(const CombatEvent& e)
+    {
+        return e.targetType == static_cast<std::uint8_t>(EntityType::Boss) &&
+            e.targetId != 0 && std::isfinite(e.value) && e.value >= 0.0f &&
+            std::isfinite(e.bossHp.maxHp) && e.bossHp.maxHp > 0.0f &&
+            e.value <= e.bossHp.maxHp;
+    }
 }
 
 int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap)
@@ -51,7 +58,8 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 	{
 		const CombatEvent& e = events[i];
 		if ((e.kind == CombatEventKind::BossSpawn && !IsValidBossSpawn(e)) ||
-			(e.kind == CombatEventKind::CageSpawn && !IsValidCageSpawn(e)))
+			(e.kind == CombatEventKind::CageSpawn && !IsValidCageSpawn(e)) ||
+			(e.kind == CombatEventKind::BossHp && !IsValidBossHp(e)))
 			return -1;
 		w.WriteU8(static_cast<std::uint8_t>(e.kind));
 		w.WriteU8(e.targetType);
@@ -74,6 +82,10 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 			w.WriteU32(e.cageSpawn.targetPlayerId);
 			for (float size : e.cageSpawn.size)
 				w.WriteF32(size);
+		}
+		else if (e.kind == CombatEventKind::BossHp)
+		{
+			w.WriteF32(e.bossHp.maxHp);
 		}
 	}
 	return w.Ok() ? w.Size() : -1;
@@ -125,6 +137,12 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 			for (float& size : e.cageSpawn.size)
 				r.ReadF32(size);
 			if (!r.Ok() || !IsValidCageSpawn(e))
+				return false;
+		}
+		else if (e.kind == CombatEventKind::BossHp)
+		{
+			r.ReadF32(e.bossHp.maxHp);
+			if (!r.Ok() || !IsValidBossHp(e))
 				return false;
 		}
 		decoded.push_back(e);

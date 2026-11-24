@@ -128,11 +128,13 @@ enum class CombatEventKind : std::uint8_t
 	PlayerHeal,			// targetType=Player, target=playerId, source=치유를 발동시킨 플레이어 ID, value=현재 HP
 	PlayerRevive,		// targetType=Player, target=playerId, value=현재 HP
 	PlayerBuff,			// targetType=Player, target=playerId, value=버프 지속시간
-	CageSpawn           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
+
+	CageSpawn,           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
+	BossHp              // target=보스 ID, value=현재 HP, bossHp=최대 HP
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::CageSpawn;
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::BossHp;
 
 // BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
 struct BossSpawnData
@@ -149,6 +151,12 @@ struct CageSpawnData
 	float size[3]{}; // 전체 폭·높이·깊이
 };
 
+// BossHp의 추가 본문. 현재 HP는 기본 value에 담는다.
+struct BossHpData
+{
+	float maxHp = 0.0f;
+};
+
 struct CombatEvent
 {
 	CombatEventKind kind = CombatEventKind::None;
@@ -161,6 +169,7 @@ struct CombatEvent
 	float           pos[3]{};            // 사건 위치
 	BossSpawnData   bossSpawn{};         // BossSpawn일 때만 직렬화
 	CageSpawnData   cageSpawn{};         // CageSpawn일 때만 직렬화
+	BossHpData      bossHp{};            // BossHp일 때만 직렬화
 };
 
 enum UpgradeType : std::uint8_t

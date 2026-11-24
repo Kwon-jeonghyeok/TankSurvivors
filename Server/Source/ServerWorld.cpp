@@ -71,6 +71,8 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
         e.bossSpawn.hp = state.hp;
         e.bossSpawn.maxHp = state.maxHp;
         m_events.push_back(e);
+        // 생성 사건에 담은 HP를 기준으로 삼아 동일한 값의 중복 송신을 피한다.
+        m_sentBossStatus = { state.bossId, state.hp, state.maxHp };
     }
     ProcessBossAttackRequests(serverTick);
 
@@ -98,6 +100,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     m_progressionSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
     RemoveDeadMonsters();
     CollectPlayerStatusEvents(serverTick);      // [11/20] 최대 HP·대시 충전이 바뀌었으면 알림
+    CollectBossStatusEvents(serverTick);
 }
 
 // [11/20] 최대 HP·대시 충전이 바뀐 플레이어만 사건으로 알린다 (클라 HP 바·대시 충전 표시용)
@@ -141,6 +144,35 @@ void ServerWorld::CollectPlayerStatusEvents(std::uint32_t serverTick)
             sent.dashMaxCharges = maxCharges;
         }
     }
+}
+
+void ServerWorld::CollectBossStatusEvents(std::uint32_t serverTick)
+{
+    if (!m_boss)
+    {
+        m_sentBossStatus = {};
+        return;
+    }
+
+    const BossState& state = m_boss->GetState();
+    if (state.bossId == m_sentBossStatus.bossId &&
+        state.hp == m_sentBossStatus.hp && state.maxHp == m_sentBossStatus.maxHp)
+    {
+        return;
+    }
+
+    // HP 0도 보내 클라이언트의 생존 상태를 갱신한다.
+    CombatEvent e{};
+    e.kind = CombatEventKind::BossHp;
+    e.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+    e.serverTick = serverTick;
+    e.targetId = state.bossId;
+    e.value = state.hp;
+    e.bossHp.maxHp = state.maxHp;
+    for (int i = 0; i < 3; ++i)
+        e.pos[i] = state.pos[i];
+    m_events.push_back(e);
+    m_sentBossStatus = { state.bossId, state.hp, state.maxHp };
 }
 
 void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
@@ -343,6 +375,7 @@ void ServerWorld::Reset()
 
     m_events.clear();
     m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
+    m_sentBossStatus = {};
 
     // 각 시스템의 시간·ID·예약·보관 목록을 초기화한다.
     m_monsterSystem.Reset();
