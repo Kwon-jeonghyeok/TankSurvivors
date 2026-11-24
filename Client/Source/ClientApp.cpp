@@ -23,7 +23,7 @@
 #include "CameraMain.h"
 #include "Bullet.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Stage.h"
 #include "Ice.h"
 #include "UserInterface.h"
@@ -299,11 +299,11 @@ void ClientApp::DrawPlay()
 	}
 
 	// 3. 인게임 UI 그리기
-	if (myTank && !myBoss) {
+	if (myTank && !m_world.GetBoss()) {
 		DrawInGameUI(inGameTime, myHp, myMaxHp, 0, 0, SCR_WIDTH, SCR_HEIGHT);
 	}
-	else if (myTank && myBoss) {
-		DrawInGameUI(inGameTime, myHp, myMaxHp, myBoss->GetBossHP(), myBoss->GetBossMaxHP(), SCR_WIDTH, SCR_HEIGHT);
+	else if (myTank && m_world.GetBoss()) {
+		DrawInGameUI(inGameTime, myHp, myMaxHp, m_world.GetBoss()->GetHp(), m_world.GetBoss()->GetMaxHp(), SCR_WIDTH, SCR_HEIGHT);
 	}
 	if (netRound && myTank && me) {          // [11/17] 내 경험치 바 (서버 값)
 		DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
@@ -705,41 +705,41 @@ void ClientApp::UpdatePlay()
 	}
 	if (myMainCamera) myMainCamera->UpdateVectors();
 
-	if (gAssembleActive && gAssembleTime) {
-		for (auto r : myMonsters) {
-			if (r->IsAtOrigin()) {
-				r->SetDestroyed(true);
-				gAssembleCount += 1;
-				// 처음으로 기본 몬스터가 원점에 도달한 경우
-				// boss 몬스터를 생성
-				if (gAssembleCount == 1 && myBoss == nullptr) {
-					CreateBoss();
-				}
-			}
-		}
+	//if (gAssembleActive && gAssembleTime) {
+	//	for (auto r : myMonsters) {
+	//		if (r->IsAtOrigin()) {
+	//			r->SetDestroyed(true);
+	//			gAssembleCount += 1;
+	//			// 처음으로 기본 몬스터가 원점에 도달한 경우
+	//			// boss 몬스터를 생성
+	//			if (gAssembleCount == 1 && myBoss == nullptr) {
+	//				CreateBoss();
+	//			}
+	//		}
+	//	}
 
-		if (gAssembleCount >= 1 && myBoss != nullptr) {
-			myBoss->IncreaseSize(gAssembleCount);
-		}
+	//	if (gAssembleCount >= 1 && myBoss != nullptr) {
+	//		myBoss->IncreaseSize(gAssembleCount);
+	//	}
 
-		if (myMonsters.empty()) {
-			gAssembleActive = false;
-			// std::cout << "### All assembled ###" << std::endl;
-			std::cout << "basic monster count : " << gAssembleCount << std::endl;
-		}
-	}
+	//	if (myMonsters.empty()) {
+	//		gAssembleActive = false;
+	//		// std::cout << "### All assembled ###" << std::endl;
+	//		std::cout << "basic monster count : " << gAssembleCount << std::endl;
+	//	}
+	//}
 
 	RemoveDestroyed(myBullets);
 	RemoveDestroyed(myMonsters);
 	RemoveDestroyed(myIces);
-	if (myBoss) {
-		if (myBoss->GetDestroyed()) {
-			delete myBoss;
-			myBoss = nullptr;
-			m_currentScene = SceneState::Clear;
-			glutSetCursor(GLUT_CURSOR_INHERIT);
-		}
-	}
+	//if (myBoss) {
+	//	if (myBoss->GetDestroyed()) {
+	//		delete myBoss;
+	//		myBoss = nullptr;
+	//		m_currentScene = SceneState::Clear;
+	//		glutSetCursor(GLUT_CURSOR_INHERIT);
+	//	}
+	//}
 	//[11/18] 선택지 UI 업데이트. 최적화 필요.
 	if (myTank&&m_uActive&&m_uVisualType>=selanim_select1)
 	{

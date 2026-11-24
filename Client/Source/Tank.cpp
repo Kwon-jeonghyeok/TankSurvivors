@@ -16,7 +16,7 @@
 #include "LocalMonster.h"
 #include "Bullet.h"
 #include "Stage.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Game/GameTypes.h"
 
 Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera) {

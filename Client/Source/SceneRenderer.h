@@ -4,6 +4,8 @@
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 #include "RangedBulletRenderer.h"
+#include "BossRenderer.h"
+#include "CageRenderer.h"
 #include "ShieldRenderer.h"
 #include "ItemRenderer.h"
 
@@ -61,6 +63,8 @@ private:
 	RangedBulletRenderer m_rangedBulletRenderer;        // 원거리 탄 ([11/24] enemy_bullet.obj)
 	RangedBulletRenderer m_xpOrbRenderer;               // [11/24] 경험치 결정 (xp_orb.obj, 예전에는 원거리 탄 모델을 같이 씀)
 	ShieldRenderer       m_shieldRenderer;
+	BossRenderer         m_bossRenderer;
+	CageRenderer         m_cageRenderer;
 	ItemRenderer		 m_ItemRenderer[3];
 
 	// [11/17] 구간별 그리기 시간 측정 (지형·탱크·몬스터·탄·구슬·포탄·파티클·보스·스테이지·하늘·UI)

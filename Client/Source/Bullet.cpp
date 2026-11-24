@@ -13,7 +13,7 @@
 #include "CameraMain.h"
 #include "Bullet.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 
 // 탱크가 attack 시에 생성자 호출
 Bullet::Bullet(Model* model, LocalMonster* target, glm::vec3 loc, float attack)

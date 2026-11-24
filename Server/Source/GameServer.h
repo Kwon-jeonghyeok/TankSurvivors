@@ -27,6 +27,7 @@ private:
 	void BroadcastMonsters(const std::vector<RoundUdpTarget>& targets);	// 몬스터 상태를 참가자 전원에게 UDP 로
 	void BroadcastEvents(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastLobbyState();			// [11/15] 로비 참가자·준비 상태를 참가자 전원에게 TCP 로 (입장·준비·퇴장 때)	// [11/15] 이번 틱 전투·생성·삭제 사건을 참가자 전원에게 TCP 로 (14개씩 묶음)
+	void BroadcastBoss(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastRangedBullet(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastShieldState(const std::vector<RoundUdpTarget>& targets);
 
@@ -63,5 +64,6 @@ private:
 	std::uint32_t m_serverTick = 0;		// 판이 진행된 틱 수 (POSE 의 serverTick)
 	std::uint32_t m_poseSeq = 0;		// 서버 → 클라 UDP 헤더 seq
 	std::uint32_t m_monsterSeq = 0;
+	std::uint32_t m_bossSeq = 0;
 	std::uint32_t m_projectileSeq = 0;
 };

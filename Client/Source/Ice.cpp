@@ -13,7 +13,7 @@
 #include "CameraMain.h"
 #include "Ice.h"
 #include "Tank.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 
 Ice::Ice(Model* model, Tank* target, glm::vec3 loc)
 	: VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {

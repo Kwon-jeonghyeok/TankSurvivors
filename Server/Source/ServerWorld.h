@@ -21,6 +21,7 @@ public:
     std::uint32_t GetTerrainSeed() const { return m_terrain.GetSeed(); }
     const std::vector<Tank>& GetTanks() const { return m_tanks; }
     const std::unordered_map<std::uint32_t, Monster>& GetMonsters() const { return m_monsters; }
+    const Boss* GetBoss() const { return m_boss.get(); }
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_combatSystem.GetRangedBullets(); }
     const std::vector<ShieldState>& GetShields() const { return m_combatSystem.GetShields(); }
 
@@ -66,10 +67,12 @@ private:
     Terrain                 m_terrain;
     std::vector<Tank>       m_tanks;
     std::unordered_map<std::uint32_t, Monster> m_monsters;
+    std::unique_ptr<Boss>   m_boss;
 
     // 시스템 ==============================
     MovementSystem  m_movementSystem;
     MonsterSystem   m_monsterSystem;
+    BossSystem      m_bossSystem;
     CombatSystem    m_combatSystem;
     PickupSystem        m_pickupSystem;         // [11/17] 경험치구 생성·획득 판정
     ProgressionSystem   m_progressionSystem;    // [11/17] 경험치 지급·레벨
@@ -87,6 +90,19 @@ private:
     };
     std::unordered_map<PlayerId, SentPlayerStatus> m_sentStatus;
     void CollectPlayerStatusEvents(std::uint32_t serverTick);
+
+    // BossSpawn·BossHp로 마지막에 알린 값. 흡수와 피해를 모두 반영한 뒤 비교한다.
+    struct SentBossStatus
+    {
+        std::uint32_t bossId = 0;
+        float hp = 0.0f;
+        float maxHp = 0.0f;
+    };
+    SentBossStatus m_sentBossStatus{};
+    void CollectBossStatusEvents(std::uint32_t serverTick);
+
+    // 보스 요청을 비우며 회수하고, 유효한 요청을 생성 담당 시스템에 전달한다.
+    void ProcessBossAttackRequests(std::uint32_t serverTick);
 
     void RemoveDeadMonsters();      // 처치된 몬스터를 목록에서 지운다 (MonsterKill 사건은 이미 기록됨)
     // [11/17] m_events[firstEvent..] 중 MonsterKill 마다 그 자리에 경험치구 생성 (몬스터를 지우기 전에 호출: 종류 확인)

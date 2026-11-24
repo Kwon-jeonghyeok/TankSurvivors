@@ -18,6 +18,8 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
 	m_monsters.clear();
+	m_boss.reset();
+	m_cage = {};
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();
@@ -109,6 +111,14 @@ bool ClientWorld::ApplyMonsterPose(
 	return CreateMonster(pose) != nullptr;
 }
 
+bool ClientWorld::ApplyBossPose(const BossPose& pose)
+{
+	if (!HasRound() || !m_boss || m_boss->GetBossId() != pose.bossId)
+		return false;
+
+	return m_boss->ApplyPose(pose);
+}
+
 void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 	const std::array<float, 3>& pos)
 {
@@ -184,6 +194,8 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		return;
 
 	const std::uint64_t now = GetTickCount64();
+	const bool aboutCage = (e.targetType == static_cast<std::uint8_t>(EntityType::Cage));
+	const bool aboutBoss = (e.targetType == static_cast<std::uint8_t>(EntityType::Boss));
 	const bool aboutMonster = (e.targetType == static_cast<std::uint8_t>(EntityType::Monster));
 	const bool aboutPlayer = (e.targetType == static_cast<std::uint8_t>(EntityType::Player));
 	const bool aboutProjectile = (e.targetType == static_cast<std::uint8_t>(EntityType::Projectile));
@@ -202,6 +214,52 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 			CreateMonster(pose);
 		}
 		break;
+
+	case CombatEventKind::BossSpawn:
+	{
+		// 동일한 생성 사건을 다시 받아도 이후의 상태를 초기값으로 되돌리지 않는다.
+		if (!aboutBoss || e.targetId == 0 || (m_boss && m_boss->GetBossId() == e.targetId))
+			break;
+
+		const std::array<float, 3> spawnPos{ e.pos[0], e.pos[1], e.pos[2] };
+		m_boss = std::make_unique<Boss>(e.targetId, e.serverTick, spawnPos, e.bossSpawn);
+		net::Log("ClientWorld", "보스 생성 수신: bossId=%u pos=(%.2f, %.2f, %.2f) size=%.2f hp=%.0f/%.0f",
+			m_boss->GetBossId(), spawnPos[0], spawnPos[1], spawnPos[2],
+			m_boss->GetSize(), m_boss->GetHp(), m_boss->GetMaxHp());
+		break;
+
+	}
+
+	case CombatEventKind::BossHp:
+		if (aboutBoss && m_boss && m_boss->GetBossId() == e.targetId)
+		{
+			// 증가한 HP가 기존 상한에 잘리지 않도록 최대 HP를 먼저 반영한다.
+			m_boss->SetMaxHp(e.bossHp.maxHp);
+			m_boss->SetHp(e.value);
+		}
+		break;
+
+	case CombatEventKind::CageSpawn:
+	{
+		if (!aboutCage || e.targetId == 0 || m_cage.cageId == e.targetId)
+			break;
+
+		WorldCage cage{};
+		cage.cageId = e.targetId;
+		cage.ownerBossId = e.sourceId;
+		cage.targetPlayerId = e.cageSpawn.targetPlayerId;
+		cage.serverTick = e.serverTick;
+		for (int i = 0; i < 3; ++i)
+		{
+			cage.center[i] = e.pos[i];
+			cage.size[i] = e.cageSpawn.size[i];
+		}
+		cage.durationSeconds = e.value;
+		m_cage = cage;
+		net::Log("ClientWorld", "케이지 생성 수신: cageId=%u targetPlayerId=%u duration=%.1f",
+			cage.cageId, cage.targetPlayerId, cage.durationSeconds);
+		break;
+	}
 
 	case CombatEventKind::MonsterHit:
 		if (aboutMonster) {
@@ -225,6 +283,11 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		if (aboutMonster) {
 			m_monsters.erase(e.targetId);               // Monster 소멸자가 모델·GL 자원 해제
 			m_removedMonsterIds.insert(e.targetId);
+		}
+		else if (e.kind == CombatEventKind::Despawn && aboutCage && m_cage.cageId == e.targetId)
+		{
+			m_cage = {};
+			net::Log("ClientWorld", "케이지 삭제 수신: cageId=%u", e.targetId);
 		}
 		else if (e.kind == CombatEventKind::Despawn && aboutProjectile) {
 			m_rangedBullets.erase(e.targetId);
@@ -389,6 +452,9 @@ void ClientWorld::Interpolate()
 	for (auto& entry : m_shields)
 		entry.second.Interpolate(renderTick);
 
+	if (m_boss)
+		m_boss->Interpolate(renderTick);
+
 	if (HasRound() && m_clock.Valid())
 		OnFrameStats(nowMs, localStarved);
 }
@@ -453,6 +519,8 @@ void ClientWorld::Clear()
 	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
 	m_players.clear();
 	m_monsters.clear();
+	m_boss.reset();
+	m_cage = {};
 	m_removedMonsterIds.clear();
 	m_shields.clear();
 	m_lastShieldTick.reset();

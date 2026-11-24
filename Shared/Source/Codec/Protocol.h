@@ -302,7 +302,8 @@ enum class EntityType : std::uint8_t
 	Boss,
 	Projectile,
 	Drop,
-	Item
+	Item,
+	Cage
 };
 
 class MsgEntityDisp : public MsgGeneral			
@@ -335,8 +336,13 @@ public:
 	DashPhase m_DashPhase = DashPhase::None;
 };
 
-class MsgBossDisp :public MsgEntityDisp						//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
+// [u32 tick][u32 bossId][f32 x/y/z][f32 yaw][u8 EntityType][f32 size]
+constexpr int BOSS_STATE_PAYLOAD_SIZE = 29;
+
+class MsgBossDisp : public MsgEntityDisp // 서버 → 클라이언트, 본문 29바이트
 {
+public:
+    float m_Size = 1.0f;
 };
 
 class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라

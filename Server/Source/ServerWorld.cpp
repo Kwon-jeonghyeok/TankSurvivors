@@ -1,4 +1,5 @@
-﻿#include <cstddef>
+﻿#include <algorithm>
+#include <cstddef>
 
 #include "ServerWorld.h"
 #include "Game/GameTypes.h"
@@ -12,15 +13,8 @@ void ServerWorld::PrepareRound(
 {
     m_tanks.reserve(playerIds.size());
     m_terrain.Generate(terrainSeed);
-    m_tanks.clear();
 
-    // [11/15] 이전 판의 몬스터·포탄·사건을 비운다 (몬스터 ID 도 1부터 다시)
-    m_monsters.clear();
-    m_events.clear();
-    m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
-    m_monsterSystem.Reset();
-    m_combatSystem.Reset();
-    m_pickupSystem.Reset();     // [11/17] 이전 판 경험치구
+    Reset();
 
     constexpr float SPAWN_SPACING = 4.0f;
     constexpr float SPAWN_Z = 0.0f;
@@ -52,9 +46,49 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     // 계획서 4장 서버 틱 순서: 이동 → 몬스터(스폰·AI) → 전투(명중·피해) → 드롭·획득 → 정리
     const std::size_t firstEvent = m_events.size();     // 이번 틱 사건의 시작 위치
 
-    m_movementSystem.Update(m_tanks, m_terrain, deltaSeconds);
-    m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
-    m_combatSystem.Update(m_tanks, m_monsters, m_terrain, deltaSeconds, serverTick, m_events);
+    // 만료된 케이지는 이동 경계를 검사하기 전에 제거한다.
+    m_combatSystem.UpdateCage(deltaSeconds, serverTick, m_events);
+
+    //-------------------[movement update]-------------------
+    m_movementSystem.Update(m_tanks, m_terrain, m_combatSystem.GetCage(), deltaSeconds);
+
+    //-------------------[boss update]-------------------
+    const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
+    const std::uint32_t previousBossId = m_boss ? m_boss->GetBossId() : 0;
+    m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
+    // 새 보스가 생성된 틱에만 TCP 생성 사건을 남긴다.
+    if (m_boss && m_boss->IsAlive() && m_boss->GetBossId() != previousBossId)
+    {
+        const BossState& state = m_boss->GetState();
+        CombatEvent e{};
+        e.kind = CombatEventKind::BossSpawn;
+        e.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+        e.serverTick = serverTick;
+        e.targetId = state.bossId;
+        for (int i = 0; i < 3; ++i)
+            e.pos[i] = state.pos[i];
+        e.bossSpawn.size = state.size;
+        e.bossSpawn.hp = state.hp;
+        e.bossSpawn.maxHp = state.maxHp;
+        m_events.push_back(e);
+        // 생성 사건에 담은 HP를 기준으로 삼아 동일한 값의 중복 송신을 피한다.
+        m_sentBossStatus = { state.bossId, state.hp, state.maxHp };
+    }
+    ProcessBossAttackRequests(serverTick);
+
+    //-------------------[monster update]-------------------
+    const BossEncounterPhase currentPhase = m_bossSystem.GetPhase();
+    const bool allowSpawn = (currentPhase == BossEncounterPhase::Waiting);
+    const bool allowAI = (currentPhase == BossEncounterPhase::Waiting ||
+                        (previousPhase == BossEncounterPhase::Fighting &&
+                        currentPhase == BossEncounterPhase::Fighting));
+    m_monsterSystem.Update(m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events,
+        allowSpawn, allowAI);
+
+    //-------------------[combat update]-------------------
+    m_combatSystem.Update(m_tanks, m_monsters, m_boss.get(), m_terrain, deltaSeconds, serverTick, m_events);
+
+    //-------------------[item update]-------------------
     m_itemSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
 
     // [11/17] 이번 틱 처치 → 경험치구 생성, 그다음 획득 판정 (이동이 끝난 위치 기준)      [11/21] 아이템 생성/획득 판정 추가
@@ -66,6 +100,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     m_progressionSystem.Update(m_tanks, deltaSeconds, serverTick, m_events);
     RemoveDeadMonsters();
     CollectPlayerStatusEvents(serverTick);      // [11/20] 최대 HP·대시 충전이 바뀌었으면 알림
+    CollectBossStatusEvents(serverTick);
 }
 
 // [11/20] 최대 HP·대시 충전이 바뀐 플레이어만 사건으로 알린다 (클라 HP 바·대시 충전 표시용)
@@ -111,12 +146,102 @@ void ServerWorld::CollectPlayerStatusEvents(std::uint32_t serverTick)
     }
 }
 
+void ServerWorld::CollectBossStatusEvents(std::uint32_t serverTick)
+{
+    if (!m_boss)
+    {
+        m_sentBossStatus = {};
+        return;
+    }
+
+    const BossState& state = m_boss->GetState();
+    if (state.bossId == m_sentBossStatus.bossId &&
+        state.hp == m_sentBossStatus.hp && state.maxHp == m_sentBossStatus.maxHp)
+    {
+        return;
+    }
+
+    // HP 0도 보내 클라이언트의 생존 상태를 갱신한다.
+    CombatEvent e{};
+    e.kind = CombatEventKind::BossHp;
+    e.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+    e.serverTick = serverTick;
+    e.targetId = state.bossId;
+    e.value = state.hp;
+    e.bossHp.maxHp = state.maxHp;
+    for (int i = 0; i < 3; ++i)
+        e.pos[i] = state.pos[i];
+    m_events.push_back(e);
+    m_sentBossStatus = { state.bossId, state.hp, state.maxHp };
+}
+
+void ServerWorld::ProcessBossAttackRequests(std::uint32_t serverTick)
+{
+    // TakeAttackRequests()는 추가 방식이므로 매번 빈 목록으로 받는다.
+    std::vector<BossAttackRequest> requests;
+    m_bossSystem.TakeAttackRequests(requests);
+    if (requests.empty() || !m_boss || !m_boss->IsAlive() ||
+        m_bossSystem.GetPhase() != BossEncounterPhase::Fighting)
+    {
+        return;
+    }
+
+    const BossConfig& config = m_boss->GetConfig();
+    for (const BossAttackRequest& request : requests)
+    {
+        if (request.bossId != m_boss->GetBossId())
+            continue;
+
+        const auto target = std::find_if(m_tanks.begin(), m_tanks.end(), [&](const Tank& tank)
+        {
+            return tank.GetPlayerId() == request.targetPlayerId && tank.IsAlive();
+        });
+        if (target == m_tanks.end())
+            continue;
+
+        bool created = false;
+        switch (request.type)
+        {
+        case BossAttackType::Throw:
+            created = m_monsterSystem.TrySpawnThrownMonster(
+                request, config, m_monsters, m_terrain,
+                serverTick, m_events);
+            break;
+        case BossAttackType::Freeze:
+            created = m_combatSystem.TryCreateBossIceProjectile(request, config, serverTick, m_events);
+            break;
+        case BossAttackType::SummonCage:
+        {
+            // 준비 시점의 좌표가 아닌 실제 생성 시점의 대상 주위에 놓는다.
+            BossAttackRequest cageRequest = request;
+            cageRequest.targetPos = target->GetState().pos;
+            cageRequest.targetPos[1] = m_terrain.GetHeight(
+                cageRequest.targetPos[0], cageRequest.targetPos[2]);
+            cageRequest.origin = cageRequest.targetPos;
+            created = m_combatSystem.TryCreateBossCage(cageRequest, config, serverTick, m_events);
+            break;
+        }
+        default:
+            continue;
+        }
+
+        // 중복 생성이나 잘못된 설정으로 객체를 만들지 못했으면 실패를 남긴다.
+        if (!created)
+        {
+            net::Log("ServerWorld", "보스 패턴 객체 생성 실패: bossId=%u type=%u tick=%u",
+                static_cast<unsigned int>(request.bossId),
+                static_cast<unsigned int>(request.type),
+                static_cast<unsigned int>(serverTick));
+        }
+    }
+}
+
 bool ServerWorld::TryFire(PlayerId playerId, std::uint32_t serverTick)
 {
     for (Tank& tank : m_tanks)
     {
         if (tank.GetPlayerId() == playerId)
-            return m_combatSystem.TryFire(tank, m_monsters, serverTick, m_events);
+            return m_combatSystem.TryFire(tank, m_monsters, m_boss.get(), serverTick, m_events);
     }
     return false;
 }
@@ -243,7 +368,21 @@ void ServerWorld::DebugKillAllMonsters(std::uint32_t serverTick)
 
 void ServerWorld::Reset()
 {
+    // 이번 라운드의 객체와 사건을 정리한다.
+    m_tanks.clear();
+    m_monsters.clear();
+    m_boss.reset();
 
+    m_events.clear();
+    m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
+    m_sentBossStatus = {};
+
+    // 각 시스템의 시간·ID·예약·보관 목록을 초기화한다.
+    m_monsterSystem.Reset();
+    m_bossSystem.Reset();
+    m_combatSystem.Reset();
+    m_pickupSystem.Reset();
+    m_itemSystem.Reset();
 }
 
 bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq)

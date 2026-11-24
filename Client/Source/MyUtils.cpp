@@ -21,7 +21,7 @@
 #include "MyStruct.h"
 #include "Tank.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Stage.h"
 #include "Ice.h"
 
@@ -453,7 +453,7 @@ void CreateBoss() {
 	}
 	Model* bossModel = new Model;
 	read_obj_file("boss.obj", bossModel);
-	myBoss = new Boss(bossModel, myTank, glm::vec3(0, 0, 0));
+	myBoss = new LocalBoss(bossModel, myTank, glm::vec3(0, 0, 0));
 }
 void CreateStage(glm::vec3 initLoc) {
 	Model* stageModel = new Model;

@@ -5,15 +5,17 @@
 #include "MovementSystem.h"
 #include "Tank.h"
 #include "Terrain.h"
+#include "Cage.h"
 
 namespace
 {
     // 일반 이동과 대시에서 같은 탱크 충돌 크기를 사용한다.
-    constexpr float TANK_WIDTH = 1.0f;
-    constexpr float TANK_DEPTH = 2.0f;
+    constexpr float TANK_WIDTH = Tank::COLLISION_WIDTH;
+    constexpr float TANK_DEPTH = Tank::COLLISION_DEPTH;
 }
 
-void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds)
+void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain,
+    const CageState* cage, float deltaSeconds)
 {
     if (deltaSeconds <= 0.0f)
         return;
@@ -24,17 +26,41 @@ void MovementSystem::Update(std::vector<Tank>& tanks, const Terrain& terrain, fl
         {
             if (tank.IsDashing())
                 EndDash(tank);
-            continue;
         }
-        MoveTank(tank, terrain, deltaSeconds);
+        else
+        {
+            MoveTank(tank, terrain, cage, deltaSeconds);
+            UpdateDash(tank, deltaSeconds);
+        }
+        // 이 틱의 이동을 제한한 뒤 시간을 줄여 짧은 빙결도 무시되지 않게 한다.
+        tank.SetFreezeDuration(tank.GetFreezeDuration() - deltaSeconds);
+    }
+}
+
+void MovementSystem::UpdateDash(Tank& tank, float deltaSeconds)
+{
+    TankDashState& dash = tank.GetDashState();
+
+    if (dash.active || dash.charges == tank.GetMaxDashCharges()) // Dash 풀차징
+    {
+        return;
+    }
+    
+    dash.cooldownRemainingSeconds -= deltaSeconds;
+
+    // 쿨 돌면 -> 충전 + 쿨 타임 재설정
+    if (dash.cooldownRemainingSeconds <= 0.0f)
+    {
+        ++dash.charges;
+        dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
     }
 }
 
 bool MovementSystem::TryStartDash(Tank& tank)
 {
     TankDashState& dash = tank.GetDashState();
-    if (!tank.IsAlive() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
-        dash.active || dash.cooldownRemainingSeconds > 0.0f)
+    if (!tank.IsAlive() || tank.IsFrozen() || tank.GetDashLevel() == 0 || dash.charges <= 0 ||
+        dash.active /*|| dash.cooldownRemainingSeconds > 0.0f*/)
     {
         return false;
     }
@@ -52,7 +78,7 @@ bool MovementSystem::TryStartDash(Tank& tank)
 
 bool MovementSystem::TryStartJump(Tank& tank)
 {
-    if (!tank.IsGrounded() || tank.IsDashing())
+    if (!tank.IsGrounded() || tank.IsDashing() || tank.IsFrozen())
         return false;
 
     constexpr float JUMP_SPEED = 20.0f;
@@ -61,7 +87,7 @@ bool MovementSystem::TryStartJump(Tank& tank)
     return true;
 }
 
-void MovementSystem::MoveDash(Tank& tank, const Terrain& terrain, float deltaSeconds)
+void MovementSystem::MoveDash(Tank& tank, const Terrain& terrain, const CageState* cage, float deltaSeconds)
 {
     constexpr float COLLISION_SAMPLE_STEP = Terrain::BLOCK_SIZE * 0.25f;
 
@@ -79,7 +105,8 @@ void MovementSystem::MoveDash(Tank& tank, const Terrain& terrain, float deltaSec
         const float distance = step * (static_cast<float>(i) / sampleCount);
         const float nextX = start[0] + dash.directionXZ[0] * distance;
         const float nextZ = start[2] + dash.directionXZ[1] * distance;
-        if (terrain.CheckCollision(nextX, nextZ, start[1], TANK_WIDTH, TANK_DEPTH))
+        if (IsBlockedByCage(tank, cage, nextX, nextZ) ||
+            terrain.CheckCollision(nextX, nextZ, start[1], TANK_WIDTH, TANK_DEPTH))
         {
             blocked = true;
             break;
@@ -101,13 +128,9 @@ void MovementSystem::EndDash(Tank& tank)
     dash.active = false;
     dash.distanceRemaining = 0.0f;
     dash.cooldownRemainingSeconds = DASH_COOLDOWN_SECONDS[tank.GetDashLevel()];
-
-    // 쿨타임이 없으면 종료 즉시 충전을 회복해 다음 입력에 사용할 수 있게 한다.
-    if (dash.cooldownRemainingSeconds <= 0.0f)
-        dash.charges = tank.GetMaxDashCharges();
 }
 
-void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSeconds)
+void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, const CageState* cage, float deltaSeconds)
 {
     constexpr float CLIENT_REFERENCE_HZ = 60.0f;
     constexpr float ACCELERATION = 1.0f * CLIENT_REFERENCE_HZ;
@@ -121,10 +144,17 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
     PlayerState& state = tank.GetState();
     const std::uint8_t input = tank.GetInputBits();
 
+    const bool frozen = tank.IsFrozen();
+    if (frozen)
+    {
+        tank.SetForwardSpeed(0.0f);
+        if (tank.IsDashing())
+            EndDash(tank);
+    }
     const bool wasDashing = tank.IsDashing();
     if (wasDashing)
-        MoveDash(tank, terrain, deltaSeconds);
-    else
+        MoveDash(tank, terrain, cage, deltaSeconds);
+    else if (!frozen)
     {
         // 1. W/S 입력으로 목표 속도를 정하고 가속·감속한다.
         const bool forward = (input & INPUT_FORWARD) != 0;
@@ -146,6 +176,7 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
 
         // 3. X와 Z를 각각 검사해 한쪽이 막혀도 다른 쪽으로 이동할 수 있게 한다.
         if (nextX >= -HALF_MAP_WIDTH && nextX < HALF_MAP_WIDTH &&
+            !IsBlockedByCage(tank, cage, nextX, state.pos[2]) &&
             !terrain.CheckCollision(nextX, state.pos[2], state.pos[1],
                 TANK_WIDTH, TANK_DEPTH))
         {
@@ -153,6 +184,7 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
         }
 
         if (nextZ >= -HALF_MAP_WIDTH && nextZ < HALF_MAP_WIDTH &&
+            !IsBlockedByCage(tank, cage, state.pos[0], nextZ) &&
             !terrain.CheckCollision(state.pos[0], nextZ, state.pos[1],
                 TANK_WIDTH, TANK_DEPTH))
         {
@@ -174,8 +206,12 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
     const bool jumpDown = (input & INPUT_JUMP) != 0;
     const bool jumpPressed = jumpDown && !tank.WasJumpDown();
     tank.SetJumpDown(jumpDown);
-    if (jumpPressed && !wasDashing)
+    if (jumpPressed && !wasDashing && !frozen)
         TryStartJump(tank);
+
+    // 빙결 중에는 공중에서도 위치를 고정한다. 해제 후 기존 수직 속도로 운동을 재개한다.
+    if (frozen)
+        return;
 
     // 5. 이동 후 지형 높이를 기준으로 중력과 착지를 처리한다.
     float verticalSpeed = tank.GetVerticalSpeed() + GRAVITY * deltaSeconds;
@@ -186,4 +222,22 @@ void MovementSystem::MoveTank(Tank& tank, const Terrain& terrain, float deltaSec
     state.pos[1] = landed ? groundY : nextY;
     tank.SetVerticalSpeed(landed ? 0.0f : verticalSpeed);
     tank.SetGrounded(landed);
+}
+
+bool MovementSystem::IsBlockedByCage(const Tank& tank, const CageState* cage, float x, float z) const
+{
+    if (cage == nullptr || cage->cageId == 0 || cage->remainingSeconds <= 0.0f ||
+        cage->targetPlayerId != tank.GetPlayerId())
+    {
+        return false;
+    }
+
+    const float halfWidth = cage->size[0] * 0.5f;
+    const float halfDepth = cage->size[2] * 0.5f;
+    const float tankHalfWidth = TANK_WIDTH * 0.5f;
+    const float tankHalfDepth = TANK_DEPTH * 0.5f;
+    return x - tankHalfWidth < cage->center[0] - halfWidth ||
+        x + tankHalfWidth > cage->center[0] + halfWidth ||
+        z - tankHalfDepth < cage->center[2] - halfDepth ||
+        z + tankHalfDepth > cage->center[2] + halfDepth;
 }

@@ -61,6 +61,8 @@ public:
     void    SetVerticalSpeed(float speed) { m_verticalSpeed = speed; }
     bool    IsGrounded() const { return m_grounded; }
     void    SetGrounded(bool grounded) { m_grounded = grounded; }
+    bool    IsThrown() const { return m_thrown; }
+    void    SetThrown(bool thrown) { m_thrown = thrown; }
 
     // ---- 전투 (11/15) ----
     bool    IsAlive() const { return m_state.hp > 0.0f && m_state.behavior != MonsterBehavior::Dead; }
@@ -68,13 +70,17 @@ public:
     void    SetAttackCooldown(float seconds) { m_attackCooldown = seconds; }
     void    BeginDashRecovery();
 
+    const std::array<float, 2>& GetThrowVelocity() const { return m_throwVelocityXZ; }
+    void SetThrowVelocity(float x, float z) { m_throwVelocityXZ = { x, z }; }
 
 private:
 
     MonsterState    m_state;
     MonsterConfig   m_config;
 
+    std::array<float, 2> m_throwVelocityXZ{};
     float m_verticalSpeed = 0.0f;
     bool m_grounded = true;
+    bool m_thrown = false;
     float m_attackCooldown = 0.0f;  // 남은 공격 대기 시간(초)
 };

@@ -4,7 +4,7 @@
 #include <random>
 
 #include "MonsterSystem.h"
-#include "Monster.h"
+#include "BossSystem.h"
 #include "Tank.h"
 #include "Terrain.h"
 #include "Codec/Protocol.h"   // EntityType
@@ -76,6 +76,61 @@ static constexpr SpawnRule SPAWN_RULES[]
 };
 //===========================================================================
 
+bool MonsterSystem::TrySpawnThrownMonster(
+    const BossAttackRequest& request,
+    const BossConfig& bossConfig,
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    const Terrain& terrain,
+    std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
+{
+    constexpr float GRAVITY = -60.0f;
+    constexpr float FLIGHT_TIME = 0.5f;
+
+    if (request.type != BossAttackType::Throw)
+        return false;
+
+    const auto& origin = request.origin;
+    const auto& targetPos = request.targetPos;
+
+    // 타겟과 보스 사이의 위치 차이
+    const float dx = targetPos[0] - origin[0];
+    const float dy = targetPos[1] - origin[1];
+    const float dz = targetPos[2] - origin[2];
+
+    // 초기 투척 속도 계산
+    const float velocityX = dx / FLIGHT_TIME;
+    const float velocityZ = dz / FLIGHT_TIME;
+
+    const float velocityY =
+        (dy - 0.5f * GRAVITY * FLIGHT_TIME * FLIGHT_TIME) / FLIGHT_TIME;
+
+    // 몬스터 종류 랜덤 선택
+    static std::mt19937 rng{ std::random_device{}() };
+    std::uniform_int_distribution<int> pickRule(0, 3);
+    const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
+
+    // 보스 위치에서 몬스터 생성
+    Monster* monster = SpawnMonster(
+        monsters,
+        selected.type,
+        origin,
+        selected.config,
+        serverTick,
+        events);
+
+    if (monster == nullptr)
+        return false;
+
+    // 투척 상태 초기화
+    monster->SetThrown(true);
+    monster->SetGrounded(false);
+    monster->SetThrowVelocity(velocityX, velocityZ);
+    monster->SetVerticalSpeed(velocityY);
+
+    return true;
+}
+
 void MonsterSystem::Reset()
 {
     m_elapsedSeconds = 0.0f;
@@ -85,26 +140,39 @@ void MonsterSystem::Reset()
 
 void MonsterSystem::Update(std::unordered_map<std::uint32_t, Monster>& monsters,
     const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
-    std::uint32_t serverTick, std::vector<CombatEvent>& events)
+    std::uint32_t serverTick, std::vector<CombatEvent>& events,
+    bool allowSpawn, bool allowAI)
 {
     if (deltaSeconds <= 0.0f)
         return;
 
     m_elapsedSeconds += deltaSeconds;
-    SpawnByTime(monsters, tanks, terrain, serverTick, events);
+
+    if (allowSpawn)
+        SpawnByTime(monsters, tanks, terrain, serverTick, events);
+
+    if (!allowAI)
+        return;
 
     for (auto& entry : monsters)
     {
         Monster& monster = entry.second;
         MonsterState& state = monster.GetState();
 
-        if (state.hp <= 0.0f || state.behavior == MonsterBehavior::Dead)
+        if (!monster.IsAlive())
             continue;
 
-        const Tank* target = SelectTarget(monster, tanks);
-        state.targetPlayerId = target ? target->GetPlayerId() : 0;
-
-        UpdateAI(monster, target, terrain, deltaSeconds);
+        if (monster.IsThrown())
+        {
+            state.targetPlayerId = 0;
+            ApplyThrowing(monster, terrain, deltaSeconds);
+        }
+        else
+        {
+            const Tank* target = SelectTarget(monster, tanks);
+            state.targetPlayerId = target ? target->GetPlayerId() : 0;
+            UpdateAI(monster, target, terrain, deltaSeconds);
+        }
     }
 }
 
@@ -177,21 +245,42 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
         return;
     }
 
-    const std::uint32_t id = m_nextMonsterId;
-    const std::array<float, 3> spawnPos{ x, y, z };
+    SpawnMonster(monsters, selected.type, { x, y, z }, selected.config, serverTick, events);
+}
 
-    monsters.try_emplace(id, id, selected.type, spawnPos, selected.config);
+Monster* MonsterSystem::SpawnMonster(
+    std::unordered_map<std::uint32_t, Monster>& monsters,
+    MonsterType type,
+    const std::array<float, 3>& spawnPos,
+    const MonsterConfig& config,
+    std::uint32_t serverTick,
+    std::vector<CombatEvent>& events)
+{
+    const std::uint32_t id = m_nextMonsterId;
+
+    auto [it, inserted] = monsters.try_emplace(
+        id, id, type, spawnPos, config);
+
+    if (!inserted)
+        return nullptr;
+
     ++m_nextMonsterId;
 
-    // [11/15] 생성 사건: 클라는 UDP 상태보다 먼저 몬스터를 만들 수 있고, 생성 효과를 표시한다
-    CombatEvent e;
+    // 몬스터 생성 이벤트
+    CombatEvent e{};
     e.kind = CombatEventKind::MonsterSpawn;
     e.targetType = static_cast<std::uint8_t>(EntityType::Monster);
     e.serverTick = serverTick;
     e.targetId = id;
-    e.value = static_cast<float>(selected.type);
-    e.pos[0] = x; e.pos[1] = y; e.pos[2] = z;
+    e.value = static_cast<float>(type);
+
+    e.pos[0] = spawnPos[0];
+    e.pos[1] = spawnPos[1];
+    e.pos[2] = spawnPos[2];
+
     events.push_back(e);
+
+    return &it->second;
 }
 
 const Tank* MonsterSystem::SelectTarget(const Monster& monster, const std::vector<Tank>& tanks) const
@@ -404,4 +493,39 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
         state.type == MonsterType::Ranged;
 
     state.behavior = usesAttackState ? MonsterBehavior::Attack : MonsterBehavior::Idle;
+}
+
+void MonsterSystem::ApplyThrowing(Monster& monster, const Terrain& terrain, float deltaSeconds)
+{
+    constexpr float GRAVITY = -60.0f;
+
+    MonsterState& state = monster.GetState();
+    auto& pos = state.pos;
+
+    const auto& velocity = monster.GetThrowVelocity();
+    float verticalSpeed = monster.GetVerticalSpeed();
+
+    // 중력 적용
+    verticalSpeed += GRAVITY * deltaSeconds;
+
+    // 위치 갱신
+    pos[0] += velocity[0] * deltaSeconds;
+    pos[1] += verticalSpeed * deltaSeconds;
+    pos[2] += velocity[1] * deltaSeconds;
+
+    // 착지 검사
+    const float groundY = terrain.GetHeight(pos[0], pos[2]);
+    const bool landed = pos[1] <= groundY;
+
+    if (landed)
+    {
+        pos[1] = groundY;
+        verticalSpeed = 0.0f;
+        monster.SetThrown(false);
+    }
+
+    monster.SetVerticalSpeed(verticalSpeed);
+    monster.SetGrounded(landed);
+
+    state.behavior = MonsterBehavior::Idle;
 }

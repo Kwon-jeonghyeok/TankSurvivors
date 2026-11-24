@@ -300,6 +300,39 @@ void ClientNet::ProcessUdpPackets()
 			continue;
 		}
 
+		if (uev.type == msg_BossState)
+		{
+			// 기존 디코더는 길이 인자가 없으므로 호출 전 고정 본문 길이를 검사한다.
+			if (uev.len != BOSS_STATE_PAYLOAD_SIZE)
+			{
+				net::Log("ClientNet", "BOSS_STATE 길이 오류: len=%d", uev.len);
+				continue;
+			}
+
+			void* decoded = nullptr;
+			const bool success = UdpCodecTryDecode(msg_BossState,
+				const_cast<char*>(uev.payload), decoded);
+			const std::unique_ptr<MsgBossDisp> message(static_cast<MsgBossDisp*>(decoded));
+			if (!success || !message)
+			{
+				net::Log("ClientNet", "BOSS_STATE 디코딩 실패");
+				continue;
+			}
+
+			if (m_world)
+			{
+				BossPose pose{};
+				pose.bossId = message->m_Id;
+				pose.serverTick = message->m_Time;
+				for (int i = 0; i < 3; ++i)
+					pose.pos[i] = message->m_Pos[i];
+				pose.yaw = message->m_Rot;
+				pose.size = message->m_Size;
+				m_world->ApplyBossPose(pose);
+			}
+			continue;
+		}
+
 		if (uev.type == msg_ShieldState) {
 			if (uev.len < SHIELD_STATE_HEADER_SIZE) {
 				net::Log("ClientNet", "SHIELD_STATE invalid header length: %d", uev.len);
@@ -525,10 +558,10 @@ bool ClientNet::SendReady(bool ready)
 //[11/18] 증강 선택 송신
 bool ClientNet::SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type)
 {
-    MsgUpgradeSelect message(
-        id,
-        static_cast<std::uint8_t>(level),
-        static_cast<std::uint8_t>(num),
-        static_cast<std::uint8_t>(type));
-    return SendFrame(msg_UpgradeSelect, &message);
+	MsgUpgradeSelect message(
+		id,
+		static_cast<std::uint8_t>(level),
+		static_cast<std::uint8_t>(num),
+		static_cast<std::uint8_t>(type));
+	return SendFrame(msg_UpgradeSelect, &message);
 }
