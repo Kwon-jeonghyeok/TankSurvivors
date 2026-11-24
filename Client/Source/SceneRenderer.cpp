@@ -19,7 +19,7 @@
 #include "CameraMain.h"
 #include "Bullet.h"
 #include "LocalMonster.h"
-#include "Boss.h"
+#include "LocalBoss.h"
 #include "Stage.h"
 #include "Ice.h"
 #include "Monster.h"
@@ -40,8 +40,14 @@ bool SceneRenderer::Init()
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
 	}
-	if (!m_rangedBulletRenderer.Init("bullet.obj")) {	// 원거리 탄·경험치구 모델 (임시)
-		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
+	if (!m_cageRenderer.Init("stage.obj"))
+	{
+		net::Log("SceneRenderer", "Cage renderer initialization failed");
+		ok = false;
+	}
+	if (!m_bossRenderer.Init("boss.obj"))
+	{
+		net::Log("SceneRenderer", "Boss renderer initialization failed");
 		ok = false;
 	}
 	if (!m_shieldRenderer.Init("shield.obj")) {
@@ -65,7 +71,9 @@ bool SceneRenderer::Init()
 
 void SceneRenderer::Release()
 {
-	m_shieldRenderer.Release();               // 기존 ClientApp::OnClose 와 같이 방패만 해제 (창이 닫히기 전에)
+	m_bossRenderer.Release();
+	m_cageRenderer.Release();
+	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.
 	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
 }
 
@@ -190,9 +198,17 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	effects.Draw();                        // [11/15] 포탄·파티클
 	lap(4);                                  // 포탄·파티클
 
-	if (myBoss) {
-		myBoss->Draw("main");
+	if (const Boss* boss = world.GetBoss())
+	{
+		if (boss->IsAlive())
+		{
+			const auto& pos = boss->GetRenderPosition();
+			m_bossRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]),
+				boss->GetRenderYaw(), boss->GetSize(), "main");
+		}
 	}
+	if (!world.HasRound() && myBoss)
+		myBoss->Draw("main");
 	if (myStage) {
 		myStage->DrawStage("main");
 	}
@@ -220,6 +236,14 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
+
+	// 반투명한 감금 벽은 하늘까지 그린 뒤에 겹친다. TCP 삭제 사건을 받으면 더 이상 그리지 않는다.
+	if (const WorldCage* cage = world.GetCage())
+	{
+		m_cageRenderer.Draw(
+			glm::vec3(cage->center[0], cage->center[1], cage->center[2]),
+			glm::vec3(cage->size[0], cage->size[1], cage->size[2]), "main");
+	}
 
 	lap(7);                                  // 하늘
 }
@@ -376,31 +400,51 @@ Tank* SceneRenderer::FindTank(int playerId, int localPlayerId)
 	return nullptr;
 }
 
-// 서버가 자동 조준할 때와 같은 기준(가장 가까운 몬스터)으로 포탑 방향만 맞춘다 (표시용)
+// 가장 가까운 몬스터·보스를 후보로 골라 포탑 방향만 맞춘다. 실제 발사 표적은 서버가 결정한다.
 void SceneRenderer::UpdateTurretAims(const ClientWorld& world, int localPlayerId)
 {
 	if (!world.HasRound())
-		return;                              // 혼자 시작: 기존 LocalMonster 조준
+		return;
 
-	for (const WorldPlayer& p : world.GetPlayers()) {
-		Tank* tank = FindTank(p.playerId, localPlayerId);
+	for (const WorldPlayer& player : world.GetPlayers())
+	{
+		Tank* tank = FindTank(player.playerId, localPlayerId);
 		if (tank == nullptr)
 			continue;
 
-		const glm::vec3 me(p.renderPos[0], p.renderPos[1], p.renderPos[2]);
-		const Monster* best = nullptr;
-		float bestSq = TURRET_AIM_RANGE * TURRET_AIM_RANGE;
-		for (const auto& entry : world.GetMonsters()) {
-			const glm::vec3 d = entry.second.GetRenderPosition() - me;
-			const float sq = glm::dot(d, d);
-			if (sq < bestSq) {
-				bestSq = sq;
-				best = &entry.second;
+		const glm::vec3 me(player.renderPos[0], player.renderPos[1], player.renderPos[2]);
+		glm::vec3 aimPoint{ 0.0f };
+		bool hasTarget = false;
+		float bestSquared = TURRET_AIM_RANGE * TURRET_AIM_RANGE;
+		for (const auto& entry : world.GetMonsters())
+		{
+			const glm::vec3 pos = entry.second.GetRenderPosition();
+			const glm::vec3 difference = pos - me;
+			const float squared = glm::dot(difference, difference);
+			if (squared <= bestSquared)
+			{
+				bestSquared = squared;
+				aimPoint = pos;
+				hasTarget = true;
 			}
 		}
-		if (best)
-			tank->SetAimPoint(best->GetRenderPosition());
+
+		const Boss* boss = world.GetBoss();
+		if (boss != nullptr && boss->IsAlive())
+		{
+			const auto& pos = boss->GetRenderPosition();
+			const glm::vec3 feet(pos[0], pos[1], pos[2]);
+			const glm::vec3 difference = feet - me;
+			const float squared = glm::dot(difference, difference);
+			if (squared <= bestSquared)
+			{
+				aimPoint = feet + glm::vec3(0.0f, boss->GetSize() * 0.5f, 0.0f);
+				hasTarget = true;
+			}
+		}
+		if (hasTarget)
+			tank->SetAimPoint(aimPoint);
 		else
-			tank->ClearAimPoint();           // 표적 없음: 차체 앞쪽
+			tank->ClearAimPoint();
 	}
 }

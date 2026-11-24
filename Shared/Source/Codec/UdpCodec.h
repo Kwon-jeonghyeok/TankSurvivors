@@ -20,6 +20,7 @@ constexpr int SHIELD_STATE_HEADER_SIZE = 5;
 constexpr int SHIELD_STATE_ENTRY_SIZE = 21;
 
 std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult);
+// msg_BossState는 BOSS_STATE_PAYLOAD_SIZE와 받은 길이가 같은지 호출 전 확인한다.
 // For msg_ShieldState, validate the packet length against its count before calling.
 // On success, pOutput points to a newly allocated ShieldSnapshot.
 bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput);

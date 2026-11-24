@@ -5,10 +5,13 @@
 #include <unordered_map>
 
 #include "Game/GameTypes.h"   // CombatEvent
+#include "Monster.h"
 
 class Monster;
 class Tank;
 class Terrain;
+struct BossAttackRequest;
+struct BossConfig;
 
 class MonsterSystem
 {
@@ -18,10 +21,16 @@ public:
     // 새로 생긴 몬스터는 events 에 MonsterSpawn 으로 남긴다 (11/15)
     void Update(std::unordered_map<std::uint32_t, Monster>& monsters,
         const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
-        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+        std::uint32_t serverTick, std::vector<CombatEvent>& events,
+        bool allowSpawn = true, bool allowAI = true);
 
     // 새 라운드가 시작되면 스폰 시간과 몬스터 ID 카운터를 초기화한다.
     void Reset();
+
+    // 보스의 투척 요청 진입점. 객체 생성 구현 전까지는 false를 반환한다.
+    bool TrySpawnThrownMonster(const BossAttackRequest& request,
+        const BossConfig& bossConfig, std::unordered_map<std::uint32_t, Monster>& monsters,
+        const Terrain& terrain, std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
 
 private:
@@ -30,11 +39,17 @@ private:
         const std::vector<Tank>& tanks, const Terrain& terrain,
         std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
+    Monster* SpawnMonster(std::unordered_map<std::uint32_t, Monster>& monsters,
+        MonsterType type, const std::array<float, 3>& spawnPos, const MonsterConfig& config,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
+
     // 이번 틱의 탱크 목록에서 대상을 찾는다. 대상이 없으면 nullptr을 반환한다.
     const Tank* SelectTarget(const Monster& monster, const std::vector<Tank>& tanks) const;
 
     void UpdateAI(Monster& monster, const Tank* target, const Terrain& terrain,
         float deltaSeconds);
+
+    void ApplyThrowing(Monster& monster, const Terrain& terrain, float deltaSeconds);
 
     float m_elapsedSeconds = 0.0f;
     float m_lastSpawnTimeSeconds = 0.0f;

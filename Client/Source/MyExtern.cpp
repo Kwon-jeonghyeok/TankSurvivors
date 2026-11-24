@@ -22,7 +22,7 @@ float gTankSize_depth = 20.0f / 10.0f;
 Tank* myTank = nullptr;
 std::vector<LocalMonster*> myMonsters;
 std::vector<Bullet*> myBullets;
-Boss* myBoss = nullptr;
+LocalBoss* myBoss = nullptr;
 Stage* myStage = nullptr;
 std::vector<Ice*> myIces;
 CameraMain* myMainCamera = nullptr;

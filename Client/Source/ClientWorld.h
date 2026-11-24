@@ -4,10 +4,13 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <array>
+#include <memory>
 #include <optional>
 #include "Monster.h"
+#include "Boss.h"
 #include "RangedBullet.h"
 #include "Shield.h"
+#include "Cage.h"
 #include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo
@@ -77,6 +80,8 @@ public:
 	void ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 		const std::array<float, 3>& pos);
 	void ApplyShieldSnapshot(const ShieldSnapshot& snapshot);
+	// TCP로 생성된 보스와 ID가 같을 때만 최신 UDP 상태를 반영한다.
+	bool ApplyBossPose(const BossPose& pose);
 	// [11/21] starbuff
 	void StarBuffUpdate(uint32_t serverTick);
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
@@ -95,6 +100,8 @@ public:
 	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
 	int GetLocalPlayerId() const { return m_localPlayerId; }
 	const Monster* FindMonster(std::uint32_t monsterId) const;
+	const Boss* GetBoss() const { return m_boss.get(); }
+	const WorldCage* GetCage() const { return m_cage.cageId != 0 ? &m_cage : nullptr; }
 	const std::vector<WorldPlayer>& GetPlayers() const { return m_players; }   // ClientApp 이 화면 탱크와 맞출 때
 	const std::unordered_map<std::uint32_t, RangedBullet>& GetRangedBullets() const { return m_rangedBullets; }
 	const std::unordered_map<std::uint64_t, Shield>& GetShields() const { return m_shields; }
@@ -121,6 +128,8 @@ private:
 	std::uint32_t            m_lastServerTick = 0;  // 이보다 오래된 스냅샷은 무시
 	std::vector<WorldPlayer> m_players;             // 최대 3명
 	std::unordered_map<std::uint32_t, Monster> m_monsters;
+	std::unique_ptr<Boss> m_boss; // TCP BossSpawn을 받으면 생성한다.
+	WorldCage m_cage{};
 	std::unordered_map<std::uint32_t, RangedBullet> m_rangedBullets;
 	std::unordered_map<std::uint64_t, Shield> m_shields;
 	std::optional<std::uint32_t> m_lastShieldTick;

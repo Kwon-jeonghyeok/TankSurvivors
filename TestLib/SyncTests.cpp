@@ -3,6 +3,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <memory>
 #include <vector>
 
 #include "Net/NetInterface.h"       // NetQueue, LatestMailbox, UdpEvent
@@ -11,6 +13,7 @@
 #include "Net/NetControl.h"
 #include "Net/WinsockContext.h"
 #include "Codec/EventCodec.h"
+#include "Codec/UdpCodec.h"
 #include "Codec/Protocol.h"
 
 namespace
@@ -128,12 +131,18 @@ namespace
 	{
 		std::printf("\n[5] 전투 사건 묶음 (msg_CombatEvent)\n");
 		CombatEvent e[COMBAT_EVENTS_PER_FRAME + 1];
-		for (int i = 0; i <= COMBAT_EVENTS_PER_FRAME; i++) {
+		for (int i = 0; i <= COMBAT_EVENTS_PER_FRAME; i++)
+		{
 			e[i].kind = static_cast<CombatEventKind>(1 + i % 7);
 			e[i].targetType = static_cast<std::uint8_t>(EntityType::Monster);
 			e[i].serverTick = 500u + i; e[i].sourceId = 1; e[i].targetId = 9000u + i;
 			e[i].projectileId = 42; e[i].value = 0.5f * i;
 			e[i].pos[0] = -1.0f; e[i].pos[1] = 2.0f; e[i].pos[2] = 3.0f;
+			if (e[i].kind == CombatEventKind::BossSpawn)
+			{
+				e[i].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+				e[i].bossSpawn = { 1.5f + static_cast<float>(i), 75.5f, 200.75f };
+			}
 		}
 		char buf[TCP_MAX_PAYLOAD];
 		const int n = EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME, buf, sizeof(buf));
@@ -141,15 +150,48 @@ namespace
 		const bool ok = DecodeCombatEvents(buf, n, out);
 		bool same = ok && out.size() == static_cast<std::size_t>(COMBAT_EVENTS_PER_FRAME);
 		for (int i = 0; same && i < COMBAT_EVENTS_PER_FRAME; i++)
+		{
 			same = out[i].kind == e[i].kind && out[i].targetId == e[i].targetId && out[i].value == e[i].value;
+			if (same && e[i].kind == CombatEventKind::BossSpawn)
+			{
+				same = out[i].targetType == e[i].targetType &&
+					out[i].bossSpawn.size == e[i].bossSpawn.size &&
+					out[i].bossSpawn.hp == e[i].bossSpawn.hp &&
+					out[i].bossSpawn.maxHp == e[i].bossSpawn.maxHp &&
+					out[i].pos[0] == e[i].pos[0] && out[i].pos[1] == e[i].pos[1] &&
+					out[i].pos[2] == e[i].pos[2];
+			}
+		}
 		Check(n > 0 && n <= TCP_MAX_PAYLOAD, "14개 묶음이 TCP 본문 최대(508바이트) 안에 들어감");
 		Check(same, "14개 왕복 (종류·대상·값)");
 		Check(EncodeCombatEvents(e, COMBAT_EVENTS_PER_FRAME + 1, buf, sizeof(buf)) == -1, "15개는 인코딩 거절 (보내는 쪽이 나눠야 함)");
 
 		std::vector<CombatEvent> bad;
 		Check(!DecodeCombatEvents(buf, n - 1, bad) && bad.empty(), "길이가 1바이트라도 틀리면 거절하고 출력 안 건드림");
+		if (n > 0 && n < static_cast<int>(sizeof(buf)))
+			buf[n] = 0;
+		Check(n > 0 && n < static_cast<int>(sizeof(buf)) &&
+			!DecodeCombatEvents(buf, n + 1, bad) && bad.empty(), "추가 바이트가 남아도 거절");
 		buf[1] = 99;   // 첫 사건 종류를 모르는 값으로
 		Check(!DecodeCombatEvents(buf, n, bad), "모르는 사건 종류는 거절");
+
+		CombatEvent boss = e[1];
+		boss.bossSpawn.size = 0.0f;
+		Check(EncodeCombatEvents(&boss, 1, buf, sizeof(buf)) == -1,
+			"BossSpawn의 잘못된 크기는 거절");
+
+		CombatEvent bosses[12];
+		for (CombatEvent& entry : bosses)
+			entry = e[1];
+		const int bossBytes = EncodeCombatEvents(bosses, 11, buf, sizeof(buf));
+		std::vector<CombatEvent> decodedBosses;
+		Check(bossBytes == 507 && DecodeCombatEvents(buf, bossBytes, decodedBosses) &&
+			decodedBosses.size() == 11, "BossSpawn 11개는 507바이트로 송수신");
+		Check(!DecodeCombatEvents(buf, bossBytes - 1, bad) && bad.empty(),
+			"BossSpawn 추가 필드가 잘리면 거절");
+		Check(EncodeCombatEvents(bosses, 12, buf, sizeof(buf)) == -1,
+			"BossSpawn 12개는 TCP 본문 초과로 거절");
+
 	}
 
 	// ---- 6. 로비 상태 ----------------------------------------------------------------
@@ -175,6 +217,182 @@ namespace
 		Check(EncodeLobbyState(four, buf, sizeof(buf)) == -1, "4명 이상은 인코딩 거절");
 		Check(!DecodeLobbyState(buf, n - 1, out), "길이 틀리면 거절");
 	}
+
+	void TestBossState()
+	{
+		std::printf("\n[UDP] 보스 상태 (msg_BossState)\n");
+		MsgBossDisp state{};
+		state.m_Time = 0x01234567u;
+		state.m_Id = 0xF1234567u;
+		state.m_Type = EntityType::Boss;
+		state.m_Pos[0] = -12.5f;
+		state.m_Pos[1] = 3.25f;
+		state.m_Pos[2] = 80.0f;
+		state.m_Rot = 315.5f;
+		state.m_Size = 12.5f;
+		char* encoded = nullptr;
+		const int length = UdpCodecEncode(&state, msg_BossState, encoded);
+		const std::unique_ptr<char[]> payload(encoded);
+		Check(length == BOSS_STATE_PAYLOAD_SIZE && payload != nullptr,
+			"BOSS_STATE 본문은 29바이트");
+		if (length != BOSS_STATE_PAYLOAD_SIZE || !payload)
+			return;
+
+		void* decoded = nullptr;
+		const bool ok = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> result(static_cast<MsgBossDisp*>(decoded));
+		Check(ok && result && result->m_Time == state.m_Time && result->m_Id == state.m_Id &&
+			result->m_Type == state.m_Type && result->m_Rot == state.m_Rot &&
+			result->m_Size == state.m_Size && result->m_Pos[0] == state.m_Pos[0] &&
+			result->m_Pos[1] == state.m_Pos[1] && result->m_Pos[2] == state.m_Pos[2],
+			"보스 ID·틱·위치·회전·크기 왕복");
+		Check(static_cast<unsigned char>(payload[0]) == 0x01 &&
+			static_cast<unsigned char>(payload[1]) == 0x23 &&
+			static_cast<unsigned char>(payload[4]) == 0xF1 &&
+			static_cast<unsigned char>(payload[25]) == 0x41 &&
+			static_cast<unsigned char>(payload[26]) == 0x48,
+			"정수와 실수는 네트워크 바이트 순서로 기록");
+
+		payload[24] = static_cast<char>(EntityType::Monster);
+		decoded = nullptr;
+		const bool wrongType = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> wrongResult(static_cast<MsgBossDisp*>(decoded));
+		Check(!wrongType && !wrongResult, "보스가 아닌 개체 종류는 거절");
+		payload[24] = static_cast<char>(EntityType::Boss);
+		for (int i = 25; i < 29; ++i)
+			payload[i] = 0;
+		decoded = nullptr;
+		const bool zeroSize = UdpCodecTryDecode(msg_BossState, payload.get(), decoded);
+		const std::unique_ptr<MsgBossDisp> zeroResult(static_cast<MsgBossDisp*>(decoded));
+		Check(!zeroSize && !zeroResult, "크기가 0인 보스 상태는 거절");
+
+		state.m_Size = std::numeric_limits<float>::quiet_NaN();
+		encoded = nullptr;
+		const int invalidLength = UdpCodecEncode(&state, msg_BossState, encoded);
+		const std::unique_ptr<char[]> invalidPayload(encoded);
+		Check(invalidLength == 0 && !invalidPayload, "NaN 크기는 인코딩하지 않음");
+	}
+
+
+	void TestCageEvents()
+	{
+		std::printf("\n[TCP] 케이지 생성·삭제\n");
+		CombatEvent events[3]{};
+		events[0].kind = CombatEventKind::BossSpawn;
+		events[0].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+		events[0].targetId = 7;
+		events[0].bossSpawn = { 2.0f, 100.0f, 200.0f };
+		CombatEvent& cage = events[1];
+		cage.kind = CombatEventKind::CageSpawn;
+		cage.targetType = static_cast<std::uint8_t>(EntityType::Cage);
+		cage.serverTick = 100;
+		cage.sourceId = 7;
+		cage.targetId = 9;
+		cage.pos[0] = -25.5f;
+		cage.pos[1] = 12.0f;
+		cage.pos[2] = 31.25f;
+		cage.value = 10.0f;
+		cage.cageSpawn.targetPlayerId = 2;
+		cage.cageSpawn.size[0] = 100.0f;
+		cage.cageSpawn.size[1] = 20.0f;
+		cage.cageSpawn.size[2] = 100.0f;
+		events[2] = cage;
+		events[2].kind = CombatEventKind::Despawn;
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int bytes = EncodeCombatEvents(events, 3, payload, sizeof(payload));
+		std::vector<CombatEvent> decoded;
+		const bool ok = DecodeCombatEvents(payload, bytes, decoded);
+		Check(bytes == 131 && ok && decoded.size() == 3,
+			"BossSpawn·CageSpawn·Despawn 혼합 본문은 131바이트");
+		Check(ok && decoded.size() == 3 && decoded[0].bossSpawn.hp == 100.0f &&
+			decoded[1].targetId == 9 && decoded[1].sourceId == 7 &&
+			decoded[1].cageSpawn.targetPlayerId == 2 && decoded[1].value == 10.0f &&
+			decoded[1].pos[0] == -25.5f && decoded[1].pos[1] == 12.0f &&
+			decoded[1].pos[2] == 31.25f && decoded[1].cageSpawn.size[0] == 100.0f &&
+			decoded[1].cageSpawn.size[1] == 20.0f && decoded[1].cageSpawn.size[2] == 100.0f &&
+			decoded[2].kind == CombatEventKind::Despawn && decoded[2].targetId == 9 &&
+			decoded[2].targetType == static_cast<std::uint8_t>(EntityType::Cage),
+			"케이지 ID·대상·중심·크기·지속 시간과 삭제 종류 유지");
+		std::vector<CombatEvent> bad;
+		Check(!DecodeCombatEvents(payload, bytes - 1, bad) && bad.empty(),
+			"케이지 혼합 본문이 잘리면 출력을 변경하지 않음");
+
+		CombatEvent batch[11];
+		for (CombatEvent& entry : batch)
+			entry = cage;
+		const int batchBytes = EncodeCombatEvents(batch, 10, payload, sizeof(payload));
+		std::vector<CombatEvent> cages;
+		Check(batchBytes == 501 && DecodeCombatEvents(payload, batchBytes, cages) && cages.size() == 10,
+			"CageSpawn 10개는 501바이트로 송수신");
+		Check(EncodeCombatEvents(batch, 11, payload, sizeof(payload)) == -1,
+			"CageSpawn 11개는 TCP 본문 제한으로 거절");
+		CombatEvent invalid = cage;
+		invalid.cageSpawn.size[0] = 0.0f;
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"잘못된 케이지 크기는 거절");
+	}
+
+
+	void TestBossHpEvents()
+	{
+		std::printf("\n[TCP] 보스 HP \n");
+		CombatEvent events[4]{};
+		CombatEvent& spawn = events[0];
+		spawn.kind = CombatEventKind::BossSpawn;
+		spawn.targetType = static_cast<std::uint8_t>(EntityType::Boss);
+		spawn.targetId = 7;
+		spawn.bossSpawn = { 2.0f, 100.0f, 100.0f };
+		for (int i = 1; i < 4; ++i)
+		{
+			events[i].kind = CombatEventKind::BossHp;
+			events[i].targetType = static_cast<std::uint8_t>(EntityType::Boss);
+			events[i].targetId = 7;
+			events[i].serverTick = 100 + i;
+			events[i].bossHp.maxHp = 250.75f;
+		}
+		events[1].value = 250.75f;
+		events[2].value = 127.5f;
+		events[3].value = 0.0f;
+
+		char payload[TCP_MAX_PAYLOAD];
+		const int bytes = EncodeCombatEvents(events, 4, payload, sizeof(payload));
+		std::vector<CombatEvent> decoded;
+		const bool ok = DecodeCombatEvents(payload, bytes, decoded);
+		Check(bytes == 161 && ok && decoded.size() == 4 &&
+			decoded[0].bossSpawn.hp == 100.0f && decoded[1].value == 250.75f &&
+			decoded[2].value == 127.5f && decoded[3].value == 0.0f &&
+			decoded[3].targetId == 7 && decoded[3].serverTick == 103 &&
+			decoded[3].bossHp.maxHp == 250.75f,
+			"BossSpawn 뒤 성장·피해·HP 0을 순서대로 복원");
+		Check(GetCombatEventEncodedSize(CombatEventKind::BossHp) == 38,
+			"BossHp의 직렬화 크기는 38바이트");
+		std::vector<CombatEvent> unchanged(1, spawn);
+		Check(!DecodeCombatEvents(payload, bytes - 1, unchanged) &&
+			unchanged.size() == 1 && unchanged[0].kind == CombatEventKind::BossSpawn,
+			"최대 HP 필드가 잘리면 출력을 변경하지 않음");
+
+		CombatEvent batch[14];
+		for (CombatEvent& entry : batch)
+			entry = events[2];
+		Check(EncodeCombatEvents(batch, 13, payload, sizeof(payload)) == 495 &&
+			EncodeCombatEvents(batch, 14, payload, sizeof(payload)) == -1,
+			"BossHp 13개는 허용하고 14개는 TCP 본문 제한으로 거절");
+		CombatEvent invalid = events[2];
+		invalid.value = invalid.bossHp.maxHp + 1.0f;
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"최대 HP보다 큰 현재 HP는 거절");
+		invalid = events[2];
+		invalid.bossHp.maxHp = std::numeric_limits<float>::quiet_NaN();
+		Check(EncodeCombatEvents(&invalid, 1, payload, sizeof(payload)) == -1,
+			"NaN 최대 HP는 거절");
+		const int hpBytes = EncodeCombatEvents(&events[2], 1, payload, sizeof(payload));
+		if (hpBytes == 39)
+			std::memset(payload + 1 + COMBAT_EVENT_SIZE, 0, BOSS_HP_EXTRA_SIZE);
+		Check(hpBytes == 39 && !DecodeCombatEvents(payload, hpBytes, unchanged) && unchanged.size() == 1,
+			"수신한 최대 HP가 0이면 거절");
+	}
+
 }
 
 int RunSyncTests()
@@ -186,6 +404,9 @@ int RunSyncTests()
 	TestControl();
 	TestCombatEvents();
 	TestLobbyState();
+	TestBossState();
+	TestCageEvents();
+	TestBossHpEvents();
 	std::printf("\n===== 결과: 통과 %d / 실패 %d =====\n", g_pass, g_fail);
 	return g_fail;
 }

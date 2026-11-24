@@ -88,6 +88,15 @@ struct MonsterPose
 	DashPhase dashPhase = DashPhase::None;
 };
 
+struct BossPose
+{
+	std::uint32_t bossId = 0;
+	std::uint32_t serverTick = 0;
+	float pos[3]{};
+	float yaw = 0.0f;
+	float size = 1.0f;
+};
+
 // ---- 전투·생성·삭제 사건 (계획서 GameEvent, 11/15 권정혁) ------------------------------
 //   - 서버 ServerWorld 가 틱마다 모아서 TCP msg_CombatEvent 로 묶어 보낸다 (반드시 도착해야 하는 사건)
 //   - 위치처럼 계속 바뀌는 "상태"는 UDP, 한 번 일어나는 "사건"은 이 이벤트로 보낸다
@@ -95,6 +104,7 @@ enum class CombatEventKind : std::uint8_t
 {
 	None = 0,
 	MonsterSpawn,    // target=몬스터 ID, pos=생성 위치, value=MonsterType
+	BossSpawn,        // target=보스 ID, pos=생성 위치, bossSpawn=크기·현재/최대 HP
 	Fire,            // source=쏜 playerId, target=표적 몬스터 ID, projectileId, pos=발사 위치, value=포탄 속도
 	MonsterHit,      // source=쏜 playerId, target=몬스터 ID, projectileId, pos=명중 위치, value=남은 HP
 	MonsterKill,     // source=처치한 playerId, target=몬스터 ID, pos=위치 → 클라는 몬스터 삭제 + 처치 효과
@@ -117,11 +127,35 @@ enum class CombatEventKind : std::uint8_t
 	ItemPickup,			// targetType=Item, target=아이템 ID, source=획득한 playerId, value=아이템 종류 → 전 클라에서 아이템 삭제
 	PlayerHeal,			// targetType=Player, target=playerId, source=치유를 발동시킨 플레이어 ID, value=현재 HP
 	PlayerRevive,		// targetType=Player, target=playerId, value=현재 HP
-	PlayerBuff			// targetType=Player, target=playerId, value=버프 지속시간
+	PlayerBuff,			// targetType=Player, target=playerId, value=버프 지속시간
+
+	CageSpawn,           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
+	BossHp              // target=보스 ID, value=현재 HP, bossHp=최대 HP
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerBuff;
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::BossHp;
+
+// BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
+struct BossSpawnData
+{
+	float size = 1.0f;
+	float hp = 0.0f;
+	float maxHp = 0.0f;
+};
+
+// CageSpawn의 추가 본문. 위치는 기본 pos, 지속 시간은 value에 담는다.
+struct CageSpawnData
+{
+	std::uint32_t targetPlayerId = 0;
+	float size[3]{}; // 전체 폭·높이·깊이
+};
+
+// BossHp의 추가 본문. 현재 HP는 기본 value에 담는다.
+struct BossHpData
+{
+	float maxHp = 0.0f;
+};
 
 struct CombatEvent
 {
@@ -133,6 +167,9 @@ struct CombatEvent
 	std::uint32_t   projectileId = 0;    // 포탄 사건이면 포탄 ID, 아니면 0
 	float           value = 0.0f;        // 종류별 값 (남은 HP, 속도, 몬스터 종류)
 	float           pos[3]{};            // 사건 위치
+	BossSpawnData   bossSpawn{};         // BossSpawn일 때만 직렬화
+	CageSpawnData   cageSpawn{};         // CageSpawn일 때만 직렬화
+	BossHpData      bossHp{};            // BossHp일 때만 직렬화
 };
 
 enum UpgradeType : std::uint8_t

@@ -1,12 +1,55 @@
 ﻿#include "Net/NetCommon.h"      // winsock 계열을 먼저 (ByteStream 이 htonl 사용)
 #include "Codec/EventCodec.h"
+#include "Codec/Protocol.h"
 #include "Net/ByteStream.h"
 
+#include <cmath>
 #include <cstring>
+
+namespace
+{
+    bool IsValidBossSpawn(const CombatEvent& e)
+    {
+        const BossSpawnData& data = e.bossSpawn;
+        return e.targetType == static_cast<std::uint8_t>(EntityType::Boss) &&
+            e.targetId != 0 && std::isfinite(data.size) && data.size > 0.0f &&
+            std::isfinite(data.hp) && data.hp >= 0.0f &&
+            std::isfinite(data.maxHp) && data.maxHp > 0.0f && data.hp <= data.maxHp &&
+            std::isfinite(e.pos[0]) && std::isfinite(e.pos[1]) && std::isfinite(e.pos[2]);
+    }
+
+	bool IsValidCageSpawn(const CombatEvent& e)
+	{
+		if (e.targetType != static_cast<std::uint8_t>(EntityType::Cage) ||
+			e.targetId == 0 || e.sourceId == 0 || e.cageSpawn.targetPlayerId == 0 ||
+			!std::isfinite(e.value) || e.value <= 0.0f)
+		{
+			return false;
+		}
+		for (int i = 0; i < 3; ++i)
+		{
+			if (!std::isfinite(e.pos[i]) || !std::isfinite(e.cageSpawn.size[i]) ||
+				e.cageSpawn.size[i] <= 0.0f)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+    bool IsValidBossHp(const CombatEvent& e)
+    {
+        return e.targetType == static_cast<std::uint8_t>(EntityType::Boss) &&
+            e.targetId != 0 && std::isfinite(e.value) && e.value >= 0.0f &&
+            std::isfinite(e.bossHp.maxHp) && e.bossHp.maxHp > 0.0f &&
+            e.value <= e.bossHp.maxHp;
+    }
+}
 
 int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap)
 {
-	if (count < 0 || count > COMBAT_EVENTS_PER_FRAME)
+	if (count < 0 || count > COMBAT_EVENTS_PER_FRAME || out == nullptr ||
+		(count > 0 && events == nullptr))
 		return -1;
 
 	ByteWriter w(out, outCap);
@@ -14,6 +57,10 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 	for (int i = 0; i < count; i++)
 	{
 		const CombatEvent& e = events[i];
+		if ((e.kind == CombatEventKind::BossSpawn && !IsValidBossSpawn(e)) ||
+			(e.kind == CombatEventKind::CageSpawn && !IsValidCageSpawn(e)) ||
+			(e.kind == CombatEventKind::BossHp && !IsValidBossHp(e)))
+			return -1;
 		w.WriteU8(static_cast<std::uint8_t>(e.kind));
 		w.WriteU8(e.targetType);
 		w.WriteU32(e.serverTick);
@@ -24,17 +71,36 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 		w.WriteF32(e.pos[0]);
 		w.WriteF32(e.pos[1]);
 		w.WriteF32(e.pos[2]);
+		if (e.kind == CombatEventKind::BossSpawn)
+		{
+			w.WriteF32(e.bossSpawn.size);
+			w.WriteF32(e.bossSpawn.hp);
+			w.WriteF32(e.bossSpawn.maxHp);
+		}
+		else if (e.kind == CombatEventKind::CageSpawn)
+		{
+			w.WriteU32(e.cageSpawn.targetPlayerId);
+			for (float size : e.cageSpawn.size)
+				w.WriteF32(size);
+		}
+		else if (e.kind == CombatEventKind::BossHp)
+		{
+			w.WriteF32(e.bossHp.maxHp);
+		}
 	}
 	return w.Ok() ? w.Size() : -1;
 }
 
 bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 {
+	if (in == nullptr || len < 1)
+		return false;
+
 	ByteReader r(in, len);
 	std::uint8_t count = 0;
 	if (!r.ReadU8(count) || count > COMBAT_EVENTS_PER_FRAME)
 		return false;
-	if (len != 1 + count * COMBAT_EVENT_SIZE)       // 길이가 정확히 맞아야 받는다
+	if (len < 1 + count * COMBAT_EVENT_SIZE)       // 기본 필드와 종류별 추가 필드를 각각 검사한다.
 		return false;
 
 	std::vector<CombatEvent> decoded;
@@ -57,9 +123,31 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 		if (kind == 0 || kind > static_cast<std::uint8_t>(COMBAT_EVENT_KIND_LAST))   // [11/20] 마지막 종류 상수로
 			return false;                           // 모르는 종류
 		e.kind = static_cast<CombatEventKind>(kind);
+		if (e.kind == CombatEventKind::BossSpawn)
+		{
+			r.ReadF32(e.bossSpawn.size);
+			r.ReadF32(e.bossSpawn.hp);
+			r.ReadF32(e.bossSpawn.maxHp);
+			if (!r.Ok() || !IsValidBossSpawn(e))
+				return false;
+		}
+		else if (e.kind == CombatEventKind::CageSpawn)
+		{
+			r.ReadU32(e.cageSpawn.targetPlayerId);
+			for (float& size : e.cageSpawn.size)
+				r.ReadF32(size);
+			if (!r.Ok() || !IsValidCageSpawn(e))
+				return false;
+		}
+		else if (e.kind == CombatEventKind::BossHp)
+		{
+			r.ReadF32(e.bossHp.maxHp);
+			if (!r.Ok() || !IsValidBossHp(e))
+				return false;
+		}
 		decoded.push_back(e);
 	}
-	if (!r.Ok())
+	if (!r.Ok() || r.Remaining() != 0)
 		return false;
 
 	out.insert(out.end(), decoded.begin(), decoded.end());
