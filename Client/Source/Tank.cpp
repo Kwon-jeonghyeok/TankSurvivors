@@ -130,6 +130,13 @@ void Tank::Update() {
             this->top->SetWreckColor();
             this->barrel->SetWreckColor();
         }
+        else if (this->netFrozen)            // [11/24] 빙결: 잔해 다음, 별보다 먼저
+        {
+            this->bottom->SetFrozenColor();
+            this->mid->SetFrozenColor();
+            this->top->SetFrozenColor();
+            this->barrel->SetFrozenColor();
+        }
         else if (this->isStared)
         {   
             this->bottom->SetStaredColor(currTime);

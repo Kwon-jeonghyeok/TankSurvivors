@@ -195,7 +195,13 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	lap(2);                                  // 몬스터
 	for (const auto& entry : world.GetRangedBullets()) {
 		const auto& pos = entry.second.GetRenderPosition();
-		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
+		if (entry.second.IsIce()) {          // [11/24] 보스 얼음탄, 흰빛 하늘색, 빙글빙글
+			const float spin = static_cast<float>(GetTickCount64() % 1800) * 0.2f;
+			m_rangedBulletRenderer.DrawMesh(glm::vec3(pos[0], pos[1], pos[2]),
+				glm::vec3(0.7f, 0.92f, 1.0f), 5.0f, spin, "main");
+		}
+		else
+			m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
 	int RenderFaliCount_items = DrawItems(world);                            // [11/21] 아이템
 	if (RenderFaliCount_items != 0) net::Log("SceneRenderer","render fails:%d",RenderFaliCount_items);

@@ -230,6 +230,16 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.7f, 0.7f, 0.75f), 18, 7.0f, 0.7f, 1.4f);
 			break;
 		}
+		case CombatEventKind::PlayerFreeze: {
+			// [11/24] 빙결: 하늘색 얼음 조각이 튀고 흰 서리가 탱크 둘레에서 솟음 (탱크 얼음색은 Tank 가 표시)
+			const int playerId = static_cast<int>(e.targetId);
+			glm::vec3 p = at;
+			if (Tank* tank = findTank(playerId))
+				p = tank->GetCenter();
+			SpawnParticle(p + glm::vec3(0, 0.8f, 0), glm::vec3(0.55f, 0.85f, 1.0f), 36, 12.0f, 0.7f, 1.6f);   // 얼음 조각
+			SpawnRising(p, glm::vec3(0.9f, 0.97f, 1.0f), 40, 1.7f, 3.5f, 1.4f, 1.5f);                         // 흰 서리
+			break;
+		}
 		default:                            // 증강 선택지·적용은 UI (ClientApp) 가 처리
 			break;
 		}
