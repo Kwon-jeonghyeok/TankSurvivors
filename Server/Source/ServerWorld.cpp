@@ -55,7 +55,7 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     //-------------------[boss update]-------------------
     const BossEncounterPhase previousPhase = m_bossSystem.GetPhase();
     const std::uint32_t previousBossId = m_boss ? m_boss->GetBossId() : 0;
-    m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds);
+    m_bossSystem.Update(m_boss, m_monsters, m_tanks, m_terrain, deltaSeconds, serverTick, m_events);
     // 새 보스가 생성된 틱에만 TCP 생성 사건을 남긴다.
     if (m_boss && m_boss->IsAlive() && m_boss->GetBossId() != previousBossId)
     {

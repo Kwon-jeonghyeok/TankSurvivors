@@ -11,6 +11,7 @@
 class Monster;
 class Tank;
 class Terrain;
+struct CombatEvent;
 
 // 라운드의 보스 진행 단계. BossBehavior와 별도로 관리한다.
 enum class BossEncounterPhase : std::uint8_t
@@ -39,7 +40,8 @@ public:
     // 생성된 보스는 월드가 소유한다. nullptr인 상태부터 집결·생성·성장·전투를 갱신한다.
     void Update(std::unique_ptr<Boss>& boss,
         std::unordered_map<std::uint32_t, Monster>& monsters,
-        const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds);
+        const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
 
     // 생성·성장·패턴 수치를 설정한다.
     void SetConfig(const BossConfig& config);
@@ -58,7 +60,8 @@ private:
     // 집결 대상을 중앙으로 이동시키고, 도착하면 보스 생성과 흡수를 처리한다.
     void UpdateGathering(std::unique_ptr<Boss>& boss,
         std::unordered_map<std::uint32_t, Monster>& monsters,
-        const Terrain& terrain, float deltaSeconds);
+        const Terrain& terrain, float deltaSeconds,
+        std::uint32_t serverTick, std::vector<CombatEvent>& events);
     void MoveGatheringMonster(Monster& monster, const Terrain& terrain, float deltaSeconds);
     bool HasReachedGatherPoint(const Monster& monster) const;
     std::unique_ptr<Boss> CreateBoss(const Terrain& terrain);

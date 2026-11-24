@@ -6,6 +6,7 @@
 #include "Monster.h"
 #include "Tank.h"
 #include "Terrain.h"
+#include "Codec/Protocol.h"   // EntityType
 
 namespace
 {
@@ -174,7 +175,8 @@ BossSystem::BossSystem()
 
 void BossSystem::Update(std::unique_ptr<Boss>& boss,
     std::unordered_map<std::uint32_t, Monster>& monsters,
-    const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds)
+    const std::vector<Tank>& tanks, const Terrain& terrain, float deltaSeconds,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0.0f ||
         m_phase == BossEncounterPhase::Finished)
@@ -196,7 +198,7 @@ void BossSystem::Update(std::unique_ptr<Boss>& boss,
 
     if (m_phase == BossEncounterPhase::Gathering)
     {
-        UpdateGathering(boss, monsters, terrain, deltaSeconds);
+        UpdateGathering(boss, monsters, terrain, deltaSeconds, serverTick, events);
         return;
     }
 
@@ -261,7 +263,8 @@ void BossSystem::BeginGathering(const std::unordered_map<std::uint32_t, Monster>
 
 void BossSystem::UpdateGathering(std::unique_ptr<Boss>& boss,
     std::unordered_map<std::uint32_t, Monster>& monsters,
-    const Terrain& terrain, float deltaSeconds)
+    const Terrain& terrain, float deltaSeconds,
+    std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
     for (auto id = m_gatheringMonsterIds.begin(); id != m_gatheringMonsterIds.end();)
     {
@@ -285,6 +288,19 @@ void BossSystem::UpdateGathering(std::unique_ptr<Boss>& boss,
             return;
 
         AbsorbMonster(*boss, monster->second);
+
+        // 흡수는 처치 보상 없이 사라지므로 Despawn으로 클라이언트에도 삭제를 알린다.
+        const MonsterState& state = monster->second.GetState();
+        CombatEvent despawn{};
+        despawn.kind = CombatEventKind::Despawn;
+        despawn.targetType = static_cast<std::uint8_t>(EntityType::Monster);
+        despawn.serverTick = serverTick;
+        despawn.sourceId = boss->GetBossId();
+        despawn.targetId = state.monsterId;
+        for (int i = 0; i < 3; ++i)
+            despawn.pos[i] = state.pos[i];
+        events.push_back(despawn);
+
         monsters.erase(monster);
         id = m_gatheringMonsterIds.erase(id);
     }

@@ -105,12 +105,17 @@ bool MonsterSystem::TrySpawnThrownMonster(
     const float velocityY =
         (dy - 0.5f * GRAVITY * FLIGHT_TIME * FLIGHT_TIME) / FLIGHT_TIME;
 
+    // 몬스터 종류 랜덤 선택
+    static std::mt19937 rng{ std::random_device{}() };
+    std::uniform_int_distribution<int> pickRule(0, 3);
+    const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
+
     // 보스 위치에서 몬스터 생성
     Monster* monster = SpawnMonster(
         monsters,
-        MonsterType::Melee,
+        selected.type,
         origin,
-        MELEE_CONFIG,
+        selected.config,
         serverTick,
         events);
 
