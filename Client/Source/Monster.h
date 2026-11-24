@@ -13,7 +13,8 @@ struct Model; // MyStruct.h에 정의된 타입
 class Monster
 {
 public:
-    // [11/17] 모델(monster.obj)·GPU 버퍼는 모든 몬스터가 하나를 같이 쓴다 (처음 만들 때 한 번만 읽음)
+    // [11/17] 모델·GPU 버퍼는 모든 몬스터가 같이 쓴다 (처음 만들 때 한 번만 읽음)
+    // [11/24] 종류별 4개: monster_melee / monster_ranged / monster_heavy / monster_dash.obj
     explicit Monster(const MonsterPose& pose);
     ~Monster();
 
@@ -38,6 +39,7 @@ public:
 
 private:
     void SetColor();
+    void UseMeshForType();                // [11/24] m_type 에 맞는 공유 메시의 VAO·indexCount·uniform 위치
 
     std::uint8_t m_type;
     std::uint32_t m_lastServerTick;

@@ -14,6 +14,10 @@
 //   예전: 몬스터가 생길 때마다 monster.obj 를 파일에서 다시 읽고 VAO·VBO 를 새로 만들고, 사라질 때 지웠다
 //         → 1초마다 스폰·처치가 일어나는 동안 메인 스레드에서 파일 읽기 + GPU 버퍼 생성·삭제가 반복
 //   지금: 처음 한 번만 읽어 GPU 에 올리고 모든 몬스터가 같은 VAO 를 쓴다 (프로그램 끝까지 유지)
+// [11/24] 몬스터 종류별 모델 4개 (선정팩 2단계). 종류마다 칸이 하나씩, 그 종류가 처음 나올 때 한 번만 읽는다
+//   Melee → monster_melee.obj (근접 집게), Ranged → monster_ranged.obj (호버 포탑),
+//   HeavyMelee → monster_heavy.obj (중장갑 방패), Dash → monster_dash.obj (돌진 쐐기)
+//   색은 그대로 종류별 단색 (SetColor), 피격·돌진 경고 색도 그대로
 // =============================================================================
 namespace
 {
@@ -26,15 +30,26 @@ namespace
                 lightColorLoc = -1, viewPosLoc = -1, objColorLoc = -1, alphaLoc = -1;
     };
 
-    const SharedMonsterMesh& GetSharedMonsterMesh()
+    constexpr int MONSTER_MESH_COUNT = 4;          // MonsterType 개수 (Melee, Ranged, HeavyMelee, Dash 순서)
+    const char* const MONSTER_MESH_FILES[MONSTER_MESH_COUNT] =
     {
-        static SharedMonsterMesh mesh;
+        "monster_melee.obj",     // MonsterType::Melee
+        "monster_ranged.obj",    // MonsterType::Ranged
+        "monster_heavy.obj",     // MonsterType::HeavyMelee
+        "monster_dash.obj",      // MonsterType::Dash
+    };
+
+    const SharedMonsterMesh& GetSharedMonsterMesh(std::uint8_t type)
+    {
+        static SharedMonsterMesh meshes[MONSTER_MESH_COUNT];
+        const int slot = (type < MONSTER_MESH_COUNT) ? type : 0;   // 모르는 종류는 근접 모델로
+        SharedMonsterMesh& mesh = meshes[slot];
         if (mesh.tried)
             return mesh;
         mesh.tried = true;
 
         Model model{};
-        read_obj_file("monster.obj", &model);
+        read_obj_file(MONSTER_MESH_FILES[slot], &model);
         if (!model.normals || model.normal_count == 0) {
             std::cerr << "ERROR: Monster model normals are not loaded!\n";
         }
@@ -74,8 +89,13 @@ Monster::Monster(const MonsterPose& pose)
     m_poses.Push(s);
 
     SetColor();
+    UseMeshForType();                     // [11/24] 종류에 맞는 공유 메시 (그 종류의 첫 몬스터 때만 실제로 읽음)
+}
 
-    const SharedMonsterMesh& mesh = GetSharedMonsterMesh();   // 첫 몬스터 때만 실제로 읽음
+// [11/24] 지금 종류(m_type)의 공유 메시를 쓴다. 생성 때와, 서버가 알려 준 종류가 바뀌었을 때
+void Monster::UseMeshForType()
+{
+    const SharedMonsterMesh& mesh = GetSharedMonsterMesh(m_type);
     m_vao = mesh.vao;
     m_indexCount = mesh.indexCount;
     uLightPosLoc = mesh.lightPosLoc;
@@ -160,9 +180,12 @@ bool Monster::ApplyPose(const MonsterPose& pose)
     m_lastServerTick = pose.serverTick;
     if (m_type != pose.type || m_dashPhase != pose.dashPhase)
     {
+        const bool typeChanged = (m_type != pose.type);
         m_type = pose.type;
         m_dashPhase = pose.dashPhase;
         SetColor();
+        if (typeChanged)
+            UseMeshForType();             // [11/24] 종류가 바뀌면 모델(VAO·indexCount)도 같이
     }
     interp::Snap s;                       // [11/17]
     s.tick = pose.serverTick;
