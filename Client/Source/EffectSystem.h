@@ -98,6 +98,8 @@ private:
 	std::vector<Shell>    m_shells;
 	std::vector<Particle> m_particles;
 	std::unordered_map<int, int> m_shownLevel;   // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
+	float         m_bossSize = 1.0f;             // [11/24] 보스 연출 크기 기준 (생성 사건·매 프레임 보스 크기)
+	std::uint32_t m_bossDeathShownId = 0;        // [11/24] 처치 폭발을 이미 보여 준 보스 ID (HP 0 사건이 다시 와도 한 번만)
 
 	Mesh m_shellMesh;       // [11/24] player_bullet.obj
 	Mesh m_particleMesh;    // [11/24] particle.obj

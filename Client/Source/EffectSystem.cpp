@@ -76,6 +76,8 @@ void EffectSystem::Clear()
 	m_shells.clear();
 	m_particles.clear();
 	m_shownLevel.clear();                   // 새 판은 모두 1레벨부터
+	m_bossSize = 1.0f;                      // [11/24]
+	m_bossDeathShownId = 0;
 }
 
 // [11/20] ClientApp::ProcessCombatEffects 에서 옮겨 옴 (사건 종류별 연출. 색·개수·크기 값은 그대로)
@@ -95,8 +97,38 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 		}
 		case CombatEventKind::MonsterHit:
 			OnProjectileEnd(e.projectileId);
-			SpawnParticle(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
+			if (e.targetType == static_cast<std::uint8_t>(EntityType::Boss)) {
+				// [11/24] 보스 명중: 큰 몸에 묻히지 않게 더 많이·크게, 보라 조각을 섞음
+				SpawnParticle(at, glm::vec3(1.0f, 0.55f, 0.1f), 16, 14.0f, 0.45f, 1.8f);
+				SpawnParticle(at, glm::vec3(0.8f, 0.4f, 1.0f), 8, 10.0f, 0.4f, 1.4f);
+			}
+			else {
+				SpawnParticle(at, glm::vec3(1.0f, 0.55f, 0.1f), 8, 10.0f, 0.35f, 1.2f);    // 명중: 주황
+			}
 			break;
+		// ---- [11/24] 보스 ----
+		case CombatEventKind::BossSpawn: {
+			// 등장: 보라 폭발 + 보라 빛이 솟아오름 (보스 크기에 맞춰)
+			m_bossSize = (std::max)(1.0f, e.bossSpawn.size);
+			m_bossDeathShownId = 0;
+			const float s = (std::max)(1.0f, m_bossSize * 0.5f);
+			SpawnParticle(at + glm::vec3(0, 0.5f * s, 0), glm::vec3(0.7f, 0.3f, 1.0f), 60, 16.0f * s, 1.0f, 2.2f * s);
+			SpawnRising(at, glm::vec3(0.85f, 0.5f, 1.0f), 40, 1.5f * s, 9.0f, 1.4f, 1.8f * s);
+			break;
+		}
+		case CombatEventKind::BossHp: {
+			// 처치: HP 0 이 처음 온 순간 큰 폭발 (주황 불꽃 + 노란 섬광 + 회색 연기). 승리 화면 전환은 별도 작업(11/26)
+			if (e.value > 0.0f || e.targetId == 0 || m_bossDeathShownId == e.targetId)
+				break;
+			m_bossDeathShownId = e.targetId;
+			const float s = (std::max)(1.0f, m_bossSize * 0.5f);
+			const glm::vec3 c = at + glm::vec3(0, 0.5f * s, 0);
+			SpawnParticle(c, glm::vec3(1.0f, 0.95f, 0.6f), 50, 26.0f * s, 0.6f, 2.4f * s);   // 노란 섬광
+			SpawnParticle(c, glm::vec3(1.0f, 0.5f, 0.1f), 90, 20.0f * s, 1.2f, 2.2f * s);    // 주황 불꽃
+			SpawnParticle(c, glm::vec3(0.75f, 0.35f, 1.0f), 40, 14.0f * s, 1.0f, 1.8f * s);  // 보라 파편
+			SpawnRising(at, glm::vec3(0.35f, 0.33f, 0.33f), 60, 2.0f * s, 4.0f, 2.5f, 2.6f * s);   // 회색 연기
+			break;
+		}
 		case CombatEventKind::MonsterKill:
 			SpawnParticle(at + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.9f, 0.2f), 20, 14.0f, 0.6f, 1.8f);   // 처치: 노랑, 크게
 			break;
@@ -283,6 +315,9 @@ void EffectSystem::SpawnRainbow(const glm::vec3& pos, int count, float speed, fl
 
 void EffectSystem::Update(float dt, const ClientWorld& world)
 {
+	if (const Boss* boss = world.GetBoss())        // [11/24] 보스가 흡수로 커지면 처치 폭발도 그 크기로
+		m_bossSize = (std::max)(1.0f, boss->GetSize());
+
 	if (dt <= 0.0f)
 		return;
 
