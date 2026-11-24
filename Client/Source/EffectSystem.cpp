@@ -20,6 +20,7 @@ namespace
 {
 	constexpr float SHELL_SCALE = 5.0f;          // 기존 Bullet 과 같은 크기 ([11/24] player_bullet 길이 0.12 → 약 0.6)
 	constexpr float GRAVITY = -25.0f;            // 파티클 낙하
+	constexpr float PARTICLE_SIZE = 1.6f;        // [11/24] 모든 파편 크기 배율 (작아서 잘 안 보여 1.0 → 1.6). 여기만 바꾸면 전체가 같이 바뀜
 	constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
 
 	float Rand01() { return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX); }
@@ -134,45 +135,67 @@ void EffectSystem::ApplyEvents(const std::vector<CombatEvent>& events, int local
 			}
 			break;
 		}
+		// ---- [11/24] 아이템·치유·부활·별: 종류마다 색을 달리해 한눈에 구분되게 ----
+		//   치유는 탱크(청록·녹색)와 겹치지 않게 분홍, 부활은 흰·금색, 별은 무지개
 		case CombatEventKind::ItemPickup: {
 			const ItemType type = (ItemType)static_cast<std::uint8_t>(e.value);
 			const int playerId = static_cast<int>(e.sourceId);
 			glm::vec3 p = at;
 			if (Tank* tank = findTank(playerId))
 				p = tank->GetCenter();
-			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 1.0f, 1.0f), 5, 8.0f, 1.3f, 3.0f);
+			SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 1.0f, 1.0f), 12, 9.0f, 0.4f, 1.6f);   // 획득 순간 흰 반짝임
 			switch (type)
 			{
-			case ItemType::item_heal:
-				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+			case ItemType::item_heal:      // 하트: 분홍
+				SpawnParticle(p + glm::vec3(0, 1.2f, 0), glm::vec3(1.0f, 0.35f, 0.6f), 24, 12.0f, 0.8f, 1.6f);
 				break;
-			case ItemType::item_revive:
-				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 15, 12.0f, 1.3f, 1.0f);
+			case ItemType::item_revive:    // 앙크: 금색
+				SpawnParticle(p + glm::vec3(0, 1.2f, 0), glm::vec3(1.0f, 0.85f, 0.3f), 24, 12.0f, 0.8f, 1.6f);
 				break;
-			case ItemType::item_star:
-				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 5, 12.0f, 1.3f, 1.0f);
-				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.5f, 1.0f, 0.5f), 5, 12.0f, 1.3f, 1.0f);
-				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.5f, 0.5f, 1.0f), 5, 12.0f, 1.3f, 1.0f);
+			case ItemType::item_star:      // 별: 무지개
+				SpawnRainbow(p + glm::vec3(0, 1.2f, 0), 30, 13.0f, 0.8f, 1.6f);
+				break;
+			default:
 				break;
 			}
 			break;
 		}
 		case CombatEventKind::PlayerHeal: {
+			// 치유받은 탱크 둘레에서 분홍 빛이 떠오름. 다른 사람이 발동했으면 발동한 사람에게도 작게
 			const int playerId = static_cast<int>(e.targetId);
 			glm::vec3 p = at;
 			if (Tank* tank = findTank(playerId))
 				p = tank->GetCenter();
-			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(1.0f, 0.5f, 0.5f), 10, 12.0f, 1.3f, 2.0f);
+			SpawnRising(p, glm::vec3(1.0f, 0.35f, 0.6f), 32, 1.6f, 4.5f, 1.3f, 1.4f);
+			SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(1.0f, 0.7f, 0.85f), 14, 7.0f, 0.5f, 1.2f);
+			const int healerId = static_cast<int>(e.sourceId);
+			if (healerId != 0 && healerId != playerId) {
+				if (Tank* healer = findTank(healerId))
+					SpawnParticle(healer->GetCenter() + glm::vec3(0, 1.2f, 0), glm::vec3(1.0f, 0.35f, 0.6f), 10, 7.0f, 0.5f, 1.2f);
+			}
 			break;
 		}
 		case CombatEventKind::PlayerRevive: {
+			// 부활: 잔해 자리에 흰·금색 빛기둥 + 바닥에 금색 고리
 			const int playerId = static_cast<int>(e.targetId);
 			glm::vec3 p = at;
 			if (Tank* tank = findTank(playerId))
 				p = tank->GetCenter();
-			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 30.0f, 3.0f, 4.0f);
-			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 40.0f, 3.0f, 4.0f);
-			SpawnParticle(p + glm::vec3(0, 0.5f, 0), glm::vec3(0.3f, 0.5f, 0.4f), 20, 50.0f, 3.0f, 4.0f);
+			SpawnRising(p, glm::vec3(1.0f, 1.0f, 0.9f), 40, 0.5f, 12.0f, 1.5f, 1.6f);   // 가운데 흰 기둥
+			SpawnRising(p, glm::vec3(1.0f, 0.8f, 0.25f), 50, 1.8f, 6.5f, 1.8f, 1.8f);   // 둘레 금색
+			SpawnParticle(p + glm::vec3(0, 0.4f, 0), glm::vec3(1.0f, 0.85f, 0.3f), 40, 16.0f, 0.6f, 1.6f);
+			break;
+		}
+		case CombatEventKind::PlayerBuff: {
+			// 별 무적 시작: 무지개 조각 / 끝: 회색 연기 (탱크 무지개색은 Tank 가 따로 표시)
+			const int playerId = static_cast<int>(e.targetId);
+			glm::vec3 p = at;
+			if (Tank* tank = findTank(playerId))
+				p = tank->GetCenter();
+			if (e.value > 0.0f)
+				SpawnRainbow(p + glm::vec3(0, 1.0f, 0), 48, 15.0f, 1.0f, 1.8f);
+			else
+				SpawnParticle(p + glm::vec3(0, 1.0f, 0), glm::vec3(0.7f, 0.7f, 0.75f), 18, 7.0f, 0.7f, 1.4f);
 			break;
 		}
 		default:                            // 증강 선택지·적용은 UI (ClientApp) 가 처리
@@ -225,6 +248,37 @@ void EffectSystem::SpawnParticle(const glm::vec3& pos, const glm::vec3& color, i
 		p.scale = scale;
 		m_particles.push_back(p);
 	}
+}
+
+// [11/24] 둘레에서 위로 떠오르는 조각 (중력 없음, 살짝 퍼짐)
+void EffectSystem::SpawnRising(const glm::vec3& pos, const glm::vec3& color, int count,
+	float radius, float upSpeed, float lifeSeconds, float scale)
+{
+	constexpr float TWO_PI = 6.2831853f;
+	for (int i = 0; i < count; i++) {
+		const float a = Rand01() * TWO_PI;
+		const float r = radius * (0.3f + Rand01() * 0.7f);
+		Particle p;
+		p.pos = pos + glm::vec3(std::cos(a) * r, Rand01() * 0.4f, std::sin(a) * r);
+		p.vel = glm::vec3(std::cos(a) * 0.4f, upSpeed * (0.6f + Rand01() * 0.4f), std::sin(a) * 0.4f);
+		p.color = color;
+		p.maxLife = lifeSeconds * (0.7f + Rand01() * 0.6f);
+		p.life = p.maxLife;
+		p.scale = scale;
+		p.gravity = 0.0f;
+		m_particles.push_back(p);
+	}
+}
+
+// [11/24] 무지개색 조각: 색상환을 고르게 나눠 섞는다
+void EffectSystem::SpawnRainbow(const glm::vec3& pos, int count, float speed, float lifeSeconds, float scale)
+{
+	static const glm::vec3 RAINBOW[6] = {
+		{ 1.0f, 0.25f, 0.25f }, { 1.0f, 0.65f, 0.2f }, { 1.0f, 1.0f, 0.3f },
+		{ 0.3f, 1.0f, 0.4f },  { 0.3f, 0.6f, 1.0f },  { 0.75f, 0.35f, 1.0f },
+	};
+	for (int i = 0; i < count; i++)
+		SpawnParticle(pos, RAINBOW[i % 6], 1, speed, lifeSeconds, scale);
 }
 
 void EffectSystem::Update(float dt, const ClientWorld& world)
@@ -288,7 +342,7 @@ void EffectSystem::Update(float dt, const ClientWorld& world)
 			it = m_particles.erase(it);
 			continue;
 		}
-		it->vel.y += GRAVITY * dt;
+		it->vel.y += GRAVITY * it->gravity * dt;   // [11/24] 떠오르는 조각은 gravity 0
 		it->pos += it->vel * dt;
 		++it;
 	}
@@ -313,7 +367,7 @@ void EffectSystem::Draw() const
 		for (const Particle& p : m_particles) {
 			const float k = p.life / p.maxLife;                  // 1 → 0 으로 줄어들며 사라짐
 			const glm::mat4 m = glm::translate(glm::mat4(1.0f), p.pos) *
-				glm::scale(glm::mat4(1.0f), glm::vec3(p.scale * (0.4f + 0.6f * k)));
+				glm::scale(glm::mat4(1.0f), glm::vec3(PARTICLE_SIZE * p.scale * (0.4f + 0.6f * k)));
 			DrawMesh(m_particleMesh, m, p.color, k, false);
 		}
 	}

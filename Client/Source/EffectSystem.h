@@ -46,6 +46,12 @@ public:
 	void SpawnParticle(const glm::vec3& pos, const glm::vec3& color, int count,
 		float speed, float lifeSeconds, float scale);
 	void PlayRecoil(Tank* tank);    // 포신 반동 (tank 가 nullptr 이면 무시)
+	// [11/24] 아이템·치유·부활 연출용
+	//   SpawnRising: pos 둘레(radius) 에서 위로 떠오르는 조각 (중력 없음) - 치유·부활 빛기둥
+	//   SpawnRainbow: 무지개색이 섞인 조각 - 별(무적)
+	void SpawnRising(const glm::vec3& pos, const glm::vec3& color, int count,
+		float radius, float upSpeed, float lifeSeconds, float scale);
+	void SpawnRainbow(const glm::vec3& pos, int count, float speed, float lifeSeconds, float scale);
 
 	void Update(float dt, const ClientWorld& world);
 	void Draw() const;
@@ -72,6 +78,7 @@ private:
 		float     life = 0.0f;
 		float     maxLife = 1.0f;
 		float     scale = 1.0f;
+		float     gravity = 1.0f;       // [11/24] 중력 배율 (0 = 떠오르는 빛 조각)
 	};
 
 	void OnFire(std::uint32_t projectileId, EntityType targetType, std::uint32_t targetId,
