@@ -172,9 +172,9 @@ void ItemSystem::Item_Revive(std::vector<Tank>& tanks, int sourceId, std::uint32
     }
     else
     {
-        static std::mt19937 rng{ std::random_device{}() };
-        std::uniform_int_distribution<int> pickRule(0, (int)(deadtanks.size() - 1));
-        int num = pickRule(rng);
+        std::mt19937 rng{ std::random_device{}() };
+        std::uniform_int_distribution<int> pickRule(INT_MIN, INT_MAX);
+        int num = pickRule(rng)%deadtanks.size();
         deadtanks[num]->SetHp(deadtanks[num]->GetMaxHp()*ITEM_REVIVE_HP_PERCENTAGE);
         CombatEvent e;
         e.kind = CombatEventKind::PlayerRevive;
