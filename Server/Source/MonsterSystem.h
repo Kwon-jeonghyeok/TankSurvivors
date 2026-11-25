@@ -62,20 +62,10 @@ constexpr MonsterConfig DASH_CONFIG
 
 
 //===========================================================================
-// 스폰 규칙을 갖는다.
-struct SpawnRule
-{
-    float unlockSeconds;
-    MonsterType type;
-    MonsterConfig config;
-};
-
-
 class MonsterSystem
 {
 public:
 
-    SpawnRule GetSpawnRule(MonsterType type);
     MonsterConfig TimeScaleConfig(MonsterType type, float basetime=0);
 
     // 이번 틱의 몬스터 생성, 대상 선택, 행동 갱신을 처리한다.

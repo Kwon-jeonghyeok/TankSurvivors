@@ -9,13 +9,13 @@
 #include "Terrain.h"
 #include "Codec/Protocol.h"   // EntityType
 
-// 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
-static constexpr SpawnRule SPAWN_RULES[]
+// 테스트용 해금 시점(초).
+static std::unordered_map<MonsterType, float> unlocktime = 
 {
-    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
-    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
-    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
-    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
+    { MonsterType::Melee,       0.0f},
+    { MonsterType::Ranged,      15.0f},
+    { MonsterType::HeavyMelee,  30.0f},
+    { MonsterType::Dash,        45.0f}
 };
 //===========================================================================
 
@@ -51,15 +51,15 @@ bool MonsterSystem::TrySpawnThrownMonster(
     // 몬스터 종류 랜덤 선택
     static std::mt19937 rng{ std::random_device{}() };
     std::uniform_int_distribution<int> pickRule(0, 3);
-    //const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
-    const SpawnRule& selected = GetSpawnRule((MonsterType)(pickRule(rng)));
+    MonsterType selected_type = (MonsterType)(pickRule(rng));
+    const MonsterConfig& selected = TimeScaleConfig(selected_type);
 
     // 보스 위치에서 몬스터 생성
     Monster* monster = SpawnMonster(
         monsters,
-        selected.type,
+        selected_type,
         origin,
-        selected.config,
+        selected,
         serverTick,
         events);
 
@@ -149,9 +149,9 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
 
     // SPAWN_RULES는 해금 시간이 빠른 순서로 정렬되어 있다.
     int unlockedCount = 0;
-    for (const SpawnRule& rule : SPAWN_RULES)
+    for (auto& time : unlocktime)
     {
-        if (m_elapsedSeconds < rule.unlockSeconds)
+        if (m_elapsedSeconds < time.second)
             break;
 
         ++unlockedCount;
@@ -164,7 +164,8 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     // 해금된 종류 중 하나를 같은 확률로 고른다.
     std::uniform_int_distribution<int> pickRule(0, unlockedCount - 1);
     //const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
-    const SpawnRule& selected = GetSpawnRule((MonsterType)(pickRule(rng)));
+    const MonsterType picked_type = (MonsterType)pickRule(rng);
+    const MonsterConfig& selected = TimeScaleConfig(picked_type);
 
     // 기존 클라이언트 방식대로 방향과 거리(60.0~119.9)를 뽑는다.
     std::uniform_int_distribution<int> angleDegrees(0, 359);
@@ -185,12 +186,12 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     m_lastSpawnTimeSeconds = m_elapsedSeconds;
 
     if (terrain.CheckCollision(x, z, y,
-        selected.config.collisionWidth, selected.config.collisionDepth))
+        selected.collisionWidth, selected.collisionDepth))
     {
         return;
     }
 
-    SpawnMonster(monsters, selected.type, { x, y, z }, selected.config, serverTick, events);
+    SpawnMonster(monsters, picked_type, { x, y, z }, selected, serverTick, events);
 }
 
 Monster* MonsterSystem::SpawnMonster(
@@ -474,31 +475,6 @@ void MonsterSystem::ApplyThrowing(Monster& monster, const Terrain& terrain, floa
 
     state.behavior = MonsterBehavior::Idle;
 }
-
-SpawnRule MonsterSystem::GetSpawnRule(MonsterType type)
-{
-    SpawnRule result = { 0,type,TimeScaleConfig(type) };
-    switch (type)
-    {
-    case MonsterType::Melee: {
-        result.unlockSeconds = 0.0f;
-        break;
-        }
-    case MonsterType::Ranged: {
-        result.unlockSeconds = 15.0f;
-        break;
-        }
-    case MonsterType::HeavyMelee: {
-        result.unlockSeconds = 30.0f;
-        break;
-        }
-    case MonsterType::Dash: {
-        result.unlockSeconds = 45.0f;
-        break;
-        }
-    }
-    return result;
-};
 
 MonsterConfig MonsterSystem::TimeScaleConfig(MonsterType type,float basetime)
 {
