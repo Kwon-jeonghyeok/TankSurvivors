@@ -3,6 +3,8 @@
 #include <gl/glew.h>
 #include <gl/freeglut.h>
 #include <gl/glm/glm.hpp>
+#include <vector>
+#include "MyStruct.h"   // [11/24] MaterialRange
 
 struct Model;
 class Tank;
@@ -69,5 +71,6 @@ private:
     float lastThrowAttackTime, throwCoolTime;
     float lastStageAttackTime, stageCoolTime;
     float lastFreezeAttackTime, freezeCoolTime;
+    std::vector<MaterialRange> m_materials;   // [11/24] boss.materials.json 부품별 색. 비어 있으면 기존 uColor
 };
 

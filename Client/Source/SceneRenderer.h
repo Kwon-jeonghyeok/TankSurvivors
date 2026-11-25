@@ -60,7 +60,8 @@ private:
 	};
 	std::vector<RemoteTank> m_remoteTanks;
 
-	RangedBulletRenderer m_rangedBulletRenderer;        // 원거리 탄 + 경험치구 (같은 모델)
+	RangedBulletRenderer m_rangedBulletRenderer;        // 원거리 탄 ([11/24] enemy_bullet.obj)
+	RangedBulletRenderer m_xpOrbRenderer;               // [11/24] 경험치 결정 (xp_orb.obj, 예전에는 원거리 탄 모델을 같이 씀)
 	ShieldRenderer       m_shieldRenderer;
 	BossRenderer         m_bossRenderer;
 	CageRenderer         m_cageRenderer;

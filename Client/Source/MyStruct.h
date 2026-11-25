@@ -24,6 +24,14 @@ struct Model {
 	size_t normal_count;  // 노말 개수 추가
 };
 
+// [11/24] 모델 재질색 1구간: 인덱스 버퍼의 [first, first + count) 를 color 로 그린다
+//   "이름.obj" 옆의 "이름.materials.json" 에서 읽는다 (LoadMaterialRanges). 파일이 없으면 기존 단색
+struct MaterialRange {
+	GLint     first = 0;     // 인덱스 버퍼 시작 위치 (면 번호 × 3)
+	GLsizei   count = 0;     // 인덱스 개수 (면 수 × 3)
+	glm::vec3 color{ 1.0f };
+};
+
 // [최적화] 렌더링용 구조체
 struct RenderChunk {
 	float x, z;      // 중심 좌표

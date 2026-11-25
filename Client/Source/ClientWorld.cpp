@@ -29,6 +29,7 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_items.clear();					   // [11/21] 이전 판 아이템
 	m_removedItemIds.clear();
 	m_starbuff.clear();					   // [11/21] 이전 판 버프
+	m_freezeEndMs.clear();                 // [11/24] 이전 판 빙결
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_lastServerTick = 0;
@@ -274,7 +275,9 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	case CombatEventKind::EnemyFire:
 		if (aboutProjectile) {
 			const std::array<float, 3> spawnPos{ e.pos[0], e.pos[1], e.pos[2] };
-			m_rangedBullets.try_emplace(e.projectileId, e.serverTick, spawnPos);
+			auto added = m_rangedBullets.try_emplace(e.projectileId, e.serverTick, spawnPos);
+			if (added.second)
+				added.first->second.SetIce(e.value > 0.5f);   // [11/24] 1 = 보스 얼음탄
 		}
 		break;
 
@@ -386,8 +389,19 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		if (aboutPlayer) {
 			if (WorldPlayer* p = FindPlayerMutable(static_cast<int>(e.targetId))) {
 				p->hp = e.value;
+				m_freezeEndMs.erase(e.targetId);     // [11/24] 부활하면 빙결도 풀린 상태로
+				p->alive = (p->hp > 0.0f);           // [11/24] 부활: 다시 살아 있는 사람으로 (전원 사망 판정·잔해 표시가 이 값을 씀)
 				//파티클/메세지 추가
 			}
+		}
+		break;
+
+	case CombatEventKind::PlayerFreeze:            // [11/24] value = 빙결 시간(초). 서버는 끝 사건을 따로 보내지 않으므로 끝나는 시각을 저장
+		if (aboutPlayer && e.value > 0.0f) {
+			const std::uint64_t endMs = now + static_cast<std::uint64_t>(e.value * 1000.0f);
+			std::uint64_t& slot = m_freezeEndMs[e.targetId];
+			if (endMs > slot)
+				slot = endMs;
 		}
 		break;
 
@@ -412,7 +426,8 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	m_pendingEffects.push_back(e);
 	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
 		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp ||
-		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash)   // [11/20]
+		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash ||   // [11/20]
+		e.kind == CombatEventKind::PlayerRevive || e.kind == CombatEventKind::PlayerFreeze)   // [11/24]
 	{
 		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
 			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);
@@ -514,6 +529,13 @@ void ClientWorld::OnFrameStats(double nowMs, bool starved)
 	s.windowStartMs = nowMs;
 }
 
+// [11/24] 빙결 표시: 받은 시각 + 빙결 시간이 아직 안 지났으면 true
+bool ClientWorld::IsPlayerFrozen(std::uint32_t playerId) const
+{
+	auto it = m_freezeEndMs.find(playerId);
+	return it != m_freezeEndMs.end() && GetTickCount64() < it->second;
+}
+
 void ClientWorld::Clear()
 {
 	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
@@ -529,6 +551,7 @@ void ClientWorld::Clear()
 	m_removedDropIds.clear();
 	m_items.clear();                      // [11/21]
 	m_removedItemIds.clear();
+	m_freezeEndMs.clear();                 // [11/24]
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;

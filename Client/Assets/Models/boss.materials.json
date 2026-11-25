@@ -1,0 +1,310 @@
+[
+  {
+    "object": "boss_chassis",
+    "firstIndex": 0,
+    "indexCount": 132,
+    "color": [
+      0.3,
+      0.12,
+      0.48,
+      1
+    ]
+  },
+  {
+    "object": "boss_crawler",
+    "firstIndex": 132,
+    "indexCount": 132,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 264,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 372,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 480,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder",
+    "firstIndex": 588,
+    "indexCount": 132,
+    "color": [
+      0.3,
+      0.12,
+      0.48,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 720,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 852,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 984,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_crawler",
+    "firstIndex": 1116,
+    "indexCount": 132,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 1248,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 1356,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_wheel",
+    "firstIndex": 1464,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder",
+    "firstIndex": 1572,
+    "indexCount": 132,
+    "color": [
+      0.3,
+      0.12,
+      0.48,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 1704,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 1836,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_shoulder_vent",
+    "firstIndex": 1968,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_reactor_ring",
+    "firstIndex": 2100,
+    "indexCount": 132,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_reactor_eye",
+    "firstIndex": 2232,
+    "indexCount": 60,
+    "color": [
+      0.15,
+      0.85,
+      1,
+      1
+    ]
+  },
+  {
+    "object": "boss_command_head",
+    "firstIndex": 2292,
+    "indexCount": 132,
+    "color": [
+      0.3,
+      0.12,
+      0.48,
+      1
+    ]
+  },
+  {
+    "object": "boss_visor",
+    "firstIndex": 2424,
+    "indexCount": 132,
+    "color": [
+      0.15,
+      0.85,
+      1,
+      1
+    ]
+  },
+  {
+    "object": "boss_crown",
+    "firstIndex": 2556,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_crown",
+    "firstIndex": 2688,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_crown",
+    "firstIndex": 2820,
+    "indexCount": 132,
+    "color": [
+      0.95,
+      0.55,
+      0.12,
+      1
+    ]
+  },
+  {
+    "object": "boss_siege_gun",
+    "firstIndex": 2952,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_gun_tip",
+    "firstIndex": 3060,
+    "indexCount": 108,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  },
+  {
+    "object": "boss_siege_gun",
+    "firstIndex": 3168,
+    "indexCount": 108,
+    "color": [
+      0.28,
+      0.34,
+      0.4,
+      1
+    ]
+  },
+  {
+    "object": "boss_gun_tip",
+    "firstIndex": 3276,
+    "indexCount": 108,
+    "color": [
+      0.035,
+      0.055,
+      0.075,
+      1
+    ]
+  }
+]

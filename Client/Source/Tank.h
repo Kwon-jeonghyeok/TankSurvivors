@@ -64,6 +64,11 @@ public:
 	// [11/21] 무적돌진 상태효과
 	bool ifStarActive() { return isStared; }
 	void StarEffect(bool apply);
+	// [11/24] 서버가 알려 준 생사 (PlayerDead·PlayerRevive). 죽은 탱크는 잔해색으로 그린다
+	void SetNetDead(bool dead) { this->netDead = dead; }
+	bool IsNetDead() const { return this->netDead; }
+	// [11/24] 서버가 알려 준 빙결 (PlayerFreeze). 얼어 있는 동안 얼음색으로 그린다
+	void SetNetFrozen(bool frozen) { this->netFrozen = frozen; }
 
 private:
 	bool isFront, isBack;
@@ -121,6 +126,8 @@ private:
 
 	bool ownsCamera;            // true: 이 탱크가 메인 카메라를 만들고 움직임 (내 탱크)
 	bool netControlled;         // true: 서버 위치를 따라감 (SetNetTarget 이후)
+	bool netDead = false;       // [11/24] true: 서버 판에서 사망 (잔해색, 부활하면 false)
+	bool netFrozen = false;     // [11/24] true: 서버 판에서 빙결 중 (얼음색)
 	glm::vec3 netPos;           // 서버 목표 위치
 	float netYaw;               // 서버 목표 방향 (도)
 

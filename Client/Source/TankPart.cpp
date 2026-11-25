@@ -32,6 +32,8 @@ TankPart::TankPart(Model* model, std::string name) : VAO(0), VBO_pos(0), VBO_nol
 
 	InitBuffers(VAO, VBO_pos, VBO_nol, EBO, model->vertices, model->normals,
 		model->faces, vCount, fCount, model->normal_count);  // normal_count 추가
+	// [11/24] 모델이 가진 부품별 색 (CreateTankObject 가 읽는 "tank_<name>.obj" 와 같은 이름의 재질 파일)
+	LoadMaterialRanges(("tank_" + name + ".obj").c_str(), static_cast<GLsizei>(fCount * 3), m_materials);
 	SetColor();
 
 	glUseProgram(shaderProgramID);
@@ -64,6 +66,7 @@ TankPart::~TankPart() {
 }
 
 void TankPart::SetColor() {
+	this->m_tintOverride = false;               // [11/24] 평소: 모델 재질색 (아래 uColor 는 재질 파일이 없을 때만 쓰임)
 	if (name == "bottom") 
 		this->uColor = glm::vec3(0.2f, 0.2f, 0.2f);
 	else if (name == "mid") 
@@ -77,6 +80,7 @@ void TankPart::SetColor() {
 }
 
 void TankPart::SetFrozenColor() {
+	this->m_tintOverride = true;                // [11/24] 얼음 효과: 탱크 전체를 한 색으로
 	if (name == "bottom")
 		this->uColor = glm::vec3(0.1f, 0.1f, 0.3f);
 	else if (name == "mid")
@@ -87,7 +91,21 @@ void TankPart::SetFrozenColor() {
 		this->uColor = glm::vec3(0.4f, 0.5f, 0.9f);
 }
 
+// [11/24] 사망한 탱크: 재질색 대신 그을린 어두운 색 (부품마다 조금씩 달라 형태는 보이게)
+void TankPart::SetWreckColor() {
+	this->m_tintOverride = true;
+	if (name == "bottom")
+		this->uColor = glm::vec3(0.06f, 0.06f, 0.06f);
+	else if (name == "mid")
+		this->uColor = glm::vec3(0.10f, 0.09f, 0.08f);
+	else if (name == "top")
+		this->uColor = glm::vec3(0.14f, 0.12f, 0.10f);
+	else if (name == "barrel")
+		this->uColor = glm::vec3(0.18f, 0.15f, 0.12f);
+}
+
 void TankPart::SetStaredColor(float slider) {
+	this->m_tintOverride = true;                // [11/24] 별(무적) 효과: 탱크 전체를 한 색으로
 	if (name == "bottom")
 		this->uColor = glm::vec3(0.1f + fmodf(slider, 1.0) * 0.9, 0.1f + fmodf(slider+0.33, 1.0) * 0.9, 0.3f + fmodf(slider + 0.66, 1.0) * 0.7);
 	else if (name == "mid")
@@ -125,9 +143,14 @@ void TankPart::DrawPart(std::string str) { // recursion
 		cameraPos = myMainCamera->GetEye();
 	
 	glUniform3f(uViewPosLoc, cameraPos.x, cameraPos.y, cameraPos.z);
-	glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
 	glUniform1f(uAlphaLoc, uAlpha);
-	glDrawElements(GL_TRIANGLES, fCount * 3, GL_UNSIGNED_INT, (void*)(0));
+	if (!m_tintOverride && !m_materials.empty()) {
+		DrawMaterialRanges(m_materials, uObjColorLoc);   // [11/24] 모델 재질색
+	}
+	else {
+		glUniform3fv(uObjColorLoc, 1, glm::value_ptr(uColor));
+		glDrawElements(GL_TRIANGLES, fCount * 3, GL_UNSIGNED_INT, (void*)(0));
+	}
 	glBindVertexArray(0);
 
 	// recursion

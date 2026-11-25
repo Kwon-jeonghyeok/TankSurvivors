@@ -36,8 +36,12 @@ namespace
 bool SceneRenderer::Init()
 {
 	bool ok = true;
-	if (!m_rangedBulletRenderer.Init("bullet.obj")) {	// 원거리 탄·경험치구 모델 (임시)
+	if (!m_rangedBulletRenderer.Init("enemy_bullet.obj")) {	// [11/24] 원거리 탄 (예전 bullet.obj 를 두 번 초기화하던 것을 정리)
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
+		ok = false;
+	}
+	if (!m_xpOrbRenderer.Init("xp_orb.obj")) {			// [11/24] 경험치 결정
+		net::Log("SceneRenderer", "XpOrb renderer initialization failed");
 		ok = false;
 	}
 	if (!m_cageRenderer.Init("stage.obj"))
@@ -74,7 +78,9 @@ void SceneRenderer::Release()
 	m_bossRenderer.Release();
 	m_cageRenderer.Release();
 	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.
-	for (int i = 0; i < 3; i++) m_ItemRenderer->Release();
+	m_rangedBulletRenderer.Release();         // [11/24] 원거리 탄·경험치 결정도 각각 해제
+	m_xpOrbRenderer.Release();
+	for (int i = 0; i < 3; i++) m_ItemRenderer[i].Release();   // [11/24] [0] 만 세 번 해제하던 것 수정
 }
 
 void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects)
@@ -189,7 +195,13 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	lap(2);                                  // 몬스터
 	for (const auto& entry : world.GetRangedBullets()) {
 		const auto& pos = entry.second.GetRenderPosition();
-		m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
+		if (entry.second.IsIce()) {          // [11/24] 보스 얼음탄, 흰빛 하늘색, 빙글빙글
+			const float spin = static_cast<float>(GetTickCount64() % 1800) * 0.2f;
+			m_rangedBulletRenderer.DrawMesh(glm::vec3(pos[0], pos[1], pos[2]),
+				glm::vec3(0.7f, 0.92f, 1.0f), 5.0f, spin, "main");
+		}
+		else
+			m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
 	}
 	int RenderFaliCount_items = DrawItems(world);                            // [11/21] 아이템
 	if (RenderFaliCount_items != 0) net::Log("SceneRenderer","render fails:%d",RenderFaliCount_items);
@@ -254,7 +266,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 // =============================================================================
 void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
 {
-	constexpr float BASE_HEIGHT = 0.8f;      // 바닥에서 띄우는 높이
+	constexpr float BASE_HEIGHT = 0.95f;     // 바닥에서 띄우는 높이 ([11/24] 결정 모델은 중심이 원점 → 큰 결정이 바닥에 닿지 않게 0.8 → 0.95)
 	constexpr float BOB_HEIGHT  = 0.3f;      // 위아래 폭 (+-)
 	constexpr float BOB_PERIOD  = 1.6f;      // 한 번 오르내리는 시간(초)
 	constexpr float SPIN_SPEED  = 90.0f;     // 초당 회전(도)
@@ -268,10 +280,11 @@ void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
 		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase);
 
 		// 경험치가 많은 구슬일수록 조금 크고 진한 색 (1 ~ 4)
-		const float scale = 5.0f + 1.0f * (float)(orb.xp > 4 ? 4 : orb.xp);
+		const float scale = 5.5f + 1.0f * (float)(orb.xp > 4 ? 4 : orb.xp);
 		const glm::vec3 color = (orb.xp >= 3) ? glm::vec3(0.2f, 1.0f, 0.6f) : glm::vec3(0.4f, 0.95f, 1.0f);
 
-		m_rangedBulletRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
+		// [11/24] 모양은 xp_orb 모델, 색은 기존 경험치별 색 (1~2 하늘색, 3 이상 녹색)
+		m_xpOrbRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
 			color, scale, t * SPIN_SPEED, "main");
 	}
 }

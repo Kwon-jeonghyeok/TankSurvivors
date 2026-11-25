@@ -62,6 +62,7 @@ bool ShieldRenderer::Init(const char* modelPath)
     }
 
     m_indexCount = static_cast<GLsizei>(model.face_count * 3);
+    LoadMaterialRanges(modelPath, m_indexCount, m_materials);   // [11/24] 모델 재질색 (없으면 단색)
     return true;
 }
 
@@ -92,10 +93,18 @@ void ShieldRenderer::Draw(const glm::vec3& pos, float yawDeg, const std::string&
     glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));
-    glUniform3fv(glGetUniformLocation(shaderProgramID, "objectColor"), 1, glm::value_ptr(color));
     glUniform1f(glGetUniformLocation(shaderProgramID, "alpha"), 1.0f);
 
-    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    const GLint colorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+    if (!m_materials.empty())
+    {
+        DrawMaterialRanges(m_materials, colorLoc);   // [11/24] 모델 재질색
+    }
+    else
+    {
+        glUniform3fv(colorLoc, 1, glm::value_ptr(color));
+        glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    }
     glBindVertexArray(0);
 }
 
@@ -115,4 +124,5 @@ void ShieldRenderer::Release()
     m_normalVbo = 0;
     m_ebo = 0;
     m_indexCount = 0;
+    m_materials.clear();
 }

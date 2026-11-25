@@ -1,8 +1,10 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
+#include "MyStruct.h"   // [11/24] MaterialRange
 
 // boss.obj를 한 번 로드하고 전달받은 표시 상태로만 그린다.
 class BossRenderer
@@ -24,4 +26,5 @@ private:
     GLuint m_normalVbo = 0;
     GLuint m_ebo = 0;
     GLsizei m_indexCount = 0;
+    std::vector<MaterialRange> m_materials;   // [11/24] boss.materials.json 부품별 색. 비어 있으면 기존 자홍색 한 색
 };

@@ -109,6 +109,7 @@ public:
 	const std::unordered_map<std::uint32_t, XpOrb>& GetXpOrbs() const { return m_xpOrbs; }   // [11/17]
 	const std::unordered_map<std::uint32_t, ItemDrop>& GetItems() const { return m_items; }   // [11/17]
 	const std::unordered_map<std::uint32_t, bool>& GetStarbuff() const { return m_starbuff; }   // [11/21]
+	bool IsPlayerFrozen(std::uint32_t playerId) const;   // [11/24] PlayerFreeze 로 받은 빙결 시간이 아직 남았는지
 	void LogPlayers() const;                          // 시험용 (p 키)
 	void LogMonsters() const;						  // 시험용 (m 키)
 
@@ -144,6 +145,7 @@ private:
 	std::unordered_set<std::uint32_t>        m_removedItemIds;
 
 	std::unordered_map<std::uint32_t, bool> m_starbuff;
+	std::unordered_map<std::uint32_t, std::uint64_t> m_freezeEndMs;   // [11/24] playerId → 빙결이 풀리는 시각 (GetTickCount64)
 	std::vector<CombatEvent>          m_pendingEffects;   // 화면 연출용 사건 (TakeCombatEvents 로 비움)
 	std::vector<LobbyPlayerInfo>      m_lobby;            // 로비 참가자 (Clear 에서 비움)
 

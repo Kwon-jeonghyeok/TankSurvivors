@@ -154,6 +154,81 @@ void print_model_info(const Model* model) {
 	std::cout << "=======================================" << std::endl;
 }
 
+// =============================================================================
+// [11/24] 모델 재질색
+//   선정팩 모델은 부품(트랙·바퀴·장갑·센서 ...)마다 색이 있지만 OBJ 에는 색이 없다
+//   → 모델과 같은 이름의 .materials.json 에 "몇 번째 인덱스부터 몇 개를 무슨 색으로" 가 들어 있다
+//   InitBuffers 는 면 순서대로 인덱스를 만들므로(면 i → 3i, 3i+1, 3i+2) 파일의 구간을 그대로 쓸 수 있다
+//   형식: [ { "object": "...", "firstIndex": 0, "indexCount": 132, "color": [r, g, b, a] }, ... ]
+// =============================================================================
+static const char* SkipJsonSeparators(const char* p) {
+	while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ',')
+		++p;
+	return p;
+}
+
+bool LoadMaterialRanges(const char* objFile, GLsizei totalIndexCount, std::vector<MaterialRange>& out) {
+	out.clear();
+	std::string path(objFile);
+	const std::size_t dot = path.rfind(".obj");
+	if (dot == std::string::npos)
+		return false;
+	path = path.substr(0, dot) + ".materials.json";
+
+	std::ifstream in(path);
+	if (!in)
+		return false;                                   // 재질 파일 없음: 기존 단색
+	std::stringstream ss;
+	ss << in.rdbuf();
+	const std::string text = ss.str();
+
+	std::size_t pos = 0;
+	while (true) {
+		const std::size_t fi = text.find("\"firstIndex\"", pos);
+		if (fi == std::string::npos)
+			break;
+		const std::size_t ic = text.find("\"indexCount\"", fi);
+		const std::size_t co = text.find("\"color\"", fi);
+		if (ic == std::string::npos || co == std::string::npos)
+			break;
+		const std::size_t lb = text.find('[', co);
+		if (lb == std::string::npos)
+			break;
+
+		MaterialRange r;
+		r.first = static_cast<GLint>(std::strtol(text.c_str() + text.find(':', fi) + 1, nullptr, 10));
+		r.count = static_cast<GLsizei>(std::strtol(text.c_str() + text.find(':', ic) + 1, nullptr, 10));
+		const char* p = text.c_str() + lb + 1;
+		for (int i = 0; i < 3; ++i) {
+			char* end = nullptr;
+			p = SkipJsonSeparators(p);
+			r.color[i] = std::strtof(p, &end);
+			p = end;
+		}
+
+		if (r.count <= 0 || r.first < 0 || r.first + r.count > totalIndexCount) {
+			std::cerr << "[재질] " << path << " 구간이 모델 범위를 벗어남 → 단색으로 그림\n";
+			out.clear();
+			return false;
+		}
+		// 바로 이어지고 색이 같은 구간은 합친다 (그리기 호출 수 줄이기)
+		if (!out.empty() && out.back().first + out.back().count == r.first && out.back().color == r.color)
+			out.back().count += r.count;
+		else
+			out.push_back(r);
+		pos = lb + 1;
+	}
+	return !out.empty();
+}
+
+void DrawMaterialRanges(const std::vector<MaterialRange>& ranges, GLint objColorLoc) {
+	for (const MaterialRange& r : ranges) {
+		glUniform3fv(objColorLoc, 1, glm::value_ptr(r.color));
+		glDrawElements(GL_TRIANGLES, r.count, GL_UNSIGNED_INT,
+			reinterpret_cast<const void*>(static_cast<std::size_t>(r.first) * sizeof(GLuint)));
+	}
+}
+
 void InitBuffers(GLuint& VAO, GLuint& VBO_pos, GLuint& VBO_nol, GLuint& EBO,
 	Vertex* vData, Vertex* vNormal, Face* fData, size_t vCount, size_t fCount, size_t nCount) {
 

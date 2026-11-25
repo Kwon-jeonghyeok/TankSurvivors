@@ -14,6 +14,10 @@
 //   예전: 몬스터가 생길 때마다 monster.obj 를 파일에서 다시 읽고 VAO·VBO 를 새로 만들고, 사라질 때 지웠다
 //         → 1초마다 스폰·처치가 일어나는 동안 메인 스레드에서 파일 읽기 + GPU 버퍼 생성·삭제가 반복
 //   지금: 처음 한 번만 읽어 GPU 에 올리고 모든 몬스터가 같은 VAO 를 쓴다 (프로그램 끝까지 유지)
+// [11/24] 몬스터 종류별 모델 4개 (선정팩 2단계). 종류마다 칸이 하나씩, 그 종류가 처음 나올 때 한 번만 읽는다
+//   Melee → monster_melee.obj (근접 집게), Ranged → monster_ranged.obj (호버 포탑),
+//   HeavyMelee → monster_heavy.obj (중장갑 방패), Dash → monster_dash.obj (돌진 쐐기)
+//   색: 평소에는 모델 재질색(monster_*.materials.json), 피격·돌진 경고 때만 전체 단색 (SetColor 는 재질 파일이 없을 때 쓰임)
 // =============================================================================
 namespace
 {
@@ -22,19 +26,31 @@ namespace
         bool    tried = false;
         GLuint  vao = 0, positionVbo = 0, normalVbo = 0, ebo = 0;
         GLsizei indexCount = 0;
+        std::vector<MaterialRange> materials;      // [11/24] monster_*.materials.json 부품별 색
         GLint   modelLoc = -1, viewLoc = -1, projLoc = -1, lightPosLoc = -1,
                 lightColorLoc = -1, viewPosLoc = -1, objColorLoc = -1, alphaLoc = -1;
     };
 
-    const SharedMonsterMesh& GetSharedMonsterMesh()
+    constexpr int MONSTER_MESH_COUNT = 4;          // MonsterType 개수 (Melee, Ranged, HeavyMelee, Dash 순서)
+    const char* const MONSTER_MESH_FILES[MONSTER_MESH_COUNT] =
     {
-        static SharedMonsterMesh mesh;
+        "monster_melee.obj",     // MonsterType::Melee
+        "monster_ranged.obj",    // MonsterType::Ranged
+        "monster_heavy.obj",     // MonsterType::HeavyMelee
+        "monster_dash.obj",      // MonsterType::Dash
+    };
+
+    const SharedMonsterMesh& GetSharedMonsterMesh(std::uint8_t type)
+    {
+        static SharedMonsterMesh meshes[MONSTER_MESH_COUNT];
+        const int slot = (type < MONSTER_MESH_COUNT) ? type : 0;   // 모르는 종류는 근접 모델로
+        SharedMonsterMesh& mesh = meshes[slot];
         if (mesh.tried)
             return mesh;
         mesh.tried = true;
 
         Model model{};
-        read_obj_file("monster.obj", &model);
+        read_obj_file(MONSTER_MESH_FILES[slot], &model);
         if (!model.normals || model.normal_count == 0) {
             std::cerr << "ERROR: Monster model normals are not loaded!\n";
         }
@@ -43,6 +59,7 @@ namespace
                 model.vertices, model.normals, model.faces,
                 model.vertex_count, model.face_count, model.normal_count);
             mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
+            LoadMaterialRanges(MONSTER_MESH_FILES[slot], mesh.indexCount, mesh.materials);   // [11/24]
         }
         if (model.vertices) free(model.vertices);     // GPU 에 올렸으니 CPU 쪽 정점은 필요 없음
         if (model.normals)  free(model.normals);
@@ -74,10 +91,16 @@ Monster::Monster(const MonsterPose& pose)
     m_poses.Push(s);
 
     SetColor();
+    UseMeshForType();                     // [11/24] 종류에 맞는 공유 메시 (그 종류의 첫 몬스터 때만 실제로 읽음)
+}
 
-    const SharedMonsterMesh& mesh = GetSharedMonsterMesh();   // 첫 몬스터 때만 실제로 읽음
+// [11/24] 지금 종류(m_type)의 공유 메시를 쓴다. 생성 때와, 서버가 알려 준 종류가 바뀌었을 때
+void Monster::UseMeshForType()
+{
+    const SharedMonsterMesh& mesh = GetSharedMonsterMesh(m_type);
     m_vao = mesh.vao;
     m_indexCount = mesh.indexCount;
+    m_materials = &mesh.materials;
     uLightPosLoc = mesh.lightPosLoc;
     uLightColorLoc = mesh.lightColorLoc;
     uModelLoc = mesh.modelLoc;
@@ -124,7 +147,7 @@ void Monster::Draw(std::string camera) const
     const glm::mat4 modelMat =
         glm::translate(glm::mat4{ 1.0f }, m_renderPos) *
         glm::rotate(glm::mat4{ 1.0f }, glm::radians(m_renderYawDeg),
-            glm::vec3{ 0.0f, 1.0f, 0.0f });
+            glm::vec3{ 0.0f, 1.0f, 0.0f })* glm::scale(glm::mat4{ 1.0f }, glm::vec3{ 1.5f });
 
     glUseProgram(shaderProgramID);
     glBindVertexArray(m_vao);
@@ -145,10 +168,16 @@ void Monster::Draw(std::string camera) const
     const glm::vec3 hitColor{ 1.0f, 0.15f, 0.15f };
     const bool dashWarning = m_dashPhase == DashPhase::Windup || m_dashPhase == DashPhase::Dashing;
     const bool flashing = !dashWarning && m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs;
-    glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
     glUniform1f(uAlphaLoc, uAlpha);
 
-    glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    // [11/24] 평소에는 모델 재질색. 피격(빨강)·돌진 경고(주황)는 알아보기 쉽게 몬스터 전체를 한 색으로
+    if (!flashing && !dashWarning && m_materials && !m_materials->empty()) {
+        DrawMaterialRanges(*m_materials, uObjColorLoc);
+    }
+    else {
+        glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
+        glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
+    }
     glBindVertexArray(0);
 }
 
@@ -160,9 +189,12 @@ bool Monster::ApplyPose(const MonsterPose& pose)
     m_lastServerTick = pose.serverTick;
     if (m_type != pose.type || m_dashPhase != pose.dashPhase)
     {
+        const bool typeChanged = (m_type != pose.type);
         m_type = pose.type;
         m_dashPhase = pose.dashPhase;
         SetColor();
+        if (typeChanged)
+            UseMeshForType();             // [11/24] 종류가 바뀌면 모델(VAO·indexCount)도 같이
     }
     interp::Snap s;                       // [11/17]
     s.tick = pose.serverTick;

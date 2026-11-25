@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 
@@ -9,11 +10,13 @@
 #include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 
 struct Model; // MyStruct.h에 정의된 타입
+struct MaterialRange;   // [11/24] MyStruct.h
 
 class Monster
 {
 public:
-    // [11/17] 모델(monster.obj)·GPU 버퍼는 모든 몬스터가 하나를 같이 쓴다 (처음 만들 때 한 번만 읽음)
+    // [11/17] 모델·GPU 버퍼는 모든 몬스터가 같이 쓴다 (처음 만들 때 한 번만 읽음)
+    // [11/24] 종류별 4개: monster_melee / monster_ranged / monster_heavy / monster_dash.obj
     explicit Monster(const MonsterPose& pose);
     ~Monster();
 
@@ -38,6 +41,7 @@ public:
 
 private:
     void SetColor();
+    void UseMeshForType();                // [11/24] m_type 에 맞는 공유 메시의 VAO·indexCount·uniform 위치
 
     std::uint8_t m_type;
     std::uint32_t m_lastServerTick;
@@ -49,6 +53,7 @@ private:
 
     GLuint m_vao = 0;                     // [11/17] 공유 메시의 VAO (이 몬스터가 지우지 않음)
     GLsizei m_indexCount = 0;
+    const std::vector<MaterialRange>* m_materials = nullptr;   // [11/24] 공유 메시의 재질색 (이 몬스터가 지우지 않음)
 
     GLint uModelLoc = -1;
     GLint uViewLoc = -1;

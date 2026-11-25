@@ -785,6 +785,13 @@ void CombatSystem::UpdateRangedBullets(std::vector<Tank>& tanks,
                 // 다시 맞아도 기존 빙결 시간을 줄이지 않는다.
                 hitTank->SetFreezeDuration((std::max)(
                     hitTank->GetFreezeDuration(), bullet.freezeDurationSeconds));
+
+                // [11/24] 빙결 표시: 클라가 탱크를 얼음색으로 그리고 서리 연출을 하도록 알린다 (값 = 남은 빙결 시간)
+                CombatEvent freeze = MakeEvent(CombatEventKind::PlayerFreeze, EntityType::Player,
+                    serverTick, bullet.ownerId, static_cast<std::uint32_t>(hitTank->GetPlayerId()),
+                    hitTank->GetState().pos);
+                freeze.value = hitTank->GetFreezeDuration();
+                events.push_back(freeze);
             }
         }
 
@@ -1013,6 +1020,7 @@ bool CombatSystem::TryCreateBossIceProjectile(const BossAttackRequest& request, 
     CombatEvent fire = MakeEvent(CombatEventKind::EnemyFire, EntityType::Projectile,
         serverTick, bullet.ownerId, bullet.projectileId, bullet.spawnPos);
     fire.projectileId = bullet.projectileId;
+    fire.value = 1.0f;                  // [11/24] 얼음탄 표시 (일반 탄은 0)
     events.push_back(fire);
     return true;
 }

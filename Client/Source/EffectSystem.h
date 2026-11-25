@@ -7,6 +7,7 @@
 #include <gl/glm/glm.hpp>
 #include "Codec/Protocol.h"     // EntityType
 #include "Game/GameTypes.h"     // CombatEvent
+#include "MyStruct.h"           // [11/24] MaterialRange
 
 struct Model;
 class ClientWorld;
@@ -20,7 +21,8 @@ class Tank;
 //           명중·소멸 사건(같은 projectileId)이 오거나 표적이 사라지면 지운다 (명중 판정은 서버)
 //   - 파티클: 사건 위치에서 작은 조각이 퍼졌다가 사라짐 (사건 종류마다 색·개수·크기가 다름)
 //   - 포신 반동: 발사한 탱크의 포신을 뒤로 젖혔다 복원 (모양만, 충돌체와 무관)
-//   - 포탄 모델(bullet.obj)을 한 번만 읽어 모든 포탄·파티클이 같이 쓴다
+//   - [11/24] 포탄은 player_bullet.obj (모델 재질색, 날아가는 방향으로 회전), 파편은 particle.obj (사건별 색)
+//     각각 한 번만 읽어 모든 포탄·파편이 같이 쓴다 (예전: bullet.obj 하나를 같이 씀)
 //
 //   사용: ClientApp 이 매 프레임 ApplyEvents(사건) → Update(dt) → (그리기 때) Draw()
 // =============================================================================
@@ -44,6 +46,12 @@ public:
 	void SpawnParticle(const glm::vec3& pos, const glm::vec3& color, int count,
 		float speed, float lifeSeconds, float scale);
 	void PlayRecoil(Tank* tank);    // 포신 반동 (tank 가 nullptr 이면 무시)
+	// [11/24] 아이템·치유·부활 연출용
+	//   SpawnRising: pos 둘레(radius) 에서 위로 떠오르는 조각 (중력 없음) - 치유·부활 빛기둥
+	//   SpawnRainbow: 무지개색이 섞인 조각 - 별(무적)
+	void SpawnRising(const glm::vec3& pos, const glm::vec3& color, int count,
+		float radius, float upSpeed, float lifeSeconds, float scale);
+	void SpawnRainbow(const glm::vec3& pos, int count, float speed, float lifeSeconds, float scale);
 
 	void Update(float dt, const ClientWorld& world);
 	void Draw() const;
@@ -60,6 +68,7 @@ private:
 		glm::vec3     pos{ 0.0f };
 		float         speed = 60.0f;
 		float         life = 3.0f;          // 안전장치: 사건이 빠져도 3초 뒤 사라짐
+		glm::vec3     dir{ 0.0f, 0.0f, 1.0f };   // [11/24] 마지막으로 움직인 방향 (모델 +Z 를 이 방향으로)
 	};
 	struct Particle
 	{
@@ -69,18 +78,29 @@ private:
 		float     life = 0.0f;
 		float     maxLife = 1.0f;
 		float     scale = 1.0f;
+		float     gravity = 1.0f;       // [11/24] 중력 배율 (0 = 떠오르는 빛 조각)
 	};
 
 	void OnFire(std::uint32_t projectileId, EntityType targetType, std::uint32_t targetId,
 		const glm::vec3& muzzle, float speed);
 	void OnProjectileEnd(std::uint32_t projectileId);      // 명중·소멸: 포탄 연출 제거
-	void DrawMesh(const glm::mat4& modelMat, const glm::vec3& color, float alpha) const;
+	// [11/24] 모델 하나의 GPU 버퍼 + 재질색 (CPU 정점은 올린 뒤 바로 해제)
+	struct Mesh
+	{
+		GLuint  vao = 0, positionVbo = 0, normalVbo = 0, ebo = 0;
+		GLsizei indexCount = 0;
+		std::vector<MaterialRange> materials;   // 비어 있으면 넘겨 받은 한 색으로
+	};
+	static bool LoadMesh(const char* file, Mesh& mesh);
+	// useMaterials: true 면 모델 재질색, false 면 color 한 색
+	void DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha, bool useMaterials) const;
 
 	std::vector<Shell>    m_shells;
 	std::vector<Particle> m_particles;
 	std::unordered_map<int, int> m_shownLevel;   // playerId → 연출에 반영한 레벨 (레벨업 순간에만 효과를 내기 위함)
+	float         m_bossSize = 1.0f;             // [11/24] 보스 연출 크기 기준 (생성 사건·매 프레임 보스 크기)
+	std::uint32_t m_bossDeathShownId = 0;        // [11/24] 처치 폭발을 이미 보여 준 보스 ID (HP 0 사건이 다시 와도 한 번만)
 
-	Model*  m_model = nullptr;
-	GLuint  m_vao = 0, m_positionVbo = 0, m_normalVbo = 0, m_ebo = 0;
-	GLsizei m_indexCount = 0;
+	Mesh m_shellMesh;       // [11/24] player_bullet.obj
+	Mesh m_particleMesh;    // [11/24] particle.obj
 };

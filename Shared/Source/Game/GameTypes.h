@@ -111,7 +111,7 @@ enum class CombatEventKind : std::uint8_t
 	PlayerHit,       // source=공격한 몬스터 ID, target=playerId, pos=위치, value=남은 HP
 	PlayerDead,      // target=playerId, pos=위치
 	Despawn,          // targetType 의 개체를 효과 없이 삭제 (포탄 소멸, 판 정리 등). target=ID
-	EnemyFire,        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치
+	EnemyFire,        // sourceId=몬스터 ID, projectileId=탄 ID, pos=발사 위치, value=탄 종류 ([11/24] 0 일반, 1 얼음탄)
 		// ---- 경험치 (11/17 권정혁) ----
 	DropSpawn,       // targetType=Drop, target=경험치구 ID, source=처치된 몬스터 ID, value=경험치량, pos=구슬 위치
 	DropPickup,      // targetType=Drop, target=경험치구 ID, source=획득한 playerId, value=경험치량 → 전 클라에서 구슬 삭제
@@ -130,11 +130,13 @@ enum class CombatEventKind : std::uint8_t
 	PlayerBuff,			// targetType=Player, target=playerId, value=버프 지속시간
 
 	CageSpawn,           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
-	BossHp              // target=보스 ID, value=현재 HP, bossHp=최대 HP
+	BossHp,             // target=보스 ID, value=현재 HP, bossHp=최대 HP
+		// ---- [11/24] 빙결 표시 (권정혁) ----
+	PlayerFreeze        // targetType=Player, target=playerId, source=얼음탄을 쏜 보스 ID, value=빙결 시간(초), pos=탱크 위치
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::BossHp;
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerFreeze;   // [11/24]
 
 // BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
 struct BossSpawnData

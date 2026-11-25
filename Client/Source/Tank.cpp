@@ -58,7 +58,7 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->jumpForce = 20.0f;
     this->gravity = -1.0f;
 
-    this->barrelLen = 1.3f;
+    this->barrelLen = 1.36f;                 // [11/24] 새 포신 모델 끝 (13.58 × 0.1)
 
     this->nearest = nullptr;
     this->atk = 10.0f;
@@ -123,7 +123,21 @@ void Tank::Update() {
 
     if (this->netControlled) {
         SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
-        if (this->isStared)
+        if (this->netDead)                   // [11/24] 사망: 잔해색이 별·기본색보다 먼저
+        {
+            this->bottom->SetWreckColor();
+            this->mid->SetWreckColor();
+            this->top->SetWreckColor();
+            this->barrel->SetWreckColor();
+        }
+        else if (this->netFrozen)            // [11/24] 빙결: 잔해 다음, 별보다 먼저
+        {
+            this->bottom->SetFrozenColor();
+            this->mid->SetFrozenColor();
+            this->top->SetFrozenColor();
+            this->barrel->SetFrozenColor();
+        }
+        else if (this->isStared)
         {   
             this->bottom->SetStaredColor(currTime);
             this->mid->SetStaredColor(currTime);
@@ -457,7 +471,10 @@ LocalMonster* Tank::NearestMonster() {
 
 glm::vec3 Tank::GetBulletInitLoc() {
     glm::vec3 loc = glm::vec3(0, 0, 0);
-    loc = this->center + (this->barrelLen * this->viewPoint);
+    // [11/24] 새 포신 모델 기준 포구: 탱크 발 위치에서 위로 약 0.70, 포탑 방향으로 약 1.36
+    //         (예전: 높이 없이 발 높이에서 1.3 앞 → 포탄이 바닥에서 나옴)
+    constexpr float MUZZLE_HEIGHT = 0.70f;
+    loc = this->center + glm::vec3(0.0f, MUZZLE_HEIGHT, 0.0f) + (this->barrelLen * this->viewPoint);
     return loc;
 }
 

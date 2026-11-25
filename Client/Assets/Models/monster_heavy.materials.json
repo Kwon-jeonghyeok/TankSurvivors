@@ -1,0 +1,277 @@
+[
+  {
+    "object": "monster_heavy_track",
+    "firstIndex": 0,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel",
+    "firstIndex": 132,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel.001",
+    "firstIndex": 240,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel.002",
+    "firstIndex": 348,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_fender",
+    "firstIndex": 456,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_track.001",
+    "firstIndex": 588,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel.003",
+    "firstIndex": 720,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel.004",
+    "firstIndex": 828,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_wheel.005",
+    "firstIndex": 936,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_fender.001",
+    "firstIndex": 1044,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_body",
+    "firstIndex": 1176,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder",
+    "firstIndex": 1308,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_knuckle",
+    "firstIndex": 1440,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib",
+    "firstIndex": 1572,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib.001",
+    "firstIndex": 1704,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib.002",
+    "firstIndex": 1836,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder.001",
+    "firstIndex": 1968,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_knuckle.001",
+    "firstIndex": 2100,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib.003",
+    "firstIndex": 2232,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib.004",
+    "firstIndex": 2364,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shoulder_rib.005",
+    "firstIndex": 2496,
+    "indexCount": 132,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shield",
+    "firstIndex": 2628,
+    "indexCount": 132,
+    "color": [
+      0.30000001192092896,
+      0.11999999731779099,
+      0.47999998927116394,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_shield_spine",
+    "firstIndex": 2760,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_head",
+    "firstIndex": 2892,
+    "indexCount": 132,
+    "color": [
+      0.02500000037252903,
+      0.03999999910593033,
+      0.054999999701976776,
+      1.0
+    ]
+  },
+  {
+    "object": "monster_heavy_eyes",
+    "firstIndex": 3024,
+    "indexCount": 132,
+    "color": [
+      1.0,
+      0.3199999928474426,
+      0.03500000014901161,
+      1.0
+    ]
+  }
+]

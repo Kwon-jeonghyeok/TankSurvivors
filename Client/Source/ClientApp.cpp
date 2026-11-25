@@ -655,6 +655,15 @@ void ClientApp::UpdatePlay()
 		}
 	}
 
+	// [11/24] 사망·부활·빙결 표시: 서버가 알려 준 상태를 화면 탱크에 (죽으면 잔해색, 얼면 얼음색, 아니면 원래 색)
+	for (const WorldPlayer& p : m_world.GetPlayers())
+	{
+		if (Tank* t = FindTankByPlayer(p.playerId)) {
+			t->SetNetDead(!p.alive);
+			t->SetNetFrozen(p.alive && m_world.IsPlayerFrozen(static_cast<std::uint32_t>(p.playerId)));
+		}
+	}
+
 	for (auto& it : m_world.GetStarbuff())
 	{
 		Tank* t = FindTankByPlayer(it.first);

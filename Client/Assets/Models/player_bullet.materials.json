@@ -1,0 +1,57 @@
+[
+  {
+    "object": "player_bullet_casing",
+    "firstIndex": 0,
+    "indexCount": 108,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "player_bullet_band",
+    "firstIndex": 108,
+    "indexCount": 108,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "player_bullet_nose",
+    "firstIndex": 216,
+    "indexCount": 54,
+    "color": [
+      0.8999999761581421,
+      0.6399999856948853,
+      0.18000000715255737,
+      1.0
+    ]
+  },
+  {
+    "object": "player_bullet_fin",
+    "firstIndex": 270,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  },
+  {
+    "object": "player_bullet_fin.001",
+    "firstIndex": 402,
+    "indexCount": 132,
+    "color": [
+      0.1899999976158142,
+      0.25,
+      0.30000001192092896,
+      1.0
+    ]
+  }
+]
