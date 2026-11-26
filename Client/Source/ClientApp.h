@@ -63,6 +63,7 @@ private:
 	void Timer();
 
 	void StartPlay();
+	void EndPlay(msgEnum_GameState result); // 서버 결과를 받아 화면·입력·커서를 정리한다.
 
 	void SetMouseLocked(bool locked);           // 마우스 고정 켜기/끄기 (커서 표시·중앙 고정)
 
@@ -79,8 +80,6 @@ private:
 	void KeyPlayDown(unsigned char key);
 	void KeyPlayUp(unsigned char key);
 	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
-
-	void CheckRoundFailed();                    // [11/20] 전원 사망(혼자면 내 탱크 사망) → 실패 화면 (DrawPlay 에서 옮김)
 
 	// [11/18] UI 업데이트
 	void LvlUpUIUpdate(std::uint32_t currTime);

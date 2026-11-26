@@ -11,6 +11,7 @@
 #include "SessionManager.h"
 #include "UdpThread.h"
 #include "Net/UdpPacket.h"
+#include "Codec/Protocol.h"
 
 class GameServer
 {
@@ -27,6 +28,8 @@ private:
 	void BroadcastMonsters(const std::vector<RoundUdpTarget>& targets);	// 몬스터 상태를 참가자 전원에게 UDP 로
 	void BroadcastEvents(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastLobbyState();			// [11/15] 로비 참가자·준비 상태를 참가자 전원에게 TCP 로 (입장·준비·퇴장 때)	// [11/15] 이번 틱 전투·생성·삭제 사건을 참가자 전원에게 TCP 로 (14개씩 묶음)
+	// 마지막 전투 사건을 보낸 뒤 결과를 한 번 알리고 라운드 갱신을 멈춘다.
+	void EndRound(msgEnum_GameState result, const std::vector<RoundUdpTarget>& targets);
 	void BroadcastBoss(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastRangedBullet(const std::vector<RoundUdpTarget>& targets);
 	void BroadcastShieldState(const std::vector<RoundUdpTarget>& targets);
@@ -60,6 +63,7 @@ private:
 	ServerWorld		m_world;
 	SessionManager	m_sessionManager;
 
+	bool m_roundEnded = false; // 서버·연결은 유지하고 종료된 판의 갱신·요청만 차단한다.
 	std::uint32_t m_nextBaselineId = 1;
 	std::uint32_t m_serverTick = 0;		// 판이 진행된 틱 수 (POSE 의 serverTick)
 	std::uint32_t m_poseSeq = 0;		// 서버 → 클라 UDP 헤더 seq

@@ -4,6 +4,7 @@
 #include <functional>
 #include <utility>
 #include "Game/GameTypes.h"
+#include "Codec/Protocol.h"
 
 class ClientWorld;
 
@@ -39,6 +40,7 @@ public:
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
 	void SetGameStartHandler(std::function<void()> handler);
+	void SetGameEndHandler(std::function<void(msgEnum_GameState)> handler);
 
 private:
 	void ProcessTcpEvents();
@@ -56,6 +58,7 @@ private:
 	ClientWorld* m_world = nullptr;              // BindWorld 로 받음 (ClientApp 소유)
 
 	bool          m_connected = false;
+	bool          m_gameRunning = false; // 서버 시작·종료 통지 사이에만 입력을 송신한다.
 	std::uint32_t m_udpSeq = 0;                  // 보낼 때마다 1씩 증가
 	std::uint64_t m_token = 0;                   // WELCOME 으로 받은 토큰
 	int           m_playerId = 0;                // WELCOME 으로 받은 플레이어 ID
@@ -67,4 +70,5 @@ private:
 	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
 	std::function<void()> m_gameStartHandler;
+	std::function<void(msgEnum_GameState)> m_gameEndHandler;
 };

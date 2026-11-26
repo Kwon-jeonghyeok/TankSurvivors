@@ -180,6 +180,9 @@ int GameServer::Run()
 
 void GameServer::UpdateGame(float dt)
 {
+	if (m_roundEnded)
+		return;
+
 	// 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
 	const std::vector<RoundUdpTarget> targets = m_sessionManager.GetRoundUdpTargets();
 	if (targets.empty())
@@ -191,6 +194,23 @@ void GameServer::UpdateGame(float dt)
 
 	// 사건(TCP)을 먼저 요청하고 위치(UDP)를 보낸다
 	BroadcastEvents(targets);
+
+	// 마지막 HP·사망 사건 다음에 결과를 보낸다. 빈 참가자 목록은 전원 사망이 아니다.
+	const auto& tanks = m_world.GetTanks();
+	const bool allDead = !tanks.empty() && std::all_of(tanks.begin(), tanks.end(),
+		[](const Tank& tank) { return !tank.IsAlive(); });
+	if (allDead)
+	{
+		EndRound(state_gameover, targets);
+		return;
+	}
+	const Boss* boss = m_world.GetBoss();
+	if (boss && !boss->IsAlive())
+	{
+		EndRound(state_gameclear, targets);
+		return;
+	}
+
 	BroadcastPose(targets);
 	BroadcastShieldState(targets);
 	BroadcastMonsters(targets);
@@ -553,6 +573,33 @@ void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& target
 }
 // ===========================================================
 
+void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTarget>& targets)
+{
+	if (m_roundEnded || (result != state_gameover && result != state_gameclear))
+		return;
+
+	MsgGameStateChange message{ result };
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&message, msg_Gamestatechange, payload);
+	if (payloadLen != 1)
+	{
+		net::Log("GameServer", "Game result encoding failed");
+		return;
+	}
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_Gamestatechange, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen <= 0)
+	{
+		net::Log("GameServer", "Game result frame creation failed");
+		return;
+	}
+
+	m_roundEnded = true;
+	for (const RoundUdpTarget& target : targets)
+		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	net::Log("GameServer", "Round ended: result=%s tick=%u",
+		result == state_gameover ? "gameover" : "gameclear", m_serverTick);
+}
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
 static void WaitAndCloseThread(HANDLE& h, const char* name)
@@ -737,7 +784,7 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	if (uev.type == msg_UserInput)
 	{
 		SessionState state;
-		if (!m_sessionManager.TryGetState(clientId, state) ||
+		if (m_roundEnded || !m_sessionManager.TryGetState(clientId, state) ||
 			state != SessionState::InGame)
 		{
 			return;
@@ -1050,6 +1097,7 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 		return;
 	}
 
+	m_roundEnded = false;
 	// 같은 시작 통지를 이번 판 참가자 전원에게 보낸다.
 	for (const auto& target : m_sessionManager.GetRoundUdpTargets())
 	{
@@ -1076,7 +1124,7 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 	// 게임 중인 참가자만
 	SessionState state;
 	int playerId = 0;
-	if (!m_sessionManager.TryGetState(ev.clientId, state) || state != SessionState::InGame ||
+	if (m_roundEnded || !m_sessionManager.TryGetState(ev.clientId, state) || state != SessionState::InGame ||
 		!m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 		return;
 
@@ -1111,6 +1159,9 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 // [11/18] 업그레이드 선택 관련 메세지
 void GameServer::HandleUpgradeSelectMessage(NetEvent& ev)
 {
+	if (m_roundEnded)
+		return;
+
 	if (ev.len != 6)
 	{
 		net::Log("GameServer", "UPGRADE_SELECT 길이 오류: clientId=%d, len=%d", ev.clientId, ev.len);

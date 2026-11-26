@@ -111,6 +111,11 @@ int ClientApp::Run()
 		StartPlay();
 		});
 
+	m_net.SetGameEndHandler([this](msgEnum_GameState result)
+	{
+		EndPlay(result);
+	});
+
 	m_net.Start(m_serverIp, m_serverPort);
 	glutMainLoop();
 	m_net.Stop();
@@ -288,7 +293,7 @@ void ClientApp::DrawPlay()
 	m_scene.Draw(inGameTime, m_world, m_effects);   // 3D 월드 (조명·하늘색 계산 ~ 스카이박스)
 	const double uiStartMs = NetNowMs();     // UI 구간 시간 측정 시작 (구간별 그리기 시간의 마지막 구간)
 
-	// [11/15] 판 진행 중이면 HP 표시는 서버 값(ClientWorld) 기준 (실패 판정은 [11/20] CheckRoundFailed 로)
+	// [11/15] 판 진행 중이면 HP 표시는 서버 값(ClientWorld) 기준
 	const bool netRound = m_world.HasRound();
 	float myHp = myTank ? myTank->GetHP() : 0.0f;
 	float myMaxHp = 100.0f;                  // [11/20] 혼자 시작은 기존처럼 100
@@ -755,27 +760,27 @@ void ClientApp::UpdatePlay()
 		LvlUpUIUpdate(GetTickCount64());
 	}
 
-	CheckRoundFailed();                      // [11/20] DrawPlay 에서 옮김 (판정은 갱신 쪽에서)
+	// 온라인 결과는 서버가 통지한다. 서버 없는 혼자 하기만 기존 실패 판정을 유지한다.
+	if (!m_world.HasRound() && myTank && myTank->GetHP() <= 0.0f)
+		EndPlay(state_gameover);
 }
 
-// [11/20] DrawPlay 에서 옮겨 옴 (내용 그대로)
-void ClientApp::CheckRoundFailed()
+void ClientApp::EndPlay(msgEnum_GameState result)
 {
-	bool failed = false;
-	if (m_world.HasRound()) {
-		// 계획서: 개인 사망으로는 끝나지 않고 전원 사망이면 실패 (내가 쓰러져도 남은 팀원을 계속 볼 수 있음)
-		bool anyAlive = false;
-		for (const WorldPlayer& p : m_world.GetPlayers())
-			anyAlive = anyAlive || p.alive;
-		failed = !m_world.GetPlayers().empty() && !anyAlive;
+	if (m_currentScene != SceneState::Play ||
+		(result != state_gameover && result != state_gameclear))
+	{
+		return;
 	}
-	else {
-		failed = (myTank && myTank->GetHP() <= 0.0f);
-	}
-	if (failed) {
-		m_currentScene = SceneState::Failure;
-		glutSetCursor(GLUT_CURSOR_INHERIT);
-	}
+
+	m_currentScene = result == state_gameover ? SceneState::Failure : SceneState::Clear;
+	m_input.Clear();
+	m_dashKeyDown = false;
+	m_uActive = false;
+	m_uInput = false;
+	m_effects.Clear();
+	// 커서 표시와 중앙 고정 해제를 함께 적용한다.
+	SetMouseLocked(false);
 }
 
 // =============================================================================
