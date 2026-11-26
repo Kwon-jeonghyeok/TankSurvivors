@@ -133,6 +133,8 @@ int GameServer::Run()
 			case NET_DISCONNECTED:
 			{
 				const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
+				// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
+				const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
 				int playerId = 0;
 				if (m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 					m_world.RemovePlayer(playerId, m_serverTick);
@@ -141,8 +143,14 @@ int GameServer::Run()
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
 
+				if (baselineCancelled)
+				{
+					m_roundEnded = true;
+					m_world.Reset();
+					net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
+				}
 				// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
-				if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
+				else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
 				{
 					m_roundEnded = true;
 					m_world.Reset();
@@ -154,6 +162,8 @@ int GameServer::Run()
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
 				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
+				// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
+				TryBeginBaseline();
 				break;
 			}
 			}

@@ -377,6 +377,42 @@ bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
     return true;
 }
 
+bool SessionManager::CancelBaselineOnDisconnect(int clientId)
+{
+    const auto participant = std::find(m_roundClientIds.begin(), m_roundClientIds.end(), clientId);
+    const auto sender = m_sessions.find(clientId);
+    // 전원 ACK 후에는 InGame이므로 진행 중인 게임의 일반 퇴장은 취소하지 않는다.
+    if (m_baselineId == 0 || participant == m_roundClientIds.end() ||
+        sender == m_sessions.end() || sender->second.m_state != SessionState::Lobby)
+    {
+        return false;
+    }
+
+    std::vector<int> readyClientIds;
+    for (int roundClientId : m_roundClientIds)
+    {
+        if (roundClientId == clientId)
+            continue;
+        const auto it = m_sessions.find(roundClientId);
+        if (it != m_sessions.end() && it->second.m_state == SessionState::Lobby &&
+            it->second.m_hasIdentity && it->second.m_udpBound && it->second.m_ready)
+        {
+            readyClientIds.push_back(roundClientId);
+        }
+    }
+
+    // 이전 baselineId의 ACK는 이후 집계하지 않는다.
+    ReturnToLobby();
+
+    constexpr std::size_t MIN_PLAYERS = 2;
+    if (readyClientIds.size() >= MIN_PLAYERS)
+    {
+        for (int readyClientId : readyClientIds)
+            m_sessions.at(readyClientId).m_ready = true;
+    }
+    return true;
+}
+
 bool SessionManager::HasRoundParticipants() const
 {
     for (int clientId : m_roundClientIds)
