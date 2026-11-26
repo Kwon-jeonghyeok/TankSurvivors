@@ -113,9 +113,9 @@ void ClientNet::ProcessTcpEvents()
 				break;
 			}
 			if (ev.msgType == msg_Baseline) {
-				constexpr int playerCountOffset = 8;
-				constexpr int headerSize = playerCountOffset + 1;
-				constexpr int playerRecordSize = 24;
+				constexpr int playerCountOffset = BASELINE_HEADER_SIZE - 1;
+				constexpr int headerSize = BASELINE_HEADER_SIZE;
+				constexpr int playerRecordSize = BASELINE_PLAYER_SIZE;
 
 				if (ev.len < headerSize) {
 					net::Log("ClientNet", "Invalid BASELINE payload length: %d", ev.len);
@@ -259,7 +259,7 @@ void ClientNet::ProcessUdpPackets()
 	double newestRecvMs = 0.0;              // [11/17] 그 POSE 를 UDP 스레드가 받은 순간
 	for (const UdpEvent& uev : received) {
 
-		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
+		// ① 내 token 이 아니면 버림. 이전 판 여부는 ClientWorld에서 시작 틱으로 검사한다.
 		if (uev.token != m_token || m_token == 0)
 			continue;
 

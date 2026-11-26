@@ -65,7 +65,7 @@ private:
 
 	bool m_roundEnded = false; // 서버·연결은 유지하고 종료된 판의 갱신·요청만 차단한다.
 	std::uint32_t m_nextBaselineId = 1;
-	std::uint32_t m_serverTick = 0;		// 판이 진행된 틱 수 (POSE 의 serverTick)
+	std::uint32_t m_serverTick = 0;		// 서버 실행 동안 누적하는 틱 (판 전환 시에도 유지)
 	std::uint32_t m_poseSeq = 0;		// 서버 → 클라 UDP 헤더 seq
 	std::uint32_t m_monsterSeq = 0;
 	std::uint32_t m_bossSeq = 0;

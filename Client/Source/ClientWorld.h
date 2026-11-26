@@ -122,9 +122,12 @@ public:
 	void NoteSwapCost(double swapMs) { if (swapMs > m_stats.maxSwapMs) m_stats.maxSwapMs = swapMs; }
 
 private:
+	// 새 BASELINE 적용 후 늦게 도착한 이전 판 UDP를 거절한다.
+	bool IsCurrentRoundTick(std::uint32_t serverTick) const;
 	WorldPlayer* FindPlayerMutable(int playerId);
 
 	int                      m_localPlayerId = 0;
+	std::uint32_t            m_roundStartTick = 0;  // BASELINE이 알려준 이번 판의 첫 틱
 	std::uint32_t            m_baselineId = 0;      // 0 = 아직 BASELINE 없음
 	std::uint32_t            m_lastServerTick = 0;  // 이보다 오래된 스냅샷은 무시
 	std::vector<WorldPlayer> m_players;             // 최대 3명

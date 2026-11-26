@@ -63,22 +63,24 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 			if (nPlayer < 2 || nPlayer > BASELINE_MAX_PLAYERS)
 				return 0;
 
-			//baselineId + terrainSeed + playerCount : 9byte
+			//baselineId + terrainSeed + startServerTick + playerCount : 13byte
 			//각 플레이어마다 BaselinePlayer : 24byte
-			std::uint16_t m_Size = 9 + 24 * nPlayer;
+			std::uint16_t m_Size = BASELINE_HEADER_SIZE + BASELINE_PLAYER_SIZE * nPlayer;
 			resultStr.resize(m_Size);
 
 			const std::uint32_t baselineId_n = htonl(pDataDerived->m_baselineId);
 			const std::uint32_t terrainSeed_n = htonl(pDataDerived->m_terrainSeed);
+			const std::uint32_t startServerTick_n = htonl(pDataDerived->m_startServerTick);
 
 			std::memcpy(&resultStr[0], &baselineId_n, 4);
 			std::memcpy(&resultStr[4], &terrainSeed_n, 4);
-			std::memcpy(&resultStr[8], &pDataDerived->m_playerCount, 1);
+			std::memcpy(&resultStr[8], &startServerTick_n, 4);
+			std::memcpy(&resultStr[BASELINE_HEADER_SIZE - 1], &pDataDerived->m_playerCount, 1);
 
 			for (int i = 0; i < nPlayer; ++i)
 			{
 				const BaselinePlayer& player = pDataDerived->m_players[i];
-				const int offset = 9 + 24 * i;
+				const int offset = BASELINE_HEADER_SIZE + BASELINE_PLAYER_SIZE * i;
 
 				const std::uint32_t playerId_n = htonl(player.playerId);
 				const std::uint32_t pos_n[3] = {
@@ -305,7 +307,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 		{
 			//플레이어 인원 수 먼저 체크
 			std::uint8_t playerCount;
-			std::memcpy(&playerCount, &InputStr[8], 1);
+			std::memcpy(&playerCount, &InputStr[BASELINE_HEADER_SIZE - 1], 1);
 
 			if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS)
 				return false;
@@ -313,18 +315,20 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			pOutput = new MsgBaseline();
 			MsgBaseline* downCastMain = dynamic_cast<MsgBaseline*>(pOutput);
 
-			std::uint32_t baselineId_n, terrainSeed_n;
+			std::uint32_t baselineId_n, terrainSeed_n, startServerTick_n;
 			std::memcpy(&baselineId_n, &InputStr[0], 4);
 			std::memcpy(&terrainSeed_n, &InputStr[4], 4);
+			std::memcpy(&startServerTick_n, &InputStr[8], 4);
 
 			downCastMain->m_baselineId = ntohl(baselineId_n);
 			downCastMain->m_terrainSeed = ntohl(terrainSeed_n);
+			downCastMain->m_startServerTick = ntohl(startServerTick_n);
 			downCastMain->m_playerCount = playerCount;
 
 			for (int i = 0; i < playerCount; ++i)
 			{
 				BaselinePlayer& player = downCastMain->m_players[i];
-				const int offset = 9 + 24 * i;
+				const int offset = BASELINE_HEADER_SIZE + BASELINE_PLAYER_SIZE * i;
 
 				std::uint32_t playerId_n, yaw_n, hp_n;
 				std::uint32_t pos_n[3];

@@ -1032,6 +1032,8 @@ void GameServer::TryBeginBaseline()
 	MsgBaseline baseline{};
 	baseline.m_baselineId = baselineId;
 	baseline.m_terrainSeed = m_world.GetTerrainSeed();
+	// 서버 틱은 판 사이에도 유지한다. 새 판 UDP는 다음 틱부터 생성된다.
+	baseline.m_startServerTick = m_serverTick + 1;
 	baseline.m_playerCount = static_cast<std::uint8_t>(tanks.size());
 
 	for (int i = 0; i < baseline.m_playerCount; ++i)
