@@ -377,6 +377,29 @@ bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
     return true;
 }
 
+void SessionManager::ReturnToLobby()
+{
+    for (int clientId : m_roundClientIds)
+    {
+        auto it = m_sessions.find(clientId);
+        if (it == m_sessions.end())
+            continue;
+
+        Session& session = it->second;
+        // 종료 중인 세션을 다시 로비로 돌리지 않는다. 초기 상태 전송 중의 로비 세션도 정리한다.
+        if (session.m_state != SessionState::InGame && session.m_state != SessionState::Lobby)
+            continue;
+
+        session.m_state = SessionState::Lobby;
+        session.m_ready = false;
+        session.m_baselineAcked = false;
+        // 식별 정보와 UDP 바인딩은 같은 연결의 다음 판에서 재사용한다.
+    }
+
+    m_roundClientIds.clear();
+    m_baselineId = 0;
+}
+
 // [11/15] 로비 상태 ------------------------------------------------------------
 void SessionManager::GetLobbyEntries(std::vector<LobbyPlayerInfo>& out) const
 {

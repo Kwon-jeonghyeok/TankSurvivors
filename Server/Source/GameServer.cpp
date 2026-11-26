@@ -599,6 +599,10 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
 	net::Log("GameServer", "Round ended: result=%s tick=%u",
 		result == state_gameover ? "gameover" : "gameclear", m_serverTick);
+
+
+	m_sessionManager.ReturnToLobby();	// 세션을 로비로 복귀시키고 준비 상태 초기화
+	BroadcastLobbyState();				// 초기화된 로비 목록 전송
 }
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)

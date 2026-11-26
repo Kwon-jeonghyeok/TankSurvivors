@@ -448,7 +448,7 @@ void ClientApp::KeyLobby(unsigned char key)
 void ClientApp::KeyResult(unsigned char key)
 {
 	if (key == ' ') {
-		m_currentScene = SceneState::Title;
+		m_currentScene = SceneState::Lobby;
 	}
 	if (key == 'q') {
 		glutLeaveMainLoop();
