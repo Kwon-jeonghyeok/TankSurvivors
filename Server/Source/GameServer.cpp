@@ -131,6 +131,8 @@ int GameServer::Run()
 				break;
 			
 			case NET_DISCONNECTED:
+			{
+				const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
 				int playerId = 0;
 				if (m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 					m_world.RemovePlayer(playerId, m_serverTick);
@@ -138,11 +140,22 @@ int GameServer::Run()
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
+
+				// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
+				if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
+				{
+					m_roundEnded = true;
+					m_world.Reset();
+					m_sessionManager.ReturnToLobby();
+					net::Log("GameServer", "Round cleared: all participants disconnected");
+				}
+
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
 				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
 				break;
+			}
 			}
 		}
 

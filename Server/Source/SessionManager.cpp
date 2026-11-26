@@ -377,6 +377,20 @@ bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
     return true;
 }
 
+bool SessionManager::HasRoundParticipants() const
+{
+    for (int clientId : m_roundClientIds)
+    {
+        const auto it = m_sessions.find(clientId);
+        if (it != m_sessions.end() &&
+            (it->second.m_state == SessionState::Lobby || it->second.m_state == SessionState::InGame))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void SessionManager::ReturnToLobby()
 {
     for (int clientId : m_roundClientIds)

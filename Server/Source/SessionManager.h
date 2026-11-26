@@ -69,6 +69,8 @@ public:
 
 	// 이번 초기 상태에 대한 ACK만 집계한다. 전원이 InGame으로 전환된 순간에만 true.
 	bool OnBaselineAck(int clientId, std::uint32_t baselineId);
+	// 이번 판 참가자 중 Lobby(ACK 대기)·InGame 세션이 남아 있는지 확인한다.
+	bool HasRoundParticipants() const;
 	void ReturnToLobby(); // 결과 표시 후 메인이 호출한다. 남은 참가자의 준비·ACK 상태를 초기화한다.
 
 	// 단절·퇴장 통지를 먼저 처리해 Closing으로 전환하고 이후 게임 요청을 차단한다.
