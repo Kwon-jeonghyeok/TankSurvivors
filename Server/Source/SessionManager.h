@@ -79,8 +79,6 @@ public:
 	// Frozen round participants who are InGame and have a bound UDP address.
 	std::vector<RoundUdpTarget> GetRoundUdpTargets() const;
 private:
-	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.
-	void RemoveSession(int clientId);
 
 	std::map<int, Session>	m_sessions;
 	std::vector<int>		m_roundClientIds;	// 초기 상태를 보낸 시점에 확정한 참가자

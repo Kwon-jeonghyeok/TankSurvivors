@@ -303,6 +303,30 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 			m_items.erase(e.targetId);
 			m_removedItemIds.insert(e.targetId);
 		}
+		else if (e.kind == CombatEventKind::Despawn && aboutPlayer)
+		{
+			m_players.erase(
+				std::remove_if(m_players.begin(), m_players.end(),
+					[&e](const WorldPlayer& player)
+					{
+						return static_cast<std::uint32_t>(player.playerId)
+							== e.targetId;
+					}),
+				m_players.end());
+
+			// 퇴장한 플레이어의 부가 상태 정리
+			m_freezeEndMs.erase(e.targetId);
+			m_starbuff.erase(e.targetId);
+
+			// 방패 키는 [ownerPlayerId << 8 | shieldIndex] 형태다.
+			for (auto it = m_shields.begin(); it != m_shields.end();)
+			{
+				if ((it->first >> 8) == e.targetId)
+					it = m_shields.erase(it);
+				else
+					++it;
+			}
+		}
 		break;
 
 	// ---- [11/17] 경험치 ----

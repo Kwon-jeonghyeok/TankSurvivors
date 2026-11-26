@@ -131,6 +131,10 @@ int GameServer::Run()
 				break;
 			
 			case NET_DISCONNECTED:
+				int playerId = 0;
+				if (m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
+					m_world.RemovePlayer(playerId, m_serverTick);
+
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
@@ -600,7 +604,7 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 	net::Log("GameServer", "Round ended: result=%s tick=%u",
 		result == state_gameover ? "gameover" : "gameclear", m_serverTick);
 
-
+	m_world.Reset();					// 이번 판의 월드 객체와 시스템 상태 정리
 	m_sessionManager.ReturnToLobby();	// 세션을 로비로 복귀시키고 준비 상태 초기화
 	BroadcastLobbyState();				// 초기화된 로비 목록 전송
 }

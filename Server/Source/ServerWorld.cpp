@@ -31,14 +31,38 @@ void ServerWorld::PrepareRound(
     }
 }
 
-void ServerWorld::StartGame(const std::vector<PlayerId>& playerIds)
+void ServerWorld::RemovePlayer(PlayerId playerId, std::uint32_t serverTick)
 {
+    // 해당 플레이어의 탱크를 월드에서 제거한다.
+    auto it = std::find_if(m_tanks.begin(), m_tanks.end(),
+        [playerId](const Tank& tank)
+        {
+            return tank.GetPlayerId() == playerId;
+        });
 
-}
+    m_sentStatus.erase(playerId);
 
-void ServerWorld::RemovePlayer(PlayerId playerId)
-{
+    // 월드에 없는 플레이어라면 삭제 사건도 만들지 않는다.
+    if (it == m_tanks.end())
+        return;
 
+    // 월드에 없는 플레이어라면 삭제 사건도 만들지 않는다.
+    if (it == m_tanks.end())
+        return;
+
+    CombatEvent event{};
+    event.kind = CombatEventKind::Despawn;
+    event.targetType = static_cast<std::uint8_t>(EntityType::Player);
+    event.targetId = static_cast<std::uint32_t>(playerId);
+    event.serverTick = serverTick;
+
+    const auto& pos = it->GetState().pos;
+    for (int i = 0; i < 3; ++i)
+        event.pos[i] = pos[i];
+
+    m_events.push_back(event);
+
+    m_tanks.erase(it);
 }
 
 void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
