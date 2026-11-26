@@ -9,70 +9,13 @@
 #include "Terrain.h"
 #include "Codec/Protocol.h"   // EntityType
 
-//===========================================================================
-// 몬스터 종류별 초기 설정. 기본 근접형 외 수치는 테스트용이다.
-constexpr MonsterConfig MELEE_CONFIG
+// 테스트용 해금 시점(초).
+static std::unordered_map<MonsterType, float> unlocktime = 
 {
-    20.0f, // 최대 체력
-    15.0f, // 이동 속도
-    5.0f,  // 공격력
-    1.5f,  // 공격 사거리
-    1.0f,  // 공격 재사용 대기시간(초)
-    1.0f,  // 충돌 너비
-    1.0f   // 충돌 깊이
-};
-
-constexpr MonsterConfig RANGED_CONFIG
-{
-    30.0f, // 최대 체력
-    18.0f, // 이동 속도
-    5.0f,  // 공격력
-    15.0f, // 공격 사거리
-    1.5f,  // 공격 재사용 대기시간(초)
-    1.0f,  // 충돌 너비
-    1.0f   // 충돌 깊이
-};
-
-constexpr MonsterConfig HEAVY_MELEE_CONFIG
-{
-    60.0f, // 최대 체력
-    10.0f, // 이동 속도
-    5.0f,  // 공격력
-    1.5f,  // 공격 사거리
-    1.0f,  // 공격 재사용 대기시간(초)
-    1.0f,  // 충돌 너비
-    1.0f   // 충돌 깊이
-};
-
-constexpr MonsterConfig DASH_CONFIG
-{
-    80.0f, // 최대 체력
-    15.0f, // 이동 속도
-    10.0f, // 공격력
-    8.0f,  // 돌진을 준비하는 거리
-    2.0f,  // 공격 재사용 대기시간(초)
-    1.5f,  // 충돌 너비
-    1.5f   // 충돌 깊이
-};
-//===========================================================================
-
-
-//===========================================================================
-// 스폰 규칙을 갖는다.
-struct SpawnRule
-{
-    float unlockSeconds;
-    MonsterType type;
-    MonsterConfig config;
-};
-
-// 테스트용 해금 시점(초). 해금 시간이 빠른 순서대로 배치한다.
-static constexpr SpawnRule SPAWN_RULES[]
-{
-    {  0.0f, MonsterType::Melee,      MELEE_CONFIG },
-    { 15.0f, MonsterType::Ranged,     RANGED_CONFIG },
-    { 30.0f, MonsterType::HeavyMelee, HEAVY_MELEE_CONFIG },
-    { 45.0f, MonsterType::Dash,       DASH_CONFIG }
+    { MonsterType::Melee,       0.0f},
+    { MonsterType::Ranged,      15.0f},
+    { MonsterType::HeavyMelee,  30.0f},
+    { MonsterType::Dash,        45.0f}
 };
 //===========================================================================
 
@@ -108,14 +51,15 @@ bool MonsterSystem::TrySpawnThrownMonster(
     // 몬스터 종류 랜덤 선택
     static std::mt19937 rng{ std::random_device{}() };
     std::uniform_int_distribution<int> pickRule(0, 3);
-    const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
+    MonsterType selected_type = (MonsterType)(pickRule(rng));
+    const MonsterConfig& selected = TimeScaleConfig(selected_type);
 
     // 보스 위치에서 몬스터 생성
     Monster* monster = SpawnMonster(
         monsters,
-        selected.type,
+        selected_type,
         origin,
-        selected.config,
+        selected,
         serverTick,
         events);
 
@@ -205,9 +149,9 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
 
     // SPAWN_RULES는 해금 시간이 빠른 순서로 정렬되어 있다.
     int unlockedCount = 0;
-    for (const SpawnRule& rule : SPAWN_RULES)
+    for (auto& time : unlocktime)
     {
-        if (m_elapsedSeconds < rule.unlockSeconds)
+        if (m_elapsedSeconds < time.second)
             break;
 
         ++unlockedCount;
@@ -219,7 +163,9 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     static std::mt19937 rng{ std::random_device{}() };
     // 해금된 종류 중 하나를 같은 확률로 고른다.
     std::uniform_int_distribution<int> pickRule(0, unlockedCount - 1);
-    const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
+    //const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
+    const MonsterType picked_type = (MonsterType)pickRule(rng);
+    const MonsterConfig& selected = TimeScaleConfig(picked_type);
 
     // 기존 클라이언트 방식대로 방향과 거리(60.0~119.9)를 뽑는다.
     std::uniform_int_distribution<int> angleDegrees(0, 359);
@@ -240,12 +186,12 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     m_lastSpawnTimeSeconds = m_elapsedSeconds;
 
     if (terrain.CheckCollision(x, z, y,
-        selected.config.collisionWidth, selected.config.collisionDepth))
+        selected.collisionWidth, selected.collisionDepth))
     {
         return;
     }
 
-    SpawnMonster(monsters, selected.type, { x, y, z }, selected.config, serverTick, events);
+    SpawnMonster(monsters, picked_type, { x, y, z }, selected, serverTick, events);
 }
 
 Monster* MonsterSystem::SpawnMonster(
@@ -427,7 +373,7 @@ void MonsterSystem::UpdateAI(Monster& monster, const Tank* target,
         }
         else if (horizontalSquared > 0.0f && distanceSquared > rangeSquared)
         {
-            // 사거리 밖이면 대상 쪽으로 이동한다.
+            // 사거리 밖 + 5이면 대상 쪽으로 이동한다.
             const float distance = std::sqrt(horizontalSquared);
             const float step = std::min(config.moveSpeed * deltaSeconds, distance);
             const float nextX = pos[0] + dx / distance * step;
@@ -528,4 +474,37 @@ void MonsterSystem::ApplyThrowing(Monster& monster, const Terrain& terrain, floa
     monster.SetGrounded(landed);
 
     state.behavior = MonsterBehavior::Idle;
+}
+
+MonsterConfig MonsterSystem::TimeScaleConfig(MonsterType type,float basetime)
+{
+    MonsterConfig increment_config = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    MonsterConfig result = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    switch (type)
+    {
+    case MonsterType::Melee: {
+        result = MELEE_CONFIG;
+        increment_config.maxHp += 0.1;
+        increment_config.moveSpeed += 0.01;
+        break;
+        }
+    case MonsterType::Ranged: {
+        result = RANGED_CONFIG;
+        increment_config.maxHp += 0.05;
+        break;
+        }
+    case MonsterType::HeavyMelee: {
+        result = HEAVY_MELEE_CONFIG;
+        increment_config.maxHp += 0.6;
+        break;
+        }
+    case MonsterType::Dash: {
+        result = DASH_CONFIG;
+        increment_config.maxHp += 0.4;
+        increment_config.moveSpeed += 0.005;
+        break;
+        }
+    }
+    result = result + increment_config * (30.0f * (int)((m_elapsedSeconds - basetime) / 30));  //*5(테스트용);
+    return result;
 }

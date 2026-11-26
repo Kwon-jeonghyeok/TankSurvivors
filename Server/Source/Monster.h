@@ -44,6 +44,31 @@ struct MonsterConfig
     float attackCooldownSeconds;
     float collisionWidth;
     float collisionDepth;
+    MonsterConfig operator+(const MonsterConfig& other) const {
+        return
+        {
+            this->maxHp + other.maxHp,
+            this->moveSpeed + other.moveSpeed,
+            this->attackDamage + other.attackDamage,
+            this->attackRange + other.attackRange,
+            this->attackCooldownSeconds + other.attackCooldownSeconds,
+            this->collisionWidth + other.collisionWidth,
+            this->collisionDepth + other.collisionDepth
+        };
+    }
+    MonsterConfig operator*(float other) const {
+        return
+        {
+            this->maxHp * other,
+            this->moveSpeed * other,
+            this->attackDamage * other,
+            this->attackRange * other,
+            this->attackCooldownSeconds * other,
+
+            this->collisionWidth,
+            this->collisionDepth
+        };
+    }
 };
 
 class Monster
