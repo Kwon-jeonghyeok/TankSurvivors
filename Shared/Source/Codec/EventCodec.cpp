@@ -44,6 +44,15 @@ namespace
             std::isfinite(e.bossHp.maxHp) && e.bossHp.maxHp > 0.0f &&
             e.value <= e.bossHp.maxHp;
     }
+
+    // [11/27] 결과 통계: 플레이어 대상, 시간·피해는 0 이상 유한값, 레벨 1 이상
+    bool IsValidPlayerResult(const CombatEvent& e)
+    {
+        const PlayerResultData& r = e.playerResult;
+        return e.targetType == static_cast<std::uint8_t>(EntityType::Player) &&
+            e.targetId != 0 && std::isfinite(e.value) && e.value >= 0.0f &&
+            std::isfinite(r.damageTaken) && r.damageTaken >= 0.0f && r.level >= 1;
+    }
 }
 
 int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outCap)
@@ -59,7 +68,8 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 		const CombatEvent& e = events[i];
 		if ((e.kind == CombatEventKind::BossSpawn && !IsValidBossSpawn(e)) ||
 			(e.kind == CombatEventKind::CageSpawn && !IsValidCageSpawn(e)) ||
-			(e.kind == CombatEventKind::BossHp && !IsValidBossHp(e)))
+			(e.kind == CombatEventKind::BossHp && !IsValidBossHp(e)) ||
+			(e.kind == CombatEventKind::PlayerResult && !IsValidPlayerResult(e)))   // [11/27]
 			return -1;
 		w.WriteU8(static_cast<std::uint8_t>(e.kind));
 		w.WriteU8(e.targetType);
@@ -86,6 +96,16 @@ int EncodeCombatEvents(const CombatEvent* events, int count, char* out, int outC
 		else if (e.kind == CombatEventKind::BossHp)
 		{
 			w.WriteF32(e.bossHp.maxHp);
+		}
+		else if (e.kind == CombatEventKind::PlayerResult)   // [11/27]
+		{
+			w.WriteU32(e.playerResult.kills);
+			w.WriteU32(e.playerResult.xp);
+			w.WriteU32(e.playerResult.orbs);
+			w.WriteU8(e.playerResult.level);
+			w.WriteU8(e.playerResult.deaths);
+			w.WriteU8(e.playerResult.items);
+			w.WriteF32(e.playerResult.damageTaken);
 		}
 	}
 	return w.Ok() ? w.Size() : -1;
@@ -143,6 +163,18 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out)
 		{
 			r.ReadF32(e.bossHp.maxHp);
 			if (!r.Ok() || !IsValidBossHp(e))
+				return false;
+		}
+		else if (e.kind == CombatEventKind::PlayerResult)   // [11/27]
+		{
+			r.ReadU32(e.playerResult.kills);
+			r.ReadU32(e.playerResult.xp);
+			r.ReadU32(e.playerResult.orbs);
+			r.ReadU8(e.playerResult.level);
+			r.ReadU8(e.playerResult.deaths);
+			r.ReadU8(e.playerResult.items);
+			r.ReadF32(e.playerResult.damageTaken);
+			if (!r.Ok() || !IsValidPlayerResult(e))
 				return false;
 		}
 		decoded.push_back(e);

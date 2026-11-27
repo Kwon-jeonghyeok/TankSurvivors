@@ -132,11 +132,13 @@ enum class CombatEventKind : std::uint8_t
 	CageSpawn,           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
 	BossHp,             // target=보스 ID, value=현재 HP, bossHp=최대 HP
 		// ---- [11/24] 빙결 표시 (권정혁) ----
-	PlayerFreeze        // targetType=Player, target=playerId, source=얼음탄을 쏜 보스 ID, value=빙결 시간(초), pos=탱크 위치
+	PlayerFreeze,       // targetType=Player, target=playerId, source=얼음탄을 쏜 보스 ID, value=빙결 시간(초), pos=탱크 위치
+		// ---- [11/27] 결과 통계 (권정혁) : 판이 끝날 때 GAME_STATE_CHANGE(결과) 바로 앞에 플레이어마다 1개 ----
+	PlayerResult        // targetType=Player, target=playerId, value=판 진행 시간(초), playerResult=처치·경험치·레벨 등
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerFreeze;   // [11/24]
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerResult;   // [11/27]
 
 // BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
 struct BossSpawnData
@@ -159,6 +161,18 @@ struct BossHpData
 	float maxHp = 0.0f;
 };
 
+// [11/27] PlayerResult의 추가 본문. 서버가 판 동안 사건으로 센 플레이어별 기록 (결과 화면 표시용)
+struct PlayerResultData
+{
+	std::uint32_t kills = 0;        // 처치한 몬스터 수 (MonsterKill 의 sourceId)
+	std::uint32_t xp = 0;           // 마지막 누적 경험치 (PlayerXp 의 value)
+	std::uint32_t orbs = 0;         // 주운 경험치구 수 (DropPickup)
+	std::uint8_t  level = 1;        // 마지막 레벨 (PlayerXp 의 sourceId)
+	std::uint8_t  deaths = 0;       // 사망 횟수 (PlayerDead)
+	std::uint8_t  items = 0;        // 주운 아이템 수 (ItemPickup)
+	float         damageTaken = 0;  // 받은 피해 합 (PlayerHit 직전 HP - 남은 HP)
+};
+
 struct CombatEvent
 {
 	CombatEventKind kind = CombatEventKind::None;
@@ -172,6 +186,7 @@ struct CombatEvent
 	BossSpawnData   bossSpawn{};         // BossSpawn일 때만 직렬화
 	CageSpawnData   cageSpawn{};         // CageSpawn일 때만 직렬화
 	BossHpData      bossHp{};            // BossHp일 때만 직렬화
+	PlayerResultData playerResult{};     // [11/27] PlayerResult일 때만 직렬화
 };
 
 enum UpgradeType : std::uint8_t

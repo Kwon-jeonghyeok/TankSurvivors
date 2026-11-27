@@ -28,6 +28,7 @@ void ServerWorld::PrepareRound(
         const float x = firstX + static_cast<float>(i) * SPAWN_SPACING;
         const float y = m_terrain.GetHeight(x, SPAWN_Z);
         m_tanks.emplace_back(playerIds[i], x, y, SPAWN_Z, INITIAL_YAW, INITIAL_HP);
+        m_roundStats[playerIds[i]].lastHp = INITIAL_HP;     // [11/27] 결과 통계 시작값
     }
 }
 
@@ -69,6 +70,8 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
 {
     // 계획서 4장 서버 틱 순서: 이동 → 몬스터(스폰·AI) → 전투(명중·피해) → 드롭·획득 → 정리
     const std::size_t firstEvent = m_events.size();     // 이번 틱 사건의 시작 위치
+    if (m_roundFirstTick == 0)
+        m_roundFirstTick = serverTick;                  // [11/27] 결과 통계: 판 진행 시간 기준
 
     // 만료된 케이지는 이동 경계를 검사하기 전에 제거한다.
     m_combatSystem.UpdateCage(deltaSeconds, serverTick, m_events);
@@ -125,6 +128,102 @@ void ServerWorld::Tick(float deltaSeconds, std::uint32_t serverTick)
     RemoveDeadMonsters();
     CollectPlayerStatusEvents(serverTick);      // [11/20] 최대 HP·대시 충전이 바뀌었으면 알림
     CollectBossStatusEvents(serverTick);
+    CollectRoundStats(firstEvent);              // [11/27] 이번 틱 사건으로 결과 통계를 센다
+}
+
+// =============================================================================
+// [11/27] 결과 통계
+//   - 이미 만들어진 사건을 세기만 한다 → 각 시스템 코드는 그대로, 클라가 본 사건과 숫자가 같다
+// =============================================================================
+void ServerWorld::CollectRoundStats(std::size_t firstEvent)
+{
+    const auto aboutPlayer = [](const CombatEvent& e)
+    {
+        return e.targetType == static_cast<std::uint8_t>(EntityType::Player);
+    };
+    const auto find = [this](std::uint32_t playerId) -> RoundStats*
+    {
+        auto it = m_roundStats.find(static_cast<PlayerId>(playerId));
+        return it != m_roundStats.end() ? &it->second : nullptr;
+    };
+
+    for (std::size_t i = firstEvent; i < m_events.size(); ++i)
+    {
+        const CombatEvent& e = m_events[i];
+        switch (e.kind)
+        {
+        case CombatEventKind::MonsterKill:          // sourceId = 처치한 playerId
+            if (RoundStats* s = find(e.sourceId))
+                ++s->data.kills;
+            break;
+        case CombatEventKind::DropPickup:           // sourceId = 주운 playerId
+            if (RoundStats* s = find(e.sourceId))
+                ++s->data.orbs;
+            break;
+        case CombatEventKind::ItemPickup:           // sourceId = 주운 playerId
+            if (RoundStats* s = find(e.sourceId))
+                if (s->data.items < 255) ++s->data.items;
+            break;
+        case CombatEventKind::PlayerXp:             // value = 누적 경험치, sourceId = 레벨
+            if (aboutPlayer(e))
+                if (RoundStats* s = find(e.targetId)) {
+                    s->data.xp = static_cast<std::uint32_t>(e.value);
+                    s->data.level = static_cast<std::uint8_t>((std::max)(1u, (std::min)(e.sourceId, 255u)));
+                }
+            break;
+        case CombatEventKind::PlayerDead:
+            if (aboutPlayer(e))
+                if (RoundStats* s = find(e.targetId))
+                    if (s->data.deaths < 255) ++s->data.deaths;
+            break;
+        case CombatEventKind::PlayerHit:            // value = 남은 HP → 직전 HP 와의 차이가 받은 피해
+            if (aboutPlayer(e))
+                if (RoundStats* s = find(e.targetId)) {
+                    if (s->lastHp > e.value)
+                        s->data.damageTaken += s->lastHp - e.value;
+                    s->lastHp = e.value;
+                }
+            break;
+        case CombatEventKind::PlayerHp:             // 치유·부활·최대 HP 변경: HP 기준만 맞춘다
+        case CombatEventKind::PlayerHeal:
+        case CombatEventKind::PlayerRevive:
+            if (aboutPlayer(e))
+                if (RoundStats* s = find(e.targetId))
+                    s->lastHp = e.value;
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+void ServerWorld::PushResultEvents(std::uint32_t serverTick)
+{
+    const float seconds = (m_roundFirstTick != 0 && serverTick >= m_roundFirstTick)
+        ? static_cast<float>(serverTick - m_roundFirstTick) / static_cast<float>(GAME_TICK_HZ)
+        : 0.0f;
+
+    for (const Tank& tank : m_tanks)                // 중간에 나간 사람은 탱크가 없으므로 빠진다
+    {
+        const PlayerId playerId = tank.GetPlayerId();
+        CombatEvent e{};
+        e.kind = CombatEventKind::PlayerResult;
+        e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+        e.serverTick = serverTick;
+        e.targetId = static_cast<std::uint32_t>(playerId);
+        e.value = seconds;
+        const auto& pos = tank.GetState().pos;
+        for (int i = 0; i < 3; ++i)
+            e.pos[i] = pos[i];
+        auto it = m_roundStats.find(playerId);
+        if (it != m_roundStats.end())
+            e.playerResult = it->second.data;
+        m_events.push_back(e);
+
+        const PlayerResultData& r = e.playerResult;
+        net::Log("ServerWorld", "결과 통계 player=%d 처치=%u 레벨=%u 경험치=%u 구슬=%u 아이템=%u 사망=%u 받은피해=%.0f 시간=%.0f초",
+            playerId, r.kills, r.level, r.xp, r.orbs, r.items, r.deaths, r.damageTaken, seconds);
+    }
 }
 
 // [11/20] 최대 HP·대시 충전이 바뀐 플레이어만 사건으로 알린다 (클라 HP 바·대시 충전 표시용)
@@ -400,6 +499,8 @@ void ServerWorld::Reset()
     m_events.clear();
     m_sentStatus.clear();       // [11/20] 새 판은 HP·대시 상태를 처음부터 다시 알린다
     m_sentBossStatus = {};
+    m_roundStats.clear();       // [11/27] 결과 통계 (PrepareRound 가 Reset 뒤에 다시 만든다)
+    m_roundFirstTick = 0;
 
     // 각 시스템의 시간·ID·예약·보관 목록을 초기화한다.
     m_monsterSystem.Reset();

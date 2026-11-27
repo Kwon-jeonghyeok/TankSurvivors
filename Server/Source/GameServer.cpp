@@ -605,6 +605,10 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 	if (m_roundEnded || (result != state_gameover && result != state_gameclear))
 		return;
 
+	// [11/27] 결과 통계를 결과 통지보다 먼저 보낸다 (같은 TCP 라 클라는 통계를 받은 뒤 결과 화면으로 전환)
+	m_world.PushResultEvents(m_serverTick);
+	BroadcastEvents(targets);
+
 	MsgGameStateChange message{ result };
 	char payload[TCP_MAX_PAYLOAD];
 	const int payloadLen = TcpCodecEncode(&message, msg_Gamestatechange, payload);
