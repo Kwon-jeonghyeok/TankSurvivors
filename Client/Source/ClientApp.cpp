@@ -84,7 +84,7 @@ bool ClientApp::Init(int argc, char** argv)
 	// [11/15] 시작 몬스터 80마리 생성 코드 삭제: 게임 시작(ResetGame)에서 어차피 모두 지워졌음.
 	//         판 진행 중에는 서버가 몬스터를 만들고, 혼자 시작하면 StartPlay·UpdatePlay 에서 로컬 몬스터를 만든다
 
-	glutSetCursor(GLUT_CURSOR_NONE); // 커서를 보이지 않게 함
+	SetMouseLocked(false);              // [11/27] 메인·로비는 클릭으로 조작하므로 커서를 보인다 (게임 시작 때 고정)
 	glutDisplayFunc(OnDisplay); //--- 출력 콜백 함수
 	glutReshapeFunc(OnReshape);
 	glutKeyboardFunc(OnKeyboard);
@@ -208,20 +208,15 @@ void ClientApp::DrawTitle()
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-	// 타이틀 그리기
-	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
-
-	// [11/15] 입장 패널: 서버 주소·연결 상태, 닉네임 입력
-	const bool blink = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
-	std::vector<UiLine> lines;
-	lines.push_back({ std::string("SERVER  ") + m_serverIp + ":" + std::to_string(m_serverPort) +
-		(m_net.IsConnected() ? "   [CONNECTED]" : "   [NOT CONNECTED]"),
-		m_net.IsConnected() ? glm::vec3(0.5f, 1.0f, 0.5f) : glm::vec3(1.0f, 0.5f, 0.4f) });
-	lines.push_back({ "NICKNAME  " + m_nickname + (blink ? "_" : " "), glm::vec3(1.0f, 1.0f, 0.6f) });
-	lines.push_back({ "Type nickname   ENTER: join lobby   SPACE: play alone   ESC: quit", glm::vec3(0.8f, 0.8f, 0.8f) });
-	if (!m_statusText.empty())
-		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
-	DrawTextPanel(SCR_WIDTH * 0.5f - 330.0f, SCR_HEIGHT - 230.0f, 660.0f, lines, SCR_WIDTH, SCR_HEIGHT);
+	// [11/27] 시안 메인 화면: 메뉴(게임 시작·설정·종료) → 작전 준비(닉네임·서버 상태·로비 참가·혼자 플레이) / 조작 안내
+	UiTitleView view;
+	view.page = m_titlePage;
+	view.nickname = m_nickname;
+	view.caret = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
+	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
+	view.connected = m_net.IsConnected();
+	view.notice = m_notice;
+	UiDrawTitle(titleTexture, view, SCR_WIDTH, SCR_HEIGHT);
 
 	glutSwapBuffers();
 }
@@ -231,7 +226,8 @@ void ClientApp::DrawLobby()
 {
 	if (!m_net.IsConnected()) {             // 입장 거절(인원 초과·버전)·서버 종료 → 타이틀로
 		m_currentScene = SceneState::Title;
-		m_statusText = "Disconnected from server (lobby full or server closed).";
+		m_titlePage = UiTitlePage::Start;   // [11/27] 작전 준비 화면에서 오류 안내
+		m_notice = UiNotice::Disconnected;
 		return;
 	}
 
@@ -399,42 +395,53 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 	return false;
 }
 
-// 타이틀 화면: 스페이스바 → 게임 시작
-// [11/15] 타이틀: 닉네임 입력 → Enter 로 로비 입장, Space 는 혼자 하기, Esc 종료
-//   (q 는 닉네임 글자로 쓰일 수 있어 종료 키를 Esc 로 바꿈)
+// [11/27] 메인 화면: 메뉴 이동·로비 참가·혼자 플레이·종료는 모두 클릭 (ClickTitle).
+//   키보드는 작전 준비 화면의 닉네임 입력에만 쓴다 (기존 Enter·Space·Esc 단축키 제거)
 void ClientApp::KeyTitle(unsigned char key)
 {
-	if (key == 27) {                        // Esc
-		glutLeaveMainLoop();
+	if (m_titlePage != UiTitlePage::Start)
 		return;
-	}
-	if (key == ' ') {                       // 혼자 하기 (서버 없이 기존 게임)
-		StartPlay();
-		return;
-	}
-	if (key == '\r' || key == '\n') {       // Enter: 로비 입장
-		if (!m_net.IsConnected()) {
-			m_statusText = "Not connected to server. Start the server, or press SPACE to play alone.";
-			return;
-		}
-		if (m_nickname.empty()) {
-			m_statusText = "Enter a nickname first.";
-			return;
-		}
-		if (!m_net.HasWelcome())
-			m_net.SendHello(m_nickname.c_str());
-		m_statusText.clear();
-		m_currentScene = SceneState::Lobby;
-		return;
-	}
 	if (key == 8) {                         // Backspace
 		if (!m_nickname.empty()) m_nickname.pop_back();
 		return;
 	}
 	const bool allowed = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
 		(key >= '0' && key <= '9') || key == '_' || key == '-';
-	if (allowed && m_nickname.size() < 15)
+	if (allowed && m_nickname.size() < 15) {
 		m_nickname.push_back(static_cast<char>(key));
+		if (m_notice == UiNotice::NeedNickname) m_notice = UiNotice::None;
+	}
+}
+
+void ClientApp::ClickTitle(int buttonId)
+{
+	switch (buttonId) {
+	case UI_BTN_MAIN_START:    m_titlePage = UiTitlePage::Start;    m_notice = UiNotice::None; break;
+	case UI_BTN_MAIN_SETTINGS: m_titlePage = UiTitlePage::Controls; break;
+	case UI_BTN_MAIN_QUIT:     glutLeaveMainLoop(); break;
+	case UI_BTN_BACK:          m_titlePage = UiTitlePage::Menu;     m_notice = UiNotice::None; break;
+	case UI_BTN_JOIN_LOBBY:    JoinLobby(); break;
+	case UI_BTN_PLAY_SOLO:     StartPlay(); break;   // 서버 없이 기존 게임
+	default: break;
+	}
+}
+
+// 로비 참가 (기존 Enter): 연결·닉네임 확인 → HELLO → 로비 화면
+void ClientApp::JoinLobby()
+{
+	if (!m_net.IsConnected()) {
+		m_notice = UiNotice::NotConnected;
+		return;
+	}
+	if (m_nickname.empty()) {
+		m_notice = UiNotice::NeedNickname;
+		return;
+	}
+	if (!m_net.HasWelcome())
+		m_net.SendHello(m_nickname.c_str());
+	m_notice = UiNotice::None;
+	m_statusText.clear();
+	m_currentScene = SceneState::Lobby;
 }
 
 // [11/15] 로비: R·Enter·Space 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
@@ -475,6 +482,8 @@ void ClientApp::KeyResult(unsigned char key)
 void ClientApp::ReturnFromResult()
 {
 	m_currentScene = m_record.toLobby ? SceneState::Lobby : SceneState::Title;
+	m_titlePage = UiTitlePage::Menu;
+	m_notice = UiNotice::None;
 	m_statusText.clear();
 }
 
@@ -550,6 +559,13 @@ void ClientApp::KeyPlayUp(unsigned char key)
 
 void ClientApp::Mouse(int button, int state, int x, int y)
 {
+	// [11/27] 메인 화면: 메뉴·작전 준비·조작 안내 버튼
+	if (m_currentScene == SceneState::Title) {
+		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
+			ClickTitle(UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT));
+		glutPostRedisplay();
+		return;
+	}
 	// [11/27] 결과 화면: 복귀 버튼 클릭 (버튼 영역은 그릴 때 등록, 창 크기가 바뀌어도 맞음)
 	if (m_currentScene == SceneState::Failure || m_currentScene == SceneState::Clear) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&

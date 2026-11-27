@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include <string>
 #include "UiKit.h"
 
 // =============================================================================
@@ -14,6 +15,22 @@ enum UiButtonId : int
 {
 	UI_BTN_NONE = 0,
 	UI_BTN_RESULT_RETURN,       // 결과 화면: 로비로 / 메인으로
+	UI_BTN_MAIN_START,          // 메인: 게임 시작 → 작전 준비 (닉네임·서버)
+	UI_BTN_MAIN_SETTINGS,       // 메인: 설정 → 조작 안내
+	UI_BTN_MAIN_QUIT,           // 메인: 종료
+	UI_BTN_JOIN_LOBBY,          // 작전 준비: 로비 참가
+	UI_BTN_PLAY_SOLO,           // 작전 준비: 혼자 플레이
+	UI_BTN_BACK,                // 작전 준비·조작 안내: 뒤로
+};
+
+// 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
+enum class UiNotice
+{
+	None,
+	NotConnected,       // 서버에 연결 안 됨 (로비 참가를 눌렀을 때)
+	NeedNickname,       // 닉네임이 비어 있음
+	Disconnected,       // 로비에서 연결이 끊김 (인원 초과·버전 불일치·서버 종료)
+	UdpNotReady,        // 로비: UDP 연결 전이라 준비할 수 없음
 };
 
 // ---- 결과 화면 (클리어·실패 공통) ----
@@ -47,3 +64,16 @@ struct UiHudView
 	float bossMaxHp = 0.0f;
 };
 void UiDrawHud(const UiHudView& v, int scrW, int scrH);
+
+// ---- 메인 (01_main.png) ----
+enum class UiTitlePage { Menu, Start, Controls };
+struct UiTitleView
+{
+	UiTitlePage page = UiTitlePage::Menu;
+	std::string nickname;
+	bool        caret = false;        // 깜빡이는 입력 커서
+	std::string server;               // "127.0.0.1:9000"
+	bool        connected = false;
+	UiNotice    notice = UiNotice::None;
+};
+void UiDrawTitle(GLuint background, const UiTitleView& v, int scrW, int scrH);

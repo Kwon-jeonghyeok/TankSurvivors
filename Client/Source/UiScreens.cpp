@@ -20,6 +20,7 @@ namespace
 	const glm::vec4 PANEL_TOP(0.11f, 0.11f, 0.12f, 0.93f);
 	const glm::vec4 PANEL_BOTTOM(0.06f, 0.06f, 0.07f, 0.95f);
 	const glm::vec4 PANEL_BORDER(0.62f, 0.62f, 0.64f, 0.85f);
+	const glm::vec4 XP_CYAN_UI(0.30f, 0.86f, 0.95f, 1.0f);
 
 	std::wstring FormatTime(float seconds)
 	{
@@ -316,5 +317,174 @@ void UiDrawHud(const UiHudView& v, int scrW, int scrH)
 		HudXp(v);
 	if (v.hasDash)
 		HudDash(v);
+	UiEnd();
+}
+
+// =============================================================================
+// 메인 (01_main.png)
+//   로고·탱크는 배경 그림. 왼쪽 세로 메뉴(게임 시작·설정·종료)와 작전 준비·조작 안내 패널을 그린다
+//   모든 동작은 클릭 (Enter·Space·Esc 단축키 없음). 닉네임만 키보드로 입력
+// =============================================================================
+namespace
+{
+	const wchar_t* NoticeText(UiNotice n)
+	{
+		switch (n)
+		{
+		case UiNotice::NotConnected: return L"서버에 연결되지 않았어요. 서버를 켜거나 혼자 플레이를 눌러 주세요.";
+		case UiNotice::NeedNickname: return L"닉네임을 먼저 입력해 주세요.";
+		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
+		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
+		default: return L"";
+		}
+	}
+
+	// 어두운 버튼 (시안의 '설정'·'종료')
+	void DrawSecondaryButton(int id, const UiRect& r, const std::wstring& label, float textSize, float textX = -1.0f)
+	{
+		const bool hover = UiIsHover(r);
+		const auto shape = UiHexButton(r, r.h * 0.22f);
+		UiPolyV(shape, r.y, r.y + r.h,
+			hover ? glm::vec4(0.20f, 0.21f, 0.23f, 0.92f) : glm::vec4(0.13f, 0.14f, 0.15f, 0.88f),
+			hover ? glm::vec4(0.12f, 0.12f, 0.13f, 0.95f) : glm::vec4(0.07f, 0.07f, 0.08f, 0.92f));
+		UiLine(shape, hover ? glm::vec4(1.0f, 0.80f, 0.35f, 0.95f) : glm::vec4(0.72f, 0.72f, 0.75f, 0.85f), 2.5f, true);
+		if (textX < 0.0f)
+			UiText(r.x + r.w * 0.5f, r.y + r.h * 0.5f, label, textSize, WHITE, UiAlign::Center, UiFont::Bold);
+		else
+			UiText(textX, r.y + r.h * 0.5f, label, textSize, WHITE, UiAlign::Left, UiFont::Bold);
+		UiAddHit(id, r);
+	}
+
+	void IconPlay(float cx, float cy, const glm::vec4& c)
+	{
+		UiPoly({ { cx - 12, cy - 18 }, { cx + 16, cy }, { cx - 12, cy + 18 } }, c);
+	}
+
+	void IconGear(float cx, float cy, const glm::vec4& c)
+	{
+		for (int i = 0; i < 8; ++i)
+		{
+			const float a = i * 0.785398f;
+			const float s = std::sin(a), co = std::cos(a);
+			auto P = [&](float along, float side) { return glm::vec2(cx + co * along - s * side, cy + s * along + co * side); };
+			UiPoly({ P(12, -5), P(24, -5), P(24, 5), P(12, 5) }, c);
+		}
+		UiCircle(cx, cy, 17, c);
+		UiCircle(cx, cy, 7, glm::vec4(0.1f, 0.1f, 0.11f, 1));
+	}
+
+	void IconPower(float cx, float cy, const glm::vec4& c)
+	{
+		UiRing(cx, cy, 18, c, 5.0f, 40.0f, 320.0f);
+		UiFill({ cx - 2.5f, cy - 26, 5, 22 }, c);
+	}
+
+	void PanelBox(const UiRect& r, const std::wstring& title, const glm::vec4& accent)
+	{
+		const auto shape = UiChamfer(r, 22);
+		UiPolyV(shape, r.y, r.y + r.h, PANEL_TOP, PANEL_BOTTOM);
+		UiLine(shape, PANEL_BORDER, 2.0f, true);
+		UiText(r.x + 40, r.y + 48, title, 40, GOLD, UiAlign::Left, UiFont::Bold);
+		Slashes(r.x + 40 + UiTextWidth(title, 40) + 18, r.y + 48, accent);
+		UiLine({ { r.x + 24, r.y + 88 }, { r.x + r.w - 24, r.y + 88 } },
+			glm::vec4(accent.r, accent.g, accent.b, 0.55f), 2.0f, false);
+	}
+
+	void TitleMenu()
+	{
+		const UiRect start{ 118, 470, 580, 126 };
+		DrawPrimaryButton(UI_BTN_MAIN_START, start, L"", 52);
+		IconPlay(start.x + 105, start.y + start.h * 0.5f, DARK_TEXT);
+		UiText(start.x + 150, start.y + start.h * 0.5f, L"게임 시작", 52, DARK_TEXT, UiAlign::Left, UiFont::Bold, false);
+
+		const UiRect settings{ 118, 625, 555, 118 };
+		DrawSecondaryButton(UI_BTN_MAIN_SETTINGS, settings, L"설정", 50, settings.x + 150);
+		IconGear(settings.x + 100, settings.y + settings.h * 0.5f, WHITE);
+
+		const UiRect quit{ 118, 772, 545, 118 };
+		DrawSecondaryButton(UI_BTN_MAIN_QUIT, quit, L"종료", 50, quit.x + 150);
+		IconPower(quit.x + 100, quit.y + quit.h * 0.5f + 3, WHITE);
+	}
+
+	void TitleStart(const UiTitleView& v)
+	{
+		const UiRect panel{ 110, 430, 650, 560 };
+		PanelBox(panel, L"작전 준비", GOLD);
+		const glm::vec4 gray(1, 1, 1, 0.62f);
+
+		// 닉네임 입력칸
+		UiText(panel.x + 44, panel.y + 125, L"닉네임", 26, gray, UiAlign::Left, UiFont::Regular);
+		const UiRect field{ panel.x + 40, panel.y + 148, panel.w - 80, 62 };
+		UiFill(field, glm::vec4(0, 0, 0, 0.55f));
+		UiLine(UiChamfer(field, 0), glm::vec4(XP_CYAN_UI.r, XP_CYAN_UI.g, XP_CYAN_UI.b, 0.8f), 2.0f, true);
+		const std::wstring nick = UiWiden(v.nickname);
+		UiText(field.x + 18, field.y + field.h * 0.5f, nick, 32, WHITE, UiAlign::Left, UiFont::Bold, false);
+		if (v.caret)
+		{
+			const float cx = field.x + 20 + UiTextWidth(nick, 32);
+			UiFill({ cx, field.y + 14, 3, field.h - 28 }, WHITE);
+		}
+		UiText(field.x + field.w, field.y + field.h + 20, L"영문·숫자·_ - 최대 15자", 20, gray, UiAlign::Right, UiFont::Regular, false);
+
+		// 서버 상태
+		const float sy = panel.y + 280;
+		UiText(panel.x + 44, sy, L"서버", 26, gray, UiAlign::Left, UiFont::Regular);
+		UiText(panel.x + 120, sy, UiWiden(v.server), 28, WHITE, UiAlign::Left, UiFont::Bold);
+		const glm::vec4 dot = v.connected ? glm::vec4(0.40f, 0.90f, 0.35f, 1) : glm::vec4(0.95f, 0.30f, 0.25f, 1);
+		const float rx = panel.x + panel.w - 44;
+		UiText(rx, sy, v.connected ? L"연결됨" : L"연결 안 됨", 26, dot, UiAlign::Right, UiFont::Bold);
+		UiCircle(rx - UiTextWidth(v.connected ? L"연결됨" : L"연결 안 됨", 26) - 14, sy, 7, dot);
+
+		// 안내 (접속 오류 등)
+		if (v.notice != UiNotice::None)
+			UiText(panel.x + 44, panel.y + 325, NoticeText(v.notice), 21, glm::vec4(1.0f, 0.55f, 0.35f, 1), UiAlign::Left, UiFont::Bold);
+
+		DrawPrimaryButton(UI_BTN_JOIN_LOBBY, { panel.x + 40, panel.y + 360, panel.w - 80, 92 }, L"로비 참가", 40);
+		const float half = (panel.w - 80 - 20) * 0.5f;
+		DrawSecondaryButton(UI_BTN_PLAY_SOLO, { panel.x + 40, panel.y + 468, half, 70 }, L"혼자 플레이", 30);
+		DrawSecondaryButton(UI_BTN_BACK, { panel.x + 60 + half, panel.y + 468, half, 70 }, L"뒤로", 30);
+	}
+
+	void TitleControls()
+	{
+		const UiRect panel{ 110, 430, 650, 560 };
+		PanelBox(panel, L"조작 안내", GOLD);
+		struct KeyRow { const wchar_t* key; const wchar_t* action; };
+		static const KeyRow rows[] = {
+			{ L"W A S D", L"이동" },
+			{ L"마우스", L"카메라 회전 (조준은 자동)" },
+			{ L"왼쪽 클릭", L"발사" },
+			{ L"Shift", L"대시 (대시 증강 후)" },
+			{ L"1 / 2 / 3", L"레벨업 증강 선택" },
+			{ L"Alt + 클릭", L"마우스 고정 켜기·끄기" },
+			{ L"R / Enter", L"로비에서 준비 전환" },
+			{ L"Q", L"전투·결과 화면에서 종료" },
+		};
+		float y = panel.y + 130;
+		for (const KeyRow& r : rows)
+		{
+			const float kw = (std::max)(UiTextWidth(r.key, 24) + 24, 120.0f);
+			const UiRect key{ panel.x + 44, y - 20, kw, 40 };
+			UiFill(key, glm::vec4(1.0f, 0.77f, 0.22f, 0.16f));
+			UiLine(UiChamfer(key, 0), glm::vec4(1.0f, 0.77f, 0.22f, 0.8f), 1.5f, true);
+			UiText(key.x + key.w * 0.5f, y, r.key, 24, GOLD, UiAlign::Center, UiFont::Bold, false);
+			UiText(panel.x + 230, y, r.action, 26, WHITE, UiAlign::Left, UiFont::Regular);
+			y += 46;
+		}
+		DrawSecondaryButton(UI_BTN_BACK, { panel.x + panel.w - 250, panel.y + panel.h - 72, 210, 56 }, L"뒤로", 28);
+	}
+}
+
+void UiDrawTitle(GLuint background, const UiTitleView& v, int scrW, int scrH)
+{
+	UiBegin(scrW, scrH);
+	UiClearHits();
+	UiImage(background, { 0, 0, UI_W, UI_H });
+	switch (v.page)
+	{
+	case UiTitlePage::Menu:     TitleMenu(); break;
+	case UiTitlePage::Start:    TitleStart(v); break;
+	case UiTitlePage::Controls: TitleControls(); break;
+	}
 	UiEnd();
 }
