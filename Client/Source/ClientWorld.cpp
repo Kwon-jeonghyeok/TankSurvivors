@@ -32,8 +32,9 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_freezeEndMs.clear();                 // [11/24] 이전 판 빙결
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
+	m_roundStartTick = baseline.m_startServerTick;
 	m_lastServerTick = 0;
-	m_clock.Reset();                       // [11/17] 새 판: 서버 틱이 다시 시작될 수 있음
+	m_clock.Reset();                       // 새 판의 수신 시간으로 시계를 다시 맞춘다.
 	m_stats = InterpStats{};
 
 	for (int i = 0; i < baseline.m_playerCount; i++)
@@ -62,10 +63,15 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 		m_baselineId, m_players.size(), m_localPlayerId);
 }
 
+bool ClientWorld::IsCurrentRoundTick(std::uint32_t serverTick) const
+{
+	return HasRound() && serverTick >= m_roundStartTick;
+}
+
 bool ClientWorld::ApplyPose(const PoseSnapshot& snap, double recvMs)
 {
-	if (m_baselineId == 0)
-		return false;                        // BASELINE(TCP)보다 POSE(UDP)가 먼저 온 경우
+	if (!IsCurrentRoundTick(snap.serverTick))
+		return false;
 	if (snap.serverTick <= m_lastServerTick)
 		return false;                        // 이미 반영한 시점보다 과거
 
@@ -98,7 +104,7 @@ bool ClientWorld::ApplyPose(const PoseSnapshot& snap, double recvMs)
 bool ClientWorld::ApplyMonsterPose(
 	const MonsterPose& pose)
 {
-	if (!HasRound())
+	if (!IsCurrentRoundTick(pose.serverTick))
 		return false;
 
 	const auto it = m_monsters.find(pose.monsterId);
@@ -114,7 +120,7 @@ bool ClientWorld::ApplyMonsterPose(
 
 bool ClientWorld::ApplyBossPose(const BossPose& pose)
 {
-	if (!HasRound() || !m_boss || m_boss->GetBossId() != pose.bossId)
+	if (!IsCurrentRoundTick(pose.serverTick) || !m_boss || m_boss->GetBossId() != pose.bossId)
 		return false;
 
 	return m_boss->ApplyPose(pose);
@@ -123,6 +129,9 @@ bool ClientWorld::ApplyBossPose(const BossPose& pose)
 void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t serverTick,
 	const std::array<float, 3>& pos)
 {
+	if (!IsCurrentRoundTick(serverTick))
+		return;
+
 	auto it = m_rangedBullets.find(projectileId);
 	if (it == m_rangedBullets.end())
 		return;
@@ -132,7 +141,8 @@ void ClientWorld::ApplyProjectilePose(std::uint32_t projectileId, std::uint32_t 
 
 void ClientWorld::ApplyShieldSnapshot(const ShieldSnapshot& snapshot)
 {
-	if (!HasRound() || (m_lastShieldTick && snapshot.serverTick <= *m_lastShieldTick) ||
+	if (!IsCurrentRoundTick(snapshot.serverTick) ||
+		(m_lastShieldTick && snapshot.serverTick <= *m_lastShieldTick) ||
 		snapshot.count < 0 || snapshot.count > GAME_MAX_SHIELDS)
 		return;
 
@@ -302,6 +312,30 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		else if (e.kind == CombatEventKind::Despawn && aboutItem) {
 			m_items.erase(e.targetId);
 			m_removedItemIds.insert(e.targetId);
+		}
+		else if (e.kind == CombatEventKind::Despawn && aboutPlayer)
+		{
+			m_players.erase(
+				std::remove_if(m_players.begin(), m_players.end(),
+					[&e](const WorldPlayer& player)
+					{
+						return static_cast<std::uint32_t>(player.playerId)
+							== e.targetId;
+					}),
+				m_players.end());
+
+			// 퇴장한 플레이어의 부가 상태 정리
+			m_freezeEndMs.erase(e.targetId);
+			m_starbuff.erase(e.targetId);
+
+			// 방패 키는 [ownerPlayerId << 8 | shieldIndex] 형태다.
+			for (auto it = m_shields.begin(); it != m_shields.end();)
+			{
+				if ((it->first >> 8) == e.targetId)
+					it = m_shields.erase(it);
+				else
+					++it;
+			}
 		}
 		break;
 
@@ -555,6 +589,7 @@ void ClientWorld::Clear()
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;
+	m_roundStartTick = 0;
 	m_lastServerTick = 0;
 	m_clock.Reset();                       // [11/17]
 	m_stats = InterpStats{};

@@ -69,7 +69,11 @@ public:
 
 	// 이번 초기 상태에 대한 ACK만 집계한다. 전원이 InGame으로 전환된 순간에만 true.
 	bool OnBaselineAck(int clientId, std::uint32_t baselineId);
-	void ReturnToLobby(); // 결과 표시 후 메인이 호출한다. 남은 참가자의 준비·ACK 상태를 초기화한다.
+	// ACK 대기 중 이탈한 참가자이면 준비 판을 취소한다. 2명 이상 남으면 READY를 유지해 새 BASELINE을 준비할 수 있게 한다.
+	bool CancelBaselineOnDisconnect(int clientId);
+	// 이번 판 참가자 중 Lobby(ACK 대기)·InGame 세션이 남아 있는지 확인한다.
+	bool HasRoundParticipants() const;
+	void ReturnToLobby(); // 결과 통지·시작 취소 시 참가자를 로비로 돌리고 준비·ACK를 초기화한다.
 
 	// 단절·퇴장 통지를 먼저 처리해 Closing으로 전환하고 이후 게임 요청을 차단한다.
 	// true면 메인이 채널 정리를 요청한다. 중복 통지에는 다시 요청하지 않는다.
@@ -79,8 +83,6 @@ public:
 	// Frozen round participants who are InGame and have a bound UDP address.
 	std::vector<RoundUdpTarget> GetRoundUdpTargets() const;
 private:
-	// 필요한 채널의 정리가 모두 확인된 세션만 삭제한다.
-	void RemoveSession(int clientId);
 
 	std::map<int, Session>	m_sessions;
 	std::vector<int>		m_roundClientIds;	// 초기 상태를 보낸 시점에 확정한 참가자

@@ -393,13 +393,26 @@ void SceneRenderer::DestroyRemoteTanks()
 
 void SceneRenderer::UpdateRemoteTanks(const ClientWorld& world)
 {
-	for (RemoteTank& rt : m_remoteTanks) {
-		const WorldPlayer* p = world.FindPlayer(rt.playerId);
-		if (p == nullptr)
-			continue;                        // 목록에 없음 (연결 끊김 등) → 멈춘 채 두고 그리지도 않음
+	for (auto it = m_remoteTanks.begin(); it != m_remoteTanks.end();)
+	{
+		const WorldPlayer* player = world.FindPlayer(it->playerId);
 
-		rt.tank->SetNetTarget(glm::vec3(p->renderPos[0], p->renderPos[1], p->renderPos[2]), p->renderYaw);
-		rt.tank->Update();
+		// 월드에서 제거된 플레이어의 화면 객체도 해제한다.
+		if (player == nullptr)
+		{
+			delete it->tank;
+			it = m_remoteTanks.erase(it);
+			continue;
+		}
+
+		it->tank->SetNetTarget(glm::vec3(
+				player->renderPos[0],
+				player->renderPos[1],
+				player->renderPos[2]),
+			player->renderYaw);
+
+		it->tank->Update();
+		++it;
 	}
 }
 

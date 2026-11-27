@@ -131,14 +131,41 @@ int GameServer::Run()
 				break;
 			
 			case NET_DISCONNECTED:
+			{
+				const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
+				// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
+				const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
+				int playerId = 0;
+				if (m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
+					m_world.RemovePlayer(playerId, m_serverTick);
+
 				m_sessionManager.BeginClosing(ev.clientId);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
 				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
+
+				if (baselineCancelled)
+				{
+					m_roundEnded = true;
+					m_world.Reset();
+					net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
+				}
+				// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
+				else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
+				{
+					m_roundEnded = true;
+					m_world.Reset();
+					m_sessionManager.ReturnToLobby();
+					net::Log("GameServer", "Round cleared: all participants disconnected");
+				}
+
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
 				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
+				// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
+				TryBeginBaseline();
 				break;
+			}
 			}
 		}
 
@@ -180,6 +207,9 @@ int GameServer::Run()
 
 void GameServer::UpdateGame(float dt)
 {
+	if (m_roundEnded)
+		return;
+
 	// 이번 판 참가자 (판이 시작 전이면 비어 있음 → 아무것도 하지 않음)
 	const std::vector<RoundUdpTarget> targets = m_sessionManager.GetRoundUdpTargets();
 	if (targets.empty())
@@ -191,6 +221,23 @@ void GameServer::UpdateGame(float dt)
 
 	// 사건(TCP)을 먼저 요청하고 위치(UDP)를 보낸다
 	BroadcastEvents(targets);
+
+	// 마지막 HP·사망 사건 다음에 결과를 보낸다. 빈 참가자 목록은 전원 사망이 아니다.
+	const auto& tanks = m_world.GetTanks();
+	const bool allDead = !tanks.empty() && std::all_of(tanks.begin(), tanks.end(),
+		[](const Tank& tank) { return !tank.IsAlive(); });
+	if (allDead)
+	{
+		EndRound(state_gameover, targets);
+		return;
+	}
+	const Boss* boss = m_world.GetBoss();
+	if (boss && !boss->IsAlive())
+	{
+		EndRound(state_gameclear, targets);
+		return;
+	}
+
 	BroadcastPose(targets);
 	BroadcastShieldState(targets);
 	BroadcastMonsters(targets);
@@ -553,6 +600,37 @@ void GameServer::BroadcastRangedBullet(const std::vector<RoundUdpTarget>& target
 }
 // ===========================================================
 
+void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTarget>& targets)
+{
+	if (m_roundEnded || (result != state_gameover && result != state_gameclear))
+		return;
+
+	MsgGameStateChange message{ result };
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&message, msg_Gamestatechange, payload);
+	if (payloadLen != 1)
+	{
+		net::Log("GameServer", "Game result encoding failed");
+		return;
+	}
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_Gamestatechange, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen <= 0)
+	{
+		net::Log("GameServer", "Game result frame creation failed");
+		return;
+	}
+
+	m_roundEnded = true;
+	for (const RoundUdpTarget& target : targets)
+		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
+	net::Log("GameServer", "Round ended: result=%s tick=%u",
+		result == state_gameover ? "gameover" : "gameclear", m_serverTick);
+
+	m_world.Reset();					// 이번 판의 월드 객체와 시스템 상태 정리
+	m_sessionManager.ReturnToLobby();	// 세션을 로비로 복귀시키고 준비 상태 초기화
+	BroadcastLobbyState();				// 초기화된 로비 목록 전송
+}
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
 static void WaitAndCloseThread(HANDLE& h, const char* name)
@@ -737,7 +815,7 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	if (uev.type == msg_UserInput)
 	{
 		SessionState state;
-		if (!m_sessionManager.TryGetState(clientId, state) ||
+		if (m_roundEnded || !m_sessionManager.TryGetState(clientId, state) ||
 			state != SessionState::InGame)
 		{
 			return;
@@ -954,6 +1032,8 @@ void GameServer::TryBeginBaseline()
 	MsgBaseline baseline{};
 	baseline.m_baselineId = baselineId;
 	baseline.m_terrainSeed = m_world.GetTerrainSeed();
+	// 서버 틱은 판 사이에도 유지한다. 새 판 UDP는 다음 틱부터 생성된다.
+	baseline.m_startServerTick = m_serverTick + 1;
 	baseline.m_playerCount = static_cast<std::uint8_t>(tanks.size());
 
 	for (int i = 0; i < baseline.m_playerCount; ++i)
@@ -1050,6 +1130,7 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 		return;
 	}
 
+	m_roundEnded = false;
 	// 같은 시작 통지를 이번 판 참가자 전원에게 보낸다.
 	for (const auto& target : m_sessionManager.GetRoundUdpTargets())
 	{
@@ -1076,7 +1157,7 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 	// 게임 중인 참가자만
 	SessionState state;
 	int playerId = 0;
-	if (!m_sessionManager.TryGetState(ev.clientId, state) || state != SessionState::InGame ||
+	if (m_roundEnded || !m_sessionManager.TryGetState(ev.clientId, state) || state != SessionState::InGame ||
 		!m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
 		return;
 
@@ -1111,6 +1192,9 @@ void GameServer::HandleActionRequestMessage(NetEvent& ev)
 // [11/18] 업그레이드 선택 관련 메세지
 void GameServer::HandleUpgradeSelectMessage(NetEvent& ev)
 {
+	if (m_roundEnded)
+		return;
+
 	if (ev.len != 6)
 	{
 		net::Log("GameServer", "UPGRADE_SELECT 길이 오류: clientId=%d, len=%d", ev.clientId, ev.len);

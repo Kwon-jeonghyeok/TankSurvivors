@@ -60,6 +60,7 @@ void ClientNet::Stop()
 	WaitAndCloseThread(m_hUdpThread, "UDP");
 	WaitAndCloseThread(m_hTcpThread, "TCP");
 	m_connected = false;
+	m_gameRunning = false;
 }
 
 void ClientNet::Process(std::uint8_t inputBits)
@@ -112,9 +113,9 @@ void ClientNet::ProcessTcpEvents()
 				break;
 			}
 			if (ev.msgType == msg_Baseline) {
-				constexpr int playerCountOffset = 8;
-				constexpr int headerSize = playerCountOffset + 1;
-				constexpr int playerRecordSize = 24;
+				constexpr int playerCountOffset = BASELINE_HEADER_SIZE - 1;
+				constexpr int headerSize = BASELINE_HEADER_SIZE;
+				constexpr int playerRecordSize = BASELINE_PLAYER_SIZE;
 
 				if (ev.len < headerSize) {
 					net::Log("ClientNet", "Invalid BASELINE payload length: %d", ev.len);
@@ -168,16 +169,33 @@ void ClientNet::ProcessTcpEvents()
 					break;
 				}
 
-				if (stateChange->m_Desc == state_gamestart) {
-					net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
-					
-					if (stateChange->m_Desc == state_gamestart &&
-						m_world && m_world->HasRound() &&
-						m_gameStartHandler) {
+				switch (stateChange->m_Desc)
+				{
+				case state_gamestart:
+					if (!m_gameRunning && m_world && m_world->HasRound() && m_gameStartHandler)
+					{
+						m_gameRunning = true;
+						net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
 						m_gameStartHandler();
 					}
+					break;
+				case state_gameover:
+				case state_gameclear:
+					if (m_gameRunning && m_world && m_world->HasRound())
+					{
+						m_gameRunning = false;
+						net::Log("ClientNet", "GAME_STATE_CHANGE: %s received",
+							stateChange->m_Desc == state_gameover ? "gameover" : "gameclear");
+						if (m_gameEndHandler)
+							m_gameEndHandler(stateChange->m_Desc);
+					}
+					break;
+				default:
+					net::Log("ClientNet", "Unknown game state: %u",
+						static_cast<unsigned int>(stateChange->m_Desc));
+					break;
 				}
-				
+
 				break;
 			}
 			if (ev.msgType == msg_CombatEvent) {         // [11/15] 전투·생성·삭제 사건 묶음
@@ -211,6 +229,7 @@ void ClientNet::ProcessTcpEvents()
 		case NET_DISCONNECTED:
 			if (m_world) m_world->Clear();
 			m_connected = false;
+			m_gameRunning = false;
 			m_hasWelcome = false;
 			m_udpBound = false;
 			net::Log("ClientNet", "서버와 연결 끊김");
@@ -240,7 +259,7 @@ void ClientNet::ProcessUdpPackets()
 	double newestRecvMs = 0.0;              // [11/17] 그 POSE 를 UDP 스레드가 받은 순간
 	for (const UdpEvent& uev : received) {
 
-		// ① 내 token 이 아니면 버림 (WELCOME 전이거나 이전 접속·다른 판의 패킷)
+		// ① 내 token 이 아니면 버림. 이전 판 여부는 ClientWorld에서 시작 틱으로 검사한다.
 		if (uev.token != m_token || m_token == 0)
 			continue;
 
@@ -414,7 +433,7 @@ void ClientNet::UpdateUdpBind()
 // INPUT 송신: UDP 가 확인된 뒤에만, 약 33ms 마다 현재 키 상태를 보낸다 (바뀌지 않아도 보냄)
 void ClientNet::SendInput(std::uint8_t inputBits)
 {
-	if (m_udpBound) {
+	if (m_udpBound && m_gameRunning) {
 		const double now = NetNowMs();          // [11/17] GetTickCount64(16ms 단위) → 정밀 시계
 		// 프레임(약 16.7ms)이 2번 지나면 33.3ms 에 살짝 못 미칠 수 있어 2ms 여유를 둔다 (없으면 3프레임=50ms 마다 보내게 됨)
 		if (now - m_lastInputTick >= INPUT_INTERVAL_MS - 2.0) {
@@ -513,10 +532,15 @@ void ClientNet::SetGameStartHandler(std::function<void()> handler)
 	m_gameStartHandler = std::move(handler);
 }
 
+void ClientNet::SetGameEndHandler(std::function<void(msgEnum_GameState)> handler)
+{
+	m_gameEndHandler = std::move(handler);
+}
+
 // [11/15] 클릭 발사 요청. 서버가 발사 간격·표적을 판정해 Fire 사건(승인) 또는 거절을 돌려준다
 bool ClientNet::RequestFire()
 {
-	if (!m_connected)
+	if (!m_connected || !m_gameRunning)
 		return false;
 	MsgActionRequest request(action_shoot, permit_request);
 	return SendFrame(msg_ActionRequest, &request);
@@ -524,7 +548,7 @@ bool ClientNet::RequestFire()
 
 bool ClientNet::RequestDash()
 {
-	if (!m_connected)
+	if (!m_connected || !m_gameRunning)
 		return false;
 
 	MsgActionRequest request(action_dash, permit_request);

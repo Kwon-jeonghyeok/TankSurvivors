@@ -26,7 +26,8 @@
 #pragma once
 
 // 현재 코드가 사용하는 통신 규약 버전
-inline constexpr std::uint8_t PROTOCOL_VERSION = 1;
+// BASELINE의 전송 형식이 바뀌어 버전도 교체
+inline constexpr std::uint8_t PROTOCOL_VERSION = 2;
 
 enum MessageType : std::uint16_t
 {
@@ -123,6 +124,8 @@ struct MsgReady : public MsgGameEvent
 };
 // 월드 초기 상태
 inline constexpr int BASELINE_MAX_PLAYERS = 3;
+inline constexpr int BASELINE_HEADER_SIZE = 13; // baselineId + terrainSeed + startServerTick + playerCount
+inline constexpr int BASELINE_PLAYER_SIZE = 24;
 struct BaselinePlayer
 {
 	std::uint32_t playerId = 0;
@@ -134,6 +137,7 @@ struct MsgBaseline : public MsgGameEvent
 {
 	std::uint32_t m_baselineId = 0;
 	std::uint32_t m_terrainSeed = 0;
+	std::uint32_t m_startServerTick = 0; // 이 틱보다 오래된 UDP는 이전 판의 상태로 거절한다.
 	std::uint8_t m_playerCount = 0;
 	BaselinePlayer m_players[BASELINE_MAX_PLAYERS]{};
 };
