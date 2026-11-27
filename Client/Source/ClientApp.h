@@ -79,6 +79,7 @@ private:
 	void ClickTitle(int buttonId);              // [11/27] 메인 화면 버튼
 	void JoinLobby();                           // [11/27] 로비 참가 (기존 Enter 동작)
 	void KeyLobby(unsigned char key);           // [11/15] R·Enter: 준비 전환
+	void ToggleReady();                         // [11/27] 준비 전환 (R·Enter·큰 버튼 공통)
 	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
 	void ReturnFromResult();                    // [11/27] 결과 화면 복귀 (버튼·Space 같은 동작): 로비 또는 메인
 	void KeyPlayDown(unsigned char key);
@@ -104,9 +105,8 @@ private:
 
 	// [11/15] 입장 화면 입력
 	std::string     m_nickname = "Player";      // 타이틀에서 입력 (영문·숫자·_-, 최대 15자). 실행 인자 2번째로도 지정 가능
-	std::string     m_statusText;               // 화면 아래 안내 (연결 실패 등)
 	UiTitlePage     m_titlePage = UiTitlePage::Menu;   // [11/27] 메인: 메뉴 / 작전 준비 / 조작 안내
-	UiNotice        m_notice = UiNotice::None;         // [11/27] 메인 화면 안내 (한글 문구는 UiScreens)
+	UiNotice        m_notice = UiNotice::None;         // [11/27] 메인·로비 화면 안내 (한글 문구는 UiScreens)
 
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)

@@ -80,6 +80,7 @@ float gStageDuration = 10.0f;
 GLuint failTexture = 0;
 GLuint titleTexture = 0;
 GLuint clearTexture = 0;
+GLuint lobbyTexture = 0;        // [11/27]
 GLuint uIconTexture = 0;
 
 const int MAX_MONSTERS = 50;        // 최대 몬스터 수

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include "UiKit.h"
+#include "Game/GameTypes.h"     // GAME_MAX_PLAYERS (로비 칸 수)
 
 // =============================================================================
 // UiScreens - 시안(Docs: TankSurvivors_UI_Concept) 화면 그리기 (11/27 권정혁)
@@ -21,6 +22,7 @@ enum UiButtonId : int
 	UI_BTN_JOIN_LOBBY,          // 작전 준비: 로비 참가
 	UI_BTN_PLAY_SOLO,           // 작전 준비: 혼자 플레이
 	UI_BTN_BACK,                // 작전 준비·조작 안내: 뒤로
+	UI_BTN_LOBBY_READY,         // 로비: 준비 / 준비 취소 (R·Enter 와 같은 동작)
 };
 
 // 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
@@ -77,3 +79,24 @@ struct UiTitleView
 	UiNotice    notice = UiNotice::None;
 };
 void UiDrawTitle(GLuint background, const UiTitleView& v, int scrW, int scrH);
+
+// ---- 로비 (02_lobby.png) : 격납고 3칸 ----
+struct UiLobbySlot
+{
+	bool        used = false;         // false: 참가 대기 (빈 칸)
+	int         playerId = 0;
+	std::string nickname;
+	bool        ready = false;
+	bool        me = false;           // 내 칸 ('나' 표시. 서버에 호스트 정보가 없음)
+};
+struct UiLobbyView
+{
+	UiLobbySlot slots[GAME_MAX_PLAYERS];
+	int         count = 0;            // 참가 인원
+	bool        welcomed = false;     // WELCOME 받음 (내 playerId 확정)
+	bool        udpBound = false;     // UDP 연결 완료 (준비 가능)
+	bool        myReady = false;
+	std::string server;
+	UiNotice    notice = UiNotice::None;
+};
+void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH);

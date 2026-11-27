@@ -488,3 +488,133 @@ void UiDrawTitle(GLuint background, const UiTitleView& v, int scrW, int scrH)
 	}
 	UiEnd();
 }
+
+// =============================================================================
+// 로비 (02_lobby.png)
+//   '출격 로비' 제목과 격납고·탱크는 배경 그림. 인원수·이름판·준비 상태·큰 버튼을 그린다
+//   빈 칸은 격납고를 어둡게 덮고 '참가 대기'
+// =============================================================================
+namespace
+{
+	static_assert(GAME_MAX_PLAYERS == 3, "로비 시안은 격납고 3칸 기준");
+	const glm::vec4 READY_GREEN(0.40f, 0.88f, 0.32f, 1.0f);
+	constexpr float BAY_X[3] = { 109, 689, 1274 };      // 격납고 칸 (배경 그림 기준)
+	constexpr float BAY_W[3] = { 580, 563, 586 };
+	constexpr float PLATE_X[3] = { 115, 709, 1315 };    // 이름판 시작 위치
+
+	void IconPeople(float cx, float cy, const glm::vec4& c)
+	{
+		UiCircle(cx - 16, cy - 6, 6, c); UiCircle(cx + 16, cy - 6, 6, c); UiCircle(cx, cy - 9, 8, c);
+		UiPoly({ { cx - 26, cy + 14 }, { cx - 22, cy + 2 }, { cx - 10, cy + 2 }, { cx - 8, cy + 14 } }, c);
+		UiPoly({ { cx + 8, cy + 14 }, { cx + 10, cy + 2 }, { cx + 22, cy + 2 }, { cx + 26, cy + 14 } }, c);
+		UiPoly({ { cx - 13, cy + 16 }, { cx - 9, cy }, { cx + 9, cy }, { cx + 13, cy + 16 } }, c);
+	}
+
+	void IconCheck(float cx, float cy)
+	{
+		UiCircle(cx, cy, 17, READY_GREEN);
+		UiLine({ { cx - 8, cy }, { cx - 2, cy + 7 }, { cx + 9, cy - 7 } }, glm::vec4(1, 1, 1, 1), 4.0f, false);
+	}
+
+	void IconWait(float cx, float cy)
+	{
+		UiRing(cx, cy, 16, glm::vec4(0.7f, 0.7f, 0.72f, 1), 3.0f);
+		UiFill({ cx - 1.5f, cy - 10, 3, 11 }, glm::vec4(0.7f, 0.7f, 0.72f, 1));
+		UiFill({ cx - 1.5f, cy - 1.5f, 9, 3 }, glm::vec4(0.7f, 0.7f, 0.72f, 1));
+	}
+
+	void LobbySlot(int i, const UiLobbySlot& s)
+	{
+		if (!s.used)                                      // 빈 격납고: 어둡게 덮기
+		{
+			const UiRect bay{ BAY_X[i] + 18, 272, BAY_W[i] - 36, 400 };
+			UiFillV(bay, glm::vec4(0.02f, 0.02f, 0.03f, 0.55f), glm::vec4(0.02f, 0.02f, 0.03f, 0.80f));
+		}
+
+		const UiRect name{ PLATE_X[i], 688, 282, 78 };
+		const auto nameShape = UiChamfer(name, 16);
+		UiPolyV(nameShape, name.y, name.y + name.h, PANEL_TOP, PANEL_BOTTOM);
+		UiLine(nameShape, s.me ? glm::vec4(1.0f, 0.77f, 0.22f, 0.95f) : PANEL_BORDER, 2.0f, true);
+
+		if (!s.used)
+		{
+			UiText(name.x + name.w * 0.5f, name.y + name.h * 0.5f, L"참가 대기", 32,
+				glm::vec4(1, 1, 1, 0.5f), UiAlign::Center, UiFont::Bold);
+			return;
+		}
+
+		// 이름: 긴 닉네임은 칸에 맞게 글자 크기를 줄인다 (최대 15자)
+		const std::wstring nick = UiWiden(s.nickname.empty() ? std::string("P") + std::to_string(s.playerId) : s.nickname);
+		float size = 36;
+		while (size > 20 && UiTextWidth(nick, size) > name.w - 40)
+			size -= 2;
+		UiText(name.x + name.w * 0.5f, name.y + name.h * 0.5f, nick, size, WHITE, UiAlign::Center, UiFont::Bold);
+
+		if (s.me)                                          // '나' 꼬리표 (시안의 '호스트' 자리)
+		{
+			const UiRect tag{ name.x + 24, name.y + name.h - 4, 78, 34 };
+			UiPoly(UiHexButton(tag, 10), GOLD);
+			UiText(tag.x + tag.w * 0.5f, tag.y + tag.h * 0.5f, L"나", 22, DARK_TEXT, UiAlign::Center, UiFont::Bold, false);
+		}
+
+		const UiRect ready{ PLATE_X[i] + 292, 694, 228, 66 };
+		const auto readyShape = UiChamfer(ready, 14);
+		UiPolyV(readyShape, ready.y, ready.y + ready.h, PANEL_TOP, PANEL_BOTTOM);
+		UiLine(readyShape, s.ready ? glm::vec4(READY_GREEN.r, READY_GREEN.g, READY_GREEN.b, 0.8f) : PANEL_BORDER, 2.0f, true);
+		const float cy = ready.y + ready.h * 0.5f;
+		if (s.ready)
+		{
+			IconCheck(ready.x + 38, cy);
+			UiText(ready.x + 66, cy, L"준비 완료", 28, READY_GREEN, UiAlign::Left, UiFont::Bold);
+		}
+		else
+		{
+			IconWait(ready.x + 38, cy);
+			UiText(ready.x + 66, cy, L"대기 중", 28, glm::vec4(0.78f, 0.78f, 0.8f, 1), UiAlign::Left, UiFont::Bold);
+		}
+	}
+
+	void DisabledButton(const UiRect& r, const std::wstring& label, float textSize)
+	{
+		const auto shape = UiHexButton(r, r.h * 0.30f);
+		UiPolyV(shape, r.y, r.y + r.h, glm::vec4(0.38f, 0.36f, 0.33f, 0.92f), glm::vec4(0.25f, 0.24f, 0.22f, 0.95f));
+		UiLine(shape, glm::vec4(0.6f, 0.58f, 0.55f, 0.8f), 2.5f, true);
+		UiText(r.x + r.w * 0.5f, r.y + r.h * 0.5f, label, textSize, glm::vec4(0.85f, 0.83f, 0.8f, 1), UiAlign::Center, UiFont::Bold, false);
+	}
+}
+
+void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH)
+{
+	UiBegin(scrW, scrH);
+	UiClearHits();
+	UiImage(background, { 0, 0, UI_W, UI_H });
+
+	// 인원수 (시안 '3/3')
+	const UiRect counter{ 824, 172, 304, 76 };
+	const auto counterShape = UiHexButton(counter, 26);
+	UiPoly(counterShape, glm::vec4(0.06f, 0.06f, 0.07f, 0.88f));
+	UiLine(counterShape, GOLD, 2.5f, true);
+	IconPeople(counter.x + 104, counter.y + 38, WHITE);
+	UiText(counter.x + 150, counter.y + 38, std::to_wstring(v.count) + L"/" + std::to_wstring(GAME_MAX_PLAYERS),
+		42, WHITE, UiAlign::Left, UiFont::Bold);
+
+	for (int i = 0; i < GAME_MAX_PLAYERS; ++i)
+		LobbySlot(i, v.slots[i]);
+
+	// 큰 버튼 = R·Enter 와 같은 준비 토글. 2~3명이 모두 준비하면 서버가 출격시킨다
+	const UiRect button{ 631, 838, 644, 150 };
+	if (!v.welcomed)
+		DisabledButton(button, L"접속 중...", 50);
+	else if (!v.myReady && !v.udpBound)
+		DisabledButton(button, L"UDP 연결 중...", 50);
+	else
+		DrawPrimaryButton(UI_BTN_LOBBY_READY, button, v.myReady ? L"준비 취소" : L"\u00BB  출격 준비", 60);
+
+	const wchar_t* hint = (v.notice != UiNotice::None) ? NoticeText(v.notice)
+		: L"2~3명이 모두 준비하면 출격합니다      R / Enter : 준비 전환      Esc : 종료";
+	UiText(UI_W * 0.5f, 1034, hint, 22,
+		v.notice != UiNotice::None ? glm::vec4(1.0f, 0.55f, 0.35f, 1) : glm::vec4(1, 1, 1, 0.75f), UiAlign::Center, UiFont::Bold);
+	UiText(28, 34, L"서버 " + UiWiden(v.server), 20, glm::vec4(1, 1, 1, 0.6f), UiAlign::Left, UiFont::Regular);
+
+	UiEnd();
+}

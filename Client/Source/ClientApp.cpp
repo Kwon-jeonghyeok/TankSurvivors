@@ -233,38 +233,27 @@ void ClientApp::DrawLobby()
 
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	DrawTitleScreen(titleTexture, SCR_WIDTH, SCR_HEIGHT);
 
-	const glm::vec3 white(1.0f), gray(0.6f), green(0.5f, 1.0f, 0.5f), yellow(1.0f, 1.0f, 0.6f);
-	std::vector<UiLine> lines;
-	lines.push_back({ std::string("LOBBY   ") + m_serverIp + ":" + std::to_string(m_serverPort), yellow });
-
-	std::string me = "You: " + m_nickname;
-	if (!m_net.HasWelcome())      me += "   joining...";
-	else if (!m_net.IsUdpBound()) me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP connecting...";
-	else                          me += "   (P" + std::to_string(m_net.GetPlayerId()) + ")   UDP OK";
-	lines.push_back({ me, white });
-	lines.push_back({ "", white });
-
+	// [11/27] 시안 로비: 격납고 3칸에 서버 참가 목록 (msg_LobbyState), 인원수, 준비 버튼
+	UiLobbyView view;
 	const auto& lobby = m_world.GetLobby();
-	for (int slot = 0; slot < 3; slot++) {
-		if (slot < static_cast<int>(lobby.size())) {
-			const LobbyPlayerInfo& p = lobby[slot];
-			std::string line = "P" + std::to_string(p.playerId) + "   " + p.nickname;
-			if (static_cast<int>(p.playerId) == m_net.GetPlayerId()) line += "  (you)";
-			line += p.ready ? "   READY" : "   waiting";
-			lines.push_back({ line, p.ready ? green : white });
-		}
-		else {
-			lines.push_back({ "--   empty slot", gray });
-		}
+	for (int slot = 0; slot < GAME_MAX_PLAYERS && slot < static_cast<int>(lobby.size()); slot++) {
+		const LobbyPlayerInfo& p = lobby[slot];
+		UiLobbySlot& s = view.slots[slot];
+		s.used = true;
+		s.playerId = static_cast<int>(p.playerId);
+		s.nickname = p.nickname;
+		s.ready = p.ready;
+		s.me = m_net.HasWelcome() && static_cast<int>(p.playerId) == m_net.GetPlayerId();
+		if (s.me) view.myReady = p.ready;
 	}
-	lines.push_back({ "", white });
-	lines.push_back({ "R / ENTER: ready on/off    Game starts when 2-3 players are all ready    ESC: quit", gray });
-	if (!m_statusText.empty())
-		lines.push_back({ m_statusText, glm::vec3(1.0f, 0.6f, 0.3f) });
+	view.count = (std::min)(static_cast<int>(lobby.size()), GAME_MAX_PLAYERS);
+	view.welcomed = m_net.HasWelcome();
+	view.udpBound = m_net.IsUdpBound();
+	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
+	view.notice = m_notice;
+	UiDrawLobby(lobbyTexture, view, SCR_WIDTH, SCR_HEIGHT);
 
-	DrawTextPanel(SCR_WIDTH * 0.5f - 380.0f, SCR_HEIGHT * 0.5f - 160.0f, 760.0f, lines, SCR_WIDTH, SCR_HEIGHT);
 	glutSwapBuffers();
 }
 
@@ -440,7 +429,6 @@ void ClientApp::JoinLobby()
 	if (!m_net.HasWelcome())
 		m_net.SendHello(m_nickname.c_str());
 	m_notice = UiNotice::None;
-	m_statusText.clear();
 	m_currentScene = SceneState::Lobby;
 }
 
@@ -451,20 +439,25 @@ void ClientApp::KeyLobby(unsigned char key)
 		glutLeaveMainLoop();
 		return;
 	}
-	if (key == 'r' || key == 'R' || key == '\r' || key == '\n' || key == ' ') {
-		if (!m_net.HasWelcome())
-			return;
-		bool myReady = false;
-		for (const LobbyPlayerInfo& p : m_world.GetLobby())
-			if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
-				myReady = p.ready;
-		if (!myReady && !m_net.IsUdpBound()) {
-			m_statusText = "UDP not ready yet. Wait a moment.";
-			return;
-		}
-		m_net.SendReady(!myReady);
-		m_statusText.clear();
+	if (key == 'r' || key == 'R' || key == '\r' || key == '\n' || key == ' ')
+		ToggleReady();
+}
+
+// [11/27] 준비 전환: R·Enter 와 로비의 큰 버튼이 같은 함수를 부른다 (전원 준비면 서버가 출격시킴)
+void ClientApp::ToggleReady()
+{
+	if (!m_net.HasWelcome())
+		return;
+	bool myReady = false;
+	for (const LobbyPlayerInfo& p : m_world.GetLobby())
+		if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
+			myReady = p.ready;
+	if (!myReady && !m_net.IsUdpBound()) {
+		m_notice = UiNotice::UdpNotReady;
+		return;
 	}
+	m_net.SendReady(!myReady);
+	m_notice = UiNotice::None;
 }
 
 // 실패·클리어 화면: Space = 복귀 버튼과 같은 동작, Q = 종료
@@ -484,7 +477,6 @@ void ClientApp::ReturnFromResult()
 	m_currentScene = m_record.toLobby ? SceneState::Lobby : SceneState::Title;
 	m_titlePage = UiTitlePage::Menu;
 	m_notice = UiNotice::None;
-	m_statusText.clear();
 }
 
 void ClientApp::KeyPlayDown(unsigned char key)
@@ -563,6 +555,14 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 	if (m_currentScene == SceneState::Title) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
 			ClickTitle(UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT));
+		glutPostRedisplay();
+		return;
+	}
+	// [11/27] 로비: 큰 준비 버튼 (R·Enter 와 같은 동작)
+	if (m_currentScene == SceneState::Lobby) {
+		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&
+			UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT) == UI_BTN_LOBBY_READY)
+			ToggleReady();
 		glutPostRedisplay();
 		return;
 	}
