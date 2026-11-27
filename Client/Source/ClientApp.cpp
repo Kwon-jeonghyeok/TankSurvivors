@@ -134,12 +134,17 @@ void ClientApp::OnDisplay()
 	s_instance->DrawScene();                // 그리기 + glutSwapBuffers
 	s_instance->m_world.NoteFrameCost(0.0, NetNowMs() - t0);   // [11/17] 측정
 }
-void ClientApp::OnReshape(int w, int h)                       { SCR_WIDTH = w; SCR_HEIGHT = h; }
+void ClientApp::OnReshape(int w, int h)
+{
+	if (w <= 0 || h <= 0) return;           // 최소화
+	SCR_WIDTH = w; SCR_HEIGHT = h;
+	glViewport(0, 0, w, h);                 // [11/27] 창 크기를 바꾸면 그리기 영역도 맞춘다 (없으면 화면 일부만 그려짐)
+}
 void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
 void ClientApp::OnKeyboardUp(unsigned char key, int, int)     { if (s_instance) s_instance->KeyboardUp(key); }
 void ClientApp::OnSpecialKey(int key, int, int)               { if (s_instance) s_instance->SpecialKey(key); }
 void ClientApp::OnSpecialKeyUp(int key, int, int)             { if (s_instance) s_instance->SpecialKeyUp(key); }
-void ClientApp::OnMouse(int button, int state, int, int)      { if (s_instance) s_instance->Mouse(button, state); }
+void ClientApp::OnMouse(int button, int state, int x, int y)  { if (s_instance) s_instance->Mouse(button, state, x, y); }
 void ClientApp::OnPassiveMotion(int x, int y)                 { if (s_instance) s_instance->PassiveMotion(x, y); }
 void ClientApp::OnTimer(int)
 {
@@ -154,6 +159,7 @@ void ClientApp::OnClose()
 	if (s_instance) {
 		s_instance->m_scene.Release();
 		s_instance->m_world.Clear();
+		UiRelease();                        // [11/27] 글자 텍스처·글꼴
 	}
 }
 
@@ -169,6 +175,7 @@ void ClientApp::StartPlay()
 	if (!m_world.HasRound())
 		CreateMonster(GetRandomSpawnPos(), false);   // 혼자 시작: 기존처럼 로컬 몬스터 1마리 (판 진행 중이면 서버가 스폰)
 
+	m_record = UiResultView{};              // [11/27] 이전 판 전투 기록 지우기
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
 	lastFrame = gameStartTime;
 	gDeltaTime = 0.0f;
@@ -265,13 +272,12 @@ void ClientApp::DrawLobby()
 	glutSwapBuffers();
 }
 
+// [11/27] 결과 화면: 시안 배경 + 전투 기록 패널 + 복귀 버튼 (기록은 EndPlay 에서 한 번 저장한 값이라 기다려도 바뀌지 않음)
 void ClientApp::DrawFailure()
 {
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-	DrawFailScreen(failTexture, SCR_WIDTH, SCR_HEIGHT); // 실패 화면 그리기
-
+	UiDrawResult(failTexture, m_record, SCR_WIDTH, SCR_HEIGHT);
 	glutSwapBuffers();
 }
 
@@ -279,9 +285,7 @@ void ClientApp::DrawClear()
 {
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-	DrawClearScreen(clearTexture, SCR_WIDTH, SCR_HEIGHT); // 클리어 화면 그리기
-
+	UiDrawResult(clearTexture, m_record, SCR_WIDTH, SCR_HEIGHT);
 	glutSwapBuffers();
 }
 
@@ -444,15 +448,22 @@ void ClientApp::KeyLobby(unsigned char key)
 	}
 }
 
-// 실패·클리어 화면: 스페이스바 → 타이틀로
+// 실패·클리어 화면: Space = 복귀 버튼과 같은 동작, Q = 종료
 void ClientApp::KeyResult(unsigned char key)
 {
 	if (key == ' ') {
-		m_currentScene = SceneState::Lobby;
+		ReturnFromResult();
 	}
 	if (key == 'q') {
 		glutLeaveMainLoop();
 	}
+}
+
+// [11/27] 결과 화면 복귀: 서버 판이고 연결이 살아 있으면 로비(서버가 이미 로비로 돌려놓음), 아니면 메인
+void ClientApp::ReturnFromResult()
+{
+	m_currentScene = m_record.toLobby ? SceneState::Lobby : SceneState::Title;
+	m_statusText.clear();
 }
 
 void ClientApp::KeyPlayDown(unsigned char key)
@@ -525,8 +536,16 @@ void ClientApp::KeyPlayUp(unsigned char key)
 	glutPostRedisplay();
 }
 
-void ClientApp::Mouse(int button, int state)
+void ClientApp::Mouse(int button, int state, int x, int y)
 {
+	// [11/27] 결과 화면: 복귀 버튼 클릭 (버튼 영역은 그릴 때 등록, 창 크기가 바뀌어도 맞음)
+	if (m_currentScene == SceneState::Failure || m_currentScene == SceneState::Clear) {
+		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&
+			UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT) == UI_BTN_RESULT_RETURN)
+			ReturnFromResult();
+		glutPostRedisplay();
+		return;
+	}
 	if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
 		// Alt + 왼쪽 클릭: 마우스 고정 켜기/끄기 (클라 여러 개를 띄워 창을 오갈 때)
 		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
@@ -557,7 +576,10 @@ void ClientApp::SetMouseLocked(bool locked)
 
 void ClientApp::PassiveMotion(int x, int y)
 {
-	if (!m_mouseLocked) return;             // 고정이 풀려 있으면 카메라 회전·중앙 이동을 하지 않음
+	if (!m_mouseLocked) {                   // 고정이 풀려 있으면 카메라 회전·중앙 이동을 하지 않음
+		UiSetMouse(x, y, SCR_WIDTH, SCR_HEIGHT);   // [11/27] 버튼 강조 표시용
+		return;
+	}
 	// 화면 중앙 좌표 계산
 	int centerX = SCR_WIDTH / 2;
 	int centerY = SCR_HEIGHT / 2;
@@ -771,6 +793,27 @@ void ClientApp::EndPlay(msgEnum_GameState result)
 		(result != state_gameover && result != state_gameclear))
 	{
 		return;
+	}
+
+	// [11/27] 전투 기록: 결과가 확정되는 지금 한 번만 저장한다 (결과 화면에서 기다려도 값이 바뀌지 않게)
+	m_record = UiResultView{};
+	m_record.clear = (result == state_gameclear);
+	const bool netRound = m_world.HasRound();
+	m_record.toLobby = netRound && m_net.IsConnected();
+	m_record.hasTime = true;
+	m_record.seconds = m_inGameTime;        // 혼자 하기: 내 화면 기준 시간
+	if (netRound) {
+		if (const PlayerResultData* r = m_world.FindResult(m_world.GetLocalPlayerId())) {
+			m_record.seconds = m_world.GetResultSeconds();   // 서버 팀 시간 (판 시작 ~ 결과 확정)
+			m_record.hasKills = true;
+			m_record.kills = r->kills;
+			m_record.hasLevel = true;
+			m_record.level = r->level;
+		}
+		else if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
+			m_record.hasLevel = true;           // 통계가 안 왔으면 처치 수는 출처가 없어 생략
+			m_record.level = me->level;
+		}
 	}
 
 	m_currentScene = result == state_gameover ? SceneState::Failure : SceneState::Clear;

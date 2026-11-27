@@ -4,6 +4,7 @@
 #include "InputController.h"
 #include "EffectSystem.h"       // [11/20] CombatEffects → EffectSystem
 #include "SceneRenderer.h"      // [11/20] 3D 월드 그리기
+#include "UiScreens.h"          // [11/27] 시안 화면 (결과·메인·로비·HUD)
 #include "Game/GameTypes.h"
 #include <vector>
 #include <string>
@@ -58,7 +59,7 @@ private:
 	void KeyboardUp(unsigned char key);
 	void SpecialKey(int key);
 	void SpecialKeyUp(int key);
-	void Mouse(int button, int state);
+	void Mouse(int button, int state, int x, int y);   // [11/27] 버튼 클릭 위치
 	void PassiveMotion(int x, int y);
 	void Timer();
 
@@ -77,6 +78,7 @@ private:
 	void KeyTitle(unsigned char key);
 	void KeyLobby(unsigned char key);           // [11/15] R·Enter: 준비 전환
 	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
+	void ReturnFromResult();                    // [11/27] 결과 화면 복귀 (버튼·Space 같은 동작): 로비 또는 메인
 	void KeyPlayDown(unsigned char key);
 	void KeyPlayUp(unsigned char key);
 	void UpdatePlay();                          // 로컬 게임 1프레임 갱신 (기존 Timer 본문)
@@ -106,6 +108,7 @@ private:
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
 	bool m_dashKeyDown = false; // 누른 채로 유지해도 대시 요청은 한 번만 보낸다.
 	float m_inGameTime = 0.0f;                  // [11/20] 판 시작 뒤 지난 시간(초). UpdatePlay 가 계산, 그리기(하늘·UI)가 사용
+	UiResultView m_record;                      // [11/27] 결과가 확정될 때 한 번 저장하는 전투 기록 (다음 판 시작에 초기화)
 
 	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
 	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 + 다른 플레이어 탱크 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
