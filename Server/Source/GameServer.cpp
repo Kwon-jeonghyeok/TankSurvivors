@@ -112,6 +112,8 @@ int GameServer::Run()
 			}
 		}
 
+		FlushPendingSends();                // [11/27] 지난 틱에 큐가 가득 차 못 넣은 송신부터 (순서 유지)
+
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
 		NetEvent ev;
 		int count = 0;
@@ -681,6 +683,7 @@ void GameServer::BeginShutdown(const char* reason)
 	net::Log("GameServer", "종료 시작 (%s) → 클라이언트에 종료 안내", reason);
 
 	// TCP 스레드가 살아 있으면 마지막 안내를 보내고 끊는다 (TCP 스레드가 FlushBeforeClose 로 최대 1초 전송)
+	FlushPendingSends();                    // [11/27] 밀린 송신을 먼저 (그래도 남으면 종료 안내는 대기열 뒤에 붙음)
 	char frame[TCP_MAX_FRAME];
 	int n = BuildTcpFrame(MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
 	if (n > 0)
@@ -714,8 +717,36 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 	req.len = len;
 	memcpy(req.data, data, req.len);
 	req.closeAfterSend = closeAfterSend;
-	if (!ch.sendQueue.Push(req))
-		net::Log("GameServer", "송신 큐가 가득 참: 요청 버림 (id %d)", clientId);
+
+	// [11/27] 큐가 가득 차도 버리지 않는다: TCP 는 사건·결과 통지가 하나라도 빠지면 클라 상태가 어긋난다.
+	//   이미 밀린 요청이 있으면 순서를 지키려고 뒤에 붙이고, 매 틱 FlushPendingSends 가 다시 넣는다
+	if (&ch == &m_tcpChannel && !m_pendingSends.empty()) {
+		if (m_pendingSends.size() >= PENDING_SEND_LIMIT) {
+			net::Log("GameServer", "송신 대기 %zu개 초과: 요청 버림 (id %d)", m_pendingSends.size(), clientId);
+			return;
+		}
+		m_pendingSends.push_back(req);
+		FlushPendingSends();
+		return;
+	}
+	if (!ch.sendQueue.Push(req)) {
+		if (&ch != &m_tcpChannel) {
+			net::Log("GameServer", "송신 큐가 가득 참: 요청 버림 (id %d)", clientId);
+			return;
+		}
+		m_pendingSends.push_back(req);
+		net::Log("GameServer", "송신 큐가 가득 참: 다음 틱에 다시 보냄 (id %d)", clientId);
+	}
+}
+
+// [11/27] 밀린 송신 요청을 순서대로 큐에 넣는다. 큐가 다시 가득 차면 거기서 멈추고 다음 틱에 이어서
+void GameServer::FlushPendingSends()
+{
+	while (!m_pendingSends.empty()) {
+		if (!m_tcpChannel.sendQueue.Push(m_pendingSends.front()))
+			return;
+		m_pendingSends.pop_front();
+	}
 }
 
 void GameServer::SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend)
