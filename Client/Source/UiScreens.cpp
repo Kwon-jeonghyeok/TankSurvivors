@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <algorithm>
+#include "Game/Progression.h"   // GAME_MAX_LEVEL, GAME_LEVEL_XP_TOTAL (서버와 같은 표)
 
 // =============================================================================
 // UiScreens 구현 (11/27 권정혁)
@@ -152,5 +154,167 @@ void UiDrawResult(GLuint background, const UiResultView& v, int scrW, int scrH)
 	UiText(button.x + button.w * 0.5f, 960, L"SPACE  복귀        Q  종료", 22,
 		glm::vec4(1, 1, 1, 0.72f), UiAlign::Center, UiFont::Regular);
 
+	UiEnd();
+}
+
+// =============================================================================
+// 전투 HUD (04_combat_hud.png)
+//   왼쪽 아래 HP(초록) / 아래 가운데 레벨·경험치(청록) / 오른쪽 아래 대시(주황) / 위 가운데 보스 HP(빨강)
+//   화면 가운데(조준 시야)는 비워 둔다
+// =============================================================================
+namespace
+{
+	const glm::vec4 HUD_FILL_TOP(0.08f, 0.09f, 0.10f, 0.82f);
+	const glm::vec4 HUD_FILL_BOTTOM(0.04f, 0.05f, 0.06f, 0.88f);
+	const glm::vec4 HUD_BORDER(0.55f, 0.58f, 0.62f, 0.75f);
+	const glm::vec4 HP_GREEN(0.42f, 0.86f, 0.30f, 1.0f);
+	const glm::vec4 XP_CYAN(0.30f, 0.86f, 0.95f, 1.0f);
+	const glm::vec4 DASH_ORANGE(1.0f, 0.66f, 0.12f, 1.0f);
+	const glm::vec4 BOSS_RED(0.90f, 0.20f, 0.18f, 1.0f);
+
+	void HudPanel(const UiRect& r, const glm::vec4& border, float cut = 14.0f)
+	{
+		const auto shape = UiChamfer(r, cut);
+		UiPolyV(shape, r.y, r.y + r.h, HUD_FILL_TOP, HUD_FILL_BOTTOM);
+		UiLine(shape, border, 2.0f, true);
+	}
+
+	// 게이지: 어두운 홈 + 비율만큼 채움 (윗부분을 조금 밝게)
+	void Gauge(const UiRect& r, float ratio, const glm::vec4& c)
+	{
+		ratio = std::clamp(ratio, 0.0f, 1.0f);
+		UiFill(r, glm::vec4(0.0f, 0.0f, 0.0f, 0.55f));
+		if (ratio > 0.0f)
+		{
+			const UiRect f{ r.x, r.y, r.w * ratio, r.h };
+			UiFillV(f, glm::vec4((std::min)(1.0f, c.r + 0.25f), (std::min)(1.0f, c.g + 0.15f), (std::min)(1.0f, c.b + 0.15f), 1.0f), c);
+		}
+		UiLine(UiChamfer(r, 0), glm::vec4(1, 1, 1, 0.18f), 1.0f, true);
+	}
+
+	float SafeRatio(float a, float b) { return b > 0.0f ? a / b : 0.0f; }
+
+	void HudHp(const UiHudView& v)
+	{
+		const UiRect panel{ 28, 962, 560, 90 };
+		HudPanel(panel, HUD_BORDER);
+		// 초록 십자 아이콘
+		const float cx = panel.x + 42, cy = panel.y + 34;
+		UiCircle(cx, cy, 18, HP_GREEN);
+		UiFill({ cx - 9, cy - 3, 18, 6 }, glm::vec4(0.05f, 0.12f, 0.04f, 1));
+		UiFill({ cx - 3, cy - 9, 6, 18 }, glm::vec4(0.05f, 0.12f, 0.04f, 1));
+
+		const int hp = static_cast<int>(std::ceil((std::max)(0.0f, v.hp)));
+		const int maxHp = static_cast<int>(std::ceil((std::max)(0.0f, v.maxHp)));
+		UiText(panel.x + 76, cy, L"HP", 34, WHITE, UiAlign::Left, UiFont::Bold);
+		const std::wstring cur = std::to_wstring(hp);
+		const float curX = panel.x + 76 + UiTextWidth(L"HP", 34) + 12;
+		UiText(curX, cy, cur, 34, HP_GREEN, UiAlign::Left, UiFont::Bold);
+		UiText(curX + UiTextWidth(cur, 34), cy, L"/" + std::to_wstring(maxHp), 34, WHITE, UiAlign::Left, UiFont::Bold);
+
+		Gauge({ panel.x + 24, panel.y + 62, panel.w - 48, 14 }, SafeRatio(v.hp, v.maxHp), HP_GREEN);
+	}
+
+	void HudXp(const UiHudView& v)
+	{
+		const UiRect panel{ 640, 984, 640, 62 };
+		HudPanel(panel, glm::vec4(XP_CYAN.r, XP_CYAN.g, XP_CYAN.b, 0.55f), 12.0f);
+		const float cy = panel.y + panel.h * 0.5f;
+
+		const int level = std::clamp(v.level, 1, GAME_MAX_LEVEL);
+		wchar_t lvBuf[16];
+		swprintf_s(lvBuf, L"LV. %02d", level);
+		UiText(panel.x + 24, cy, lvBuf, 30, glm::vec4(0.75f, 0.97f, 1.0f, 1.0f), UiAlign::Left, UiFont::Bold);
+
+		float ratio = 1.0f;
+		std::wstring right = L"MAX";
+		if (level < GAME_MAX_LEVEL)
+		{
+			const int from = GAME_LEVEL_XP_TOTAL[level];
+			const int to = GAME_LEVEL_XP_TOTAL[level + 1];
+			const int cur = std::clamp(v.xp - from, 0, to - from);
+			ratio = SafeRatio(static_cast<float>(cur), static_cast<float>(to - from));
+			right = L"XP " + std::to_wstring(cur) + L"/" + std::to_wstring(to - from);   // 현재 레벨 구간
+		}
+		Gauge({ panel.x + 150, cy - 9, 330, 18 }, ratio, XP_CYAN);
+		UiText(panel.x + panel.w - 22, cy, right, 24, WHITE, UiAlign::Right, UiFont::Bold);
+	}
+
+	void HudDash(const UiHudView& v)
+	{
+		const UiRect panel{ 1612, 958, 282, 92 };
+		const bool locked = v.dashMaxCharges <= 0;
+		const bool empty = !locked && v.dashCharges <= 0;
+		const glm::vec4 border = locked ? glm::vec4(0.5f, 0.5f, 0.52f, 0.7f) : DASH_ORANGE;
+		HudPanel(panel, border, 16.0f);
+
+		// >> 아이콘
+		const float cx = panel.x + 44, cy = panel.y + 36;
+		const glm::vec4 iconC = locked ? glm::vec4(0.5f, 0.5f, 0.52f, 1) : DASH_ORANGE;
+		for (int i = 0; i < 2; ++i)
+		{
+			const float x = cx - 14 + i * 14;
+			UiPoly({ { x, cy - 14 }, { x + 8, cy - 14 }, { x + 20, cy }, { x + 8, cy + 14 }, { x, cy + 14 }, { x + 12, cy } }, iconC);
+		}
+
+		std::wstring label;
+		glm::vec4 labelC = WHITE;
+		if (locked) { label = L"대시 없음"; labelC = glm::vec4(0.65f, 0.65f, 0.68f, 1); }
+		else if (empty) { label = L"충전 중"; labelC = glm::vec4(1.0f, 0.82f, 0.5f, 1); }
+		else label = L"대시 " + std::to_wstring(v.dashCharges) + L"/" + std::to_wstring(v.dashMaxCharges);
+		UiText(panel.x + 80, cy, label, 30, labelC, UiAlign::Left, UiFont::Bold);
+		UiText(panel.x + panel.w - 18, panel.y + 18, L"SHIFT", 16, glm::vec4(1, 1, 1, 0.55f), UiAlign::Right, UiFont::Bold, false);
+
+		// 충전 칸 (남은 것 주황, 쓴 것 어둡게)
+		if (!locked)
+		{
+			const int n = (std::min)(v.dashMaxCharges, 6);
+			const float gap = 8, w = (panel.w - 100 - gap * (n - 1)) / n;
+			for (int i = 0; i < n; ++i)
+				UiFill({ panel.x + 80 + i * (w + gap), panel.y + 66, w, 10 },
+					i < v.dashCharges ? DASH_ORANGE : glm::vec4(0.25f, 0.22f, 0.18f, 0.9f));
+		}
+	}
+
+	void HudBoss(const UiHudView& v)
+	{
+		const UiRect panel{ 560, 20, 800, 78 };
+		HudPanel(panel, glm::vec4(BOSS_RED.r, BOSS_RED.g, BOSS_RED.b, 0.7f), 16.0f);
+		// 붉은 뿔 아이콘
+		const float cx = panel.x + 48, cy = panel.y + 39;
+		UiPoly({ { cx - 18, cy - 8 }, { cx - 22, cy - 26 }, { cx - 6, cy - 14 } }, BOSS_RED);
+		UiPoly({ { cx + 18, cy - 8 }, { cx + 22, cy - 26 }, { cx + 6, cy - 14 } }, BOSS_RED);
+		UiCircle(cx, cy, 18, BOSS_RED);
+		UiFill({ cx - 10, cy - 4, 7, 5 }, glm::vec4(0.1f, 0.0f, 0.0f, 1));
+		UiFill({ cx + 3, cy - 4, 7, 5 }, glm::vec4(0.1f, 0.0f, 0.0f, 1));
+
+		const float ratio = std::clamp(SafeRatio(v.bossHp, v.bossMaxHp), 0.0f, 1.0f);
+		UiText(panel.x + 90, panel.y + 24, L"보스", 26, WHITE, UiAlign::Left, UiFont::Bold);
+		Gauge({ panel.x + 90, panel.y + 46, 560, 16 }, ratio, BOSS_RED);
+		wchar_t pct[16];
+		swprintf_s(pct, L"%d%%", static_cast<int>(std::ceil(ratio * 100.0f)));
+		UiText(panel.x + panel.w - 28, panel.y + 42, pct, 34, WHITE, UiAlign::Right, UiFont::Bold);
+	}
+
+	void HudTimer(const UiHudView& v)
+	{
+		const UiRect panel{ 28, 24, 180, 56 };
+		HudPanel(panel, HUD_BORDER, 10.0f);
+		IconClock(panel.x + 34, panel.y + 26);
+		UiText(panel.x + 64, panel.y + 28, FormatTime(v.time), 30, WHITE, UiAlign::Left, UiFont::Bold);
+	}
+}
+
+void UiDrawHud(const UiHudView& v, int scrW, int scrH)
+{
+	UiBegin(scrW, scrH);
+	HudTimer(v);
+	if (v.hasBoss)
+		HudBoss(v);
+	HudHp(v);
+	if (v.hasXp)
+		HudXp(v);
+	if (v.hasDash)
+		HudDash(v);
 	UiEnd();
 }

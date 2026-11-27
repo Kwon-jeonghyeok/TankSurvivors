@@ -29,3 +29,21 @@ struct UiResultView
 	bool          toLobby = false;    // true: 로비로, false: 메인으로 (실제 복귀 목적지)
 };
 void UiDrawResult(GLuint background, const UiResultView& v, int scrW, int scrH);
+
+// ---- 전투 HUD (04_combat_hud.png) : 3D 전투 화면 위에 그린다 ----
+struct UiHudView
+{
+	float time = 0.0f;            // 판 경과 시간 (왼쪽 위 타이머)
+	float hp = 0.0f;              // 내 HP / 최대 HP (최대가 0 이어도 그린다)
+	float maxHp = 0.0f;
+	bool  hasXp = false;          // 서버 판에서만 (혼자 하기는 경험치 없음)
+	int   level = 1;
+	int   xp = 0;                 // 누적 경험치 → 현재 레벨 구간으로 바꿔 표시
+	bool  hasDash = false;        // 서버 판에서만
+	int   dashCharges = 0;
+	int   dashMaxCharges = 0;     // 0: 대시 증강 전
+	bool  hasBoss = false;        // 보스가 살아 있는 동안만 상단 보스 바
+	float bossHp = 0.0f;
+	float bossMaxHp = 0.0f;
+};
+void UiDrawHud(const UiHudView& v, int scrW, int scrH);

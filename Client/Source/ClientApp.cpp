@@ -307,17 +307,29 @@ void ClientApp::DrawPlay()
 		if (me) myMaxHp = me->maxHp;         // [11/20] 서버가 알려 준 최대 HP (체력 강화 반영)
 	}
 
-	// 3. 인게임 UI 그리기
-	if (myTank && !m_world.GetBoss()) {
-		DrawInGameUI(inGameTime, myHp, myMaxHp, 0, 0, SCR_WIDTH, SCR_HEIGHT);
+	// 3. 인게임 UI 그리기 ([11/27] 시안 HUD: HP·경험치·대시·보스 HP·타이머, 화면 가운데는 비움)
+	if (myTank) {
+		UiHudView hud;
+		hud.time = inGameTime;
+		hud.hp = myHp;
+		hud.maxHp = myMaxHp;
+		if (netRound && me) {                 // 경험치·대시는 서버 값 (혼자 하기에는 없음)
+			hud.hasXp = true;
+			hud.level = me->level;
+			hud.xp = me->xp;
+			hud.hasDash = true;
+			hud.dashCharges = me->dashCharges;
+			hud.dashMaxCharges = me->dashMaxCharges;
+		}
+		if (const Boss* boss = m_world.GetBoss()) {   // 살아 있는 동안만 상단 보스 바
+			hud.hasBoss = boss->GetHp() > 0.0f;
+			hud.bossHp = boss->GetHp();
+			hud.bossMaxHp = boss->GetMaxHp();
+		}
+		UiDrawHud(hud, SCR_WIDTH, SCR_HEIGHT);
 	}
-	else if (myTank && m_world.GetBoss()) {
-		DrawInGameUI(inGameTime, myHp, myMaxHp, m_world.GetBoss()->GetHp(), m_world.GetBoss()->GetMaxHp(), SCR_WIDTH, SCR_HEIGHT);
-	}
-	if (netRound && myTank && me) {          // [11/17] 내 경험치 바 (서버 값)
-		DrawXpBar(me->level, me->xp, SCR_WIDTH, SCR_HEIGHT);
-		DrawDashCharges(me->dashCharges, me->dashMaxCharges, SCR_WIDTH, SCR_HEIGHT);   // [11/20] 대시 충전 (서버 값)
-		DrawStatPanel(myTank->GetUpgradeLevels(), myMaxHp, SCR_WIDTH, SCR_HEIGHT);     // [11/20] 증강 단계·능력치
+	if (netRound && myTank && me) {
+		DrawStatPanel(myTank->GetUpgradeLevels(), myMaxHp, SCR_WIDTH, SCR_HEIGHT);     // [11/20] 증강 단계·능력치 ([11/27] 대시 패널 위로)
 	}
 	if (m_uActive)
 	{

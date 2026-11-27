@@ -528,7 +528,8 @@ void DrawStatPanel(const int levels[6], float maxHp, int scrWidth, int scrHeight
 
     const float lineH = 20.0f, pad = 10.0f, w = 270.0f;
     const float h = lineH * 6 + pad * 2.0f;
-    const float x = scrWidth - w - 20.0f, yBottom = 20.0f;
+    const float x = scrWidth - w - 20.0f;
+    const float yBottom = 150.0f * scrHeight / 1080.0f;     // [11/27] 오른쪽 아래 대시 패널(HUD) 위에
     DrawRect(x, yBottom, w, h, glm::vec3(0.08f, 0.08f, 0.12f));
 
     float y = yBottom + h - pad - 14.0f;
