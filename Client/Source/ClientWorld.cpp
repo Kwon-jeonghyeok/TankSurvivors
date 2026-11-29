@@ -30,6 +30,8 @@ void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 	m_removedItemIds.clear();
 	m_starbuff.clear();					   // [11/21] 이전 판 버프
 	m_freezeEndMs.clear();                 // [11/24] 이전 판 빙결
+	m_results.clear();                     // [11/27] 이전 판 결과 통계
+	m_resultSeconds = 0.0f;
 	m_pendingEffects.clear();
 	m_baselineId = baseline.m_baselineId;
 	m_roundStartTick = baseline.m_startServerTick;
@@ -430,6 +432,13 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 		}
 		break;
 
+	case CombatEventKind::PlayerResult:            // [11/27] 결과 통계: 결과 화면이 읽는다
+		if (aboutPlayer) {
+			m_results[e.targetId] = e.playerResult;
+			m_resultSeconds = e.value;
+		}
+		break;
+
 	case CombatEventKind::PlayerFreeze:            // [11/24] value = 빙결 시간(초). 서버는 끝 사건을 따로 보내지 않으므로 끝나는 시각을 저장
 		if (aboutPlayer && e.value > 0.0f) {
 			const std::uint64_t endMs = now + static_cast<std::uint64_t>(e.value * 1000.0f);
@@ -461,7 +470,8 @@ void ClientWorld::ApplyCombatEvent(const CombatEvent& e)
 	if (e.kind == CombatEventKind::MonsterKill || e.kind == CombatEventKind::PlayerHit ||
 		e.kind == CombatEventKind::PlayerDead || e.kind == CombatEventKind::PlayerXp ||
 		e.kind == CombatEventKind::PlayerHp || e.kind == CombatEventKind::PlayerDash ||   // [11/20]
-		e.kind == CombatEventKind::PlayerRevive || e.kind == CombatEventKind::PlayerFreeze)   // [11/24]
+		e.kind == CombatEventKind::PlayerRevive || e.kind == CombatEventKind::PlayerFreeze ||   // [11/24]
+		e.kind == CombatEventKind::PlayerResult)                                               // [11/27]
 	{
 		net::Log("ClientWorld", "사건 kind=%d target=%u source=%u value=%.0f",
 			static_cast<int>(e.kind), e.targetId, e.sourceId, e.value);
@@ -563,6 +573,13 @@ void ClientWorld::OnFrameStats(double nowMs, bool starved)
 	s.windowStartMs = nowMs;
 }
 
+// [11/27] 결과 통계
+const PlayerResultData* ClientWorld::FindResult(int playerId) const
+{
+	auto it = m_results.find(static_cast<std::uint32_t>(playerId));
+	return it != m_results.end() ? &it->second : nullptr;
+}
+
 // [11/24] 빙결 표시: 받은 시각 + 빙결 시간이 아직 안 지났으면 true
 bool ClientWorld::IsPlayerFrozen(std::uint32_t playerId) const
 {
@@ -586,6 +603,8 @@ void ClientWorld::Clear()
 	m_items.clear();                      // [11/21]
 	m_removedItemIds.clear();
 	m_freezeEndMs.clear();                 // [11/24]
+	m_results.clear();                     // [11/27]
+	m_resultSeconds = 0.0f;
 	m_pendingEffects.clear();
 	m_lobby.clear();
 	m_baselineId = 0;

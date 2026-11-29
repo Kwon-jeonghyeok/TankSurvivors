@@ -60,6 +60,10 @@ public:
     // ---- 아이템 (11/20) ----
     const std::vector<ItemDrop>& GetItems() const { return m_itemSystem.GetItems(); }
 
+    // ---- 결과 통계 (11/27) ----
+    // 남아 있는 플레이어마다 PlayerResult 사건을 쌓는다 (GameServer::EndRound 가 결과 통지 직전에 호출 → 같은 TCP 로 먼저 도착)
+    void PushResultEvents(std::uint32_t serverTick);
+
 private:
 
 
@@ -100,6 +104,16 @@ private:
     };
     SentBossStatus m_sentBossStatus{};
     void CollectBossStatusEvents(std::uint32_t serverTick);
+
+    // [11/27] 결과 통계. 이번 틱 사건(m_events[firstEvent..])을 보고 센다 (전투·획득 시스템은 건드리지 않음)
+    struct RoundStats
+    {
+        PlayerResultData data{};
+        float lastHp = 0.0f;        // 받은 피해 계산용: HP 가 실린 사건마다 갱신
+    };
+    std::unordered_map<PlayerId, RoundStats> m_roundStats;
+    std::uint32_t m_roundFirstTick = 0;     // 판의 첫 틱 (0 = 아직 Tick 전) → 진행 시간
+    void CollectRoundStats(std::size_t firstEvent);
 
     // 보스 요청을 비우며 회수하고, 유효한 요청을 생성 담당 시스템에 전달한다.
     void ProcessBossAttackRequests(std::uint32_t serverTick);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <conio.h>
+#include <deque>
 
 #include "Net/WinsockContext.h"
 #include "Net/NetError.h"
@@ -40,6 +41,8 @@ private:
 	void StopThreads();								// 종료 신호를 보장한 뒤 두 스레드의 실제 종료를 기다리고 핸들을 닫는다
 	// 메인 → TCP 스레드 송신 요청 만들기
 	void SendToClient(TcpChannel& ch, int clientId, const char* data, int len, bool closeAfterSend = false);
+	// [11/27] 송신 큐가 가득 찼을 때 버리지 않고 순서대로 다시 넣는다 (매 틱·종료 직전)
+	void FlushPendingSends();
 	void SendText(TcpChannel& ch, int clientId, const char* text, bool closeAfterSend = false);
 	void HandleTcpPacket(NetEvent& ev);
 	void HandleUdpPacket(const UdpEvent& uev);	// UDP 패킷 1개 처리 (BIND / 그 외)
@@ -59,6 +62,9 @@ private:
 	HANDLE		m_hTcpThread = NULL;
 	HANDLE		m_hUdpThread = NULL;
 	int			m_lastClientId;
+	// [11/27] 송신 큐(TcpChannel::sendQueue, 256개)가 가득 차 못 넣은 요청. 순서를 지키려고 이게 비어야 큐에 바로 넣는다
+	std::deque<NetSendRequest> m_pendingSends;
+	static constexpr std::size_t PENDING_SEND_LIMIT = 2048;   // 약 1MB. 넘으면 TCP 스레드가 멈춘 것 → 버리고 로그
 
 	ServerWorld		m_world;
 	SessionManager	m_sessionManager;

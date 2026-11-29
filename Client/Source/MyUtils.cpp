@@ -740,6 +740,7 @@ void Init() {
 	titleTexture = LoadBitmapTexture("start_image.bmp");
 	failTexture = LoadBitmapTexture("death_image.bmp");
 	clearTexture = LoadBitmapTexture("clear_image.bmp");
+	lobbyTexture = LoadBitmapTexture("lobby_image.bmp");   // [11/27]
 	uIconTexture = LoadBitmapTexture("upgrade_icons.bmp");
 
 
