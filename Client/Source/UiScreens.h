@@ -23,6 +23,9 @@ enum UiButtonId : int
 	UI_BTN_PLAY_SOLO,           // 작전 준비: 혼자 플레이
 	UI_BTN_BACK,                // 작전 준비·조작 안내: 뒤로
 	UI_BTN_LOBBY_READY,         // 로비: 준비 / 준비 취소 (R·Enter 와 같은 동작)
+	UI_BTN_MENU_RESUME,         // [11/30] 전투 ESC 메뉴: 게임 재개
+	UI_BTN_MENU_LOBBY,          // [11/30] 전투 ESC 메뉴: 로비로 복귀
+	UI_BTN_MENU_QUIT,           // [11/30] 전투 ESC 메뉴: 게임 종료
 };
 
 // 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
@@ -34,6 +37,7 @@ enum class UiNotice
 	Disconnected,       // 로비에서 연결이 끊김 (인원 초과·버전 불일치·서버 종료)
 	UdpNotReady,        // 로비: UDP 연결 전이라 준비할 수 없음
 	SoloStarting,       // [11/30] 혼자 플레이: 서버 접속·UDP 연결 후 1인 판 요청 중
+	LeftRound,          // [11/30] 전투 중 로비로 복귀함 (탱크는 판이 끝날 때까지 남음)
 };
 
 // ---- 결과 화면 (클리어·실패 공통) ----
@@ -101,3 +105,6 @@ struct UiLobbyView
 	UiNotice    notice = UiNotice::None;
 };
 void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH);
+
+// ---- 전투 ESC 메뉴 (11/30) : 전투 화면 위에 겹쳐 그린다. 메뉴를 열어도 서버 판은 계속 진행 ----
+void UiDrawPauseMenu(int scrW, int scrH);

@@ -47,6 +47,8 @@ public:
 
     // Accept the first input, then only newer sequence numbers.
     bool TrySetInput(std::uint8_t bits, std::uint32_t seq);
+    // [11/30] 판에서 잠시 빠질 때(로비로 복귀·끊김): 입력을 비워 제자리에 멈추고, 다시 돌아온 연결의 순번을 처음부터 받는다
+    void ResetInput() { m_state.inputBits = 0; m_hasInput = false; }
 
     int     GetPlayerId() const { return m_state.playerId; }
     float   GetHp() const { return m_state.hp; }

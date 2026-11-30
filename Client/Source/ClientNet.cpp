@@ -579,6 +579,15 @@ bool ClientNet::SendReady(bool ready)
 	return SendFrame(msg_Ready, &message);
 }
 
+// [11/30] ESC 메뉴 '로비로 복귀': 서버에 알리고(탱크는 판이 끝날 때까지 남음) 이 판의 입력 송신을 멈춘다
+bool ClientNet::LeaveRound()
+{
+	m_gameRunning = false;
+	char frame[TCP_MAX_FRAME];
+	const int n = BuildTcpFrame(MSG_LEAVE, nullptr, 0, frame, sizeof(frame));
+	return n > 0 && SendRaw(frame, n);
+}
+
 // [11/30] 혼자 플레이: 로비를 거치지 않고 서버에 1인 판을 요청 (UDP 연결이 끝난 뒤에만 서버가 받아 준다)
 bool ClientNet::SendSoloStart()
 {

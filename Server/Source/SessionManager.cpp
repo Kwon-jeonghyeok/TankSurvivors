@@ -397,6 +397,7 @@ bool SessionManager::OnBaselineAck(int clientId, std::uint32_t baselineId)
     for (int roundClientId : m_roundClientIds)
         m_sessions.at(roundClientId).m_state = SessionState::InGame;
 
+    m_roundStarted = true;                              // [11/30]
     return true;
 }
 
@@ -404,8 +405,9 @@ bool SessionManager::CancelBaselineOnDisconnect(int clientId)
 {
     const auto participant = std::find(m_roundClientIds.begin(), m_roundClientIds.end(), clientId);
     const auto sender = m_sessions.find(clientId);
-    // 전원 ACK 후에는 InGame이므로 진행 중인 게임의 일반 퇴장은 취소하지 않는다.
-    if (m_baselineId == 0 || participant == m_roundClientIds.end() ||
+    // 전원 ACK 후에는 진행 중인 게임의 일반 퇴장은 취소하지 않는다.
+    // [11/30] 로비로 복귀한(Lobby 상태) 참가자가 나가도 이미 시작된 판은 취소하지 않는다
+    if (m_roundStarted || m_baselineId == 0 || participant == m_roundClientIds.end() ||
         sender == m_sessions.end() || sender->second.m_state != SessionState::Lobby)
     {
         return false;
@@ -471,6 +473,25 @@ void SessionManager::ReturnToLobby()
 
     m_roundClientIds.clear();
     m_baselineId = 0;
+    m_roundStarted = false;                             // [11/30]
+}
+
+// [11/30] 로비로 복귀: InGame → Lobby. 판 참가자 목록(m_roundClientIds)에는 남겨 두어 판이 끝날 때까지 탱크를 유지한다
+bool SessionManager::DetachFromRound(int clientId)
+{
+    if (!m_roundStarted)
+        return false;
+    if (std::find(m_roundClientIds.begin(), m_roundClientIds.end(), clientId) == m_roundClientIds.end())
+        return false;
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || it->second.m_state != SessionState::InGame)
+        return false;
+
+    Session& session = it->second;
+    session.m_state = SessionState::Lobby;
+    session.m_ready = false;
+    session.m_baselineAcked = false;
+    return true;
 }
 
 // [11/15] 로비 상태 ------------------------------------------------------------

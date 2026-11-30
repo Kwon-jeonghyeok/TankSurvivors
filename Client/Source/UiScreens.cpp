@@ -331,11 +331,12 @@ namespace
 	{
 		switch (n)
 		{
-		case UiNotice::NotConnected: return L"서버에 연결되지 않았어요. 서버를 켜거나 혼자 플레이를 눌러 주세요.";
+		case UiNotice::NotConnected: return L"서버에 연결되지 않았습니다.";
 		case UiNotice::NeedNickname: return L"닉네임을 먼저 입력해 주세요.";
 		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
 		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
 		case UiNotice::SoloStarting: return L"혼자 플레이를 준비하고 있어요... (서버 1인 판)";
+		case UiNotice::LeftRound:    return L"진행 중인 판에서 나왔어요. 탱크는 판이 끝날 때까지 그 자리에 남아요.";
 		default: return L"";
 		}
 	}
@@ -451,26 +452,29 @@ namespace
 		const UiRect panel{ 110, 430, 650, 560 };
 		PanelBox(panel, L"조작 안내", GOLD);
 		struct KeyRow { const wchar_t* key; const wchar_t* action; };
+		// [11/30] ESC 메뉴 추가, 전투 중 Q 종료 삭제 (종료는 ESC 메뉴의 '게임 종료')
 		static const KeyRow rows[] = {
 			{ L"W A S D", L"이동" },
+			{ L"Space", L"점프" },
 			{ L"마우스", L"카메라 회전 (조준은 자동)" },
 			{ L"왼쪽 클릭", L"발사" },
 			{ L"Shift", L"대시 (대시 증강 후)" },
 			{ L"1 / 2 / 3", L"레벨업 증강 선택" },
+			{ L"ESC", L"메뉴: 게임 재개·로비로 복귀·게임 종료" },
 			{ L"Alt + 클릭", L"마우스 고정 켜기·끄기" },
 			{ L"R / Enter", L"로비에서 준비 전환" },
-			{ L"Q", L"전투·결과 화면에서 종료" },
+			{ L"Q", L"결과 화면에서 종료" },
 		};
-		float y = panel.y + 130;
+		float y = panel.y + 122;
 		for (const KeyRow& r : rows)
 		{
-			const float kw = (std::max)(UiTextWidth(r.key, 24) + 24, 120.0f);
-			const UiRect key{ panel.x + 44, y - 20, kw, 40 };
+			const float kw = (std::max)(UiTextWidth(r.key, 22) + 24, 120.0f);
+			const UiRect key{ panel.x + 44, y - 17, kw, 34 };
 			UiFill(key, glm::vec4(1.0f, 0.77f, 0.22f, 0.16f));
 			UiLine(UiChamfer(key, 0), glm::vec4(1.0f, 0.77f, 0.22f, 0.8f), 1.5f, true);
-			UiText(key.x + key.w * 0.5f, y, r.key, 24, GOLD, UiAlign::Center, UiFont::Bold, false);
-			UiText(panel.x + 230, y, r.action, 26, WHITE, UiAlign::Left, UiFont::Regular);
-			y += 46;
+			UiText(key.x + key.w * 0.5f, y, r.key, 22, GOLD, UiAlign::Center, UiFont::Bold, false);
+			UiText(panel.x + 200, y, r.action, 24, WHITE, UiAlign::Left, UiFont::Regular);
+			y += 38;
 		}
 		DrawSecondaryButton(UI_BTN_BACK, { panel.x + panel.w - 250, panel.y + panel.h - 72, 210, 56 }, L"뒤로", 28);
 	}
@@ -617,5 +621,27 @@ void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH)
 		v.notice != UiNotice::None ? glm::vec4(1.0f, 0.55f, 0.35f, 1) : glm::vec4(1, 1, 1, 0.75f), UiAlign::Center, UiFont::Bold);
 	UiText(28, 34, L"서버 " + UiWiden(v.server), 20, glm::vec4(1, 1, 1, 0.6f), UiAlign::Left, UiFont::Regular);
 
+	UiEnd();
+}
+
+// =============================================================================
+// 전투 ESC 메뉴 (11/30)
+//   전투 화면을 어둡게 덮고 가운데 패널: 게임 재개 / 로비로 복귀 / 게임 종료
+//   서버 판은 멈추지 않는다 (로비로 복귀·게임 종료해도 탱크는 판이 끝날 때까지 남음)
+// =============================================================================
+void UiDrawPauseMenu(int scrW, int scrH)
+{
+	UiBegin(scrW, scrH);
+	UiClearHits();
+	UiFill({ 0, 0, UI_W, UI_H }, glm::vec4(0.0f, 0.0f, 0.0f, 0.55f));
+
+	const UiRect panel{ 660, 270, 600, 520 };
+	PanelBox(panel, L"메뉴", GOLD);
+	const float bx = panel.x + 50, bw = panel.w - 100;
+	DrawPrimaryButton(UI_BTN_MENU_RESUME, { bx, panel.y + 125, bw, 100 }, L"게임 재개", 42);
+	DrawSecondaryButton(UI_BTN_MENU_LOBBY, { bx, panel.y + 245, bw, 88 }, L"로비로 복귀", 36);
+	DrawSecondaryButton(UI_BTN_MENU_QUIT, { bx, panel.y + 350, bw, 88 }, L"게임 종료", 36);
+	UiText(panel.x + panel.w * 0.5f, panel.y + 475, L"ESC  게임 재개      메뉴를 열어도 게임은 멈추지 않아요", 20,
+		glm::vec4(1, 1, 1, 0.7f), UiAlign::Center, UiFont::Regular);
 	UiEnd();
 }

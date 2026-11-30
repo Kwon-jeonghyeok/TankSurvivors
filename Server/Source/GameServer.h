@@ -56,6 +56,7 @@ private:
 	void HandleBaselineAckMessage(NetEvent& ev);
 	void HandleActionRequestMessage(NetEvent& ev);	// [11/15] 클릭 발사 요청 → ServerWorld::TryFire
 	void HandleUpgradeSelectMessage(NetEvent& ev);
+	void HandleLeaveRound(int clientId);            // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE): 탱크는 남기고 로비로
 
 	// 통신 공유 공간 (계획서: ServerChannels). 기존 코드는 아래 두 별칭으로 그대로 접근한다
 	NetChannels	m_channels;

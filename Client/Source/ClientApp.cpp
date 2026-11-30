@@ -168,6 +168,7 @@ void ClientApp::StartPlay()
 	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
 	m_soloPending = false;                  // [11/30]
 	m_notice = UiNotice::None;
+	m_menuOpen = false;
 
 	m_record = UiResultView{};              // [11/27] 이전 판 전투 기록 지우기
 	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
@@ -311,6 +312,8 @@ void ClientApp::DrawPlay()
 	{
 		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
 	}
+	if (m_menuOpen)                          // [11/30] ESC 메뉴 (맨 위)
+		UiDrawPauseMenu(SCR_WIDTH, SCR_HEIGHT);
 	m_scene.NoteUiTime(NetNowMs() - uiStartMs, m_world, m_effects);   // UI (글자·바)
 	{
 		const double tSwap = NetNowMs();      // [11/17] 화면 교체 시간 (길면 GPU 가 그리기를 못 따라가는 것)
@@ -347,7 +350,7 @@ void ClientApp::SpecialKey(int key)
 	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
 	{
 		m_dashKeyDown = true;
-		if (m_currentScene == SceneState::Play && m_world.HasRound())
+		if (m_currentScene == SceneState::Play && m_world.HasRound() && !m_menuOpen)
 			m_net.RequestDash();
 	}
 	glutPostRedisplay();
@@ -490,6 +493,14 @@ void ClientApp::ReturnFromResult()
 
 void ClientApp::KeyPlayDown(unsigned char key)
 {
+	// [11/30] ESC: 메뉴 열기/닫기. 메뉴가 열려 있으면 다른 키는 무시 (이동·증강 선택 안 함)
+	if (key == 27) {
+		SetMenuOpen(!m_menuOpen);
+		return;
+	}
+	if (m_menuOpen)
+		return;
+
 	// Shift를 누른 상태의 WASD도 동일한 이동 입력으로 처리한다.
 	key = static_cast<unsigned char>(std::tolower(key));
 	m_input.OnKeyDown(key);                 // 서버로 보낼 INPUT 비트
@@ -514,9 +525,7 @@ void ClientApp::KeyPlayDown(unsigned char key)
 			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
 		}
 		break;
-	case 'q':
-		glutLeaveMainLoop();
-		break;
+	// [11/30] q 바로 종료 삭제 → ESC 메뉴의 '게임 종료'
 	}
 	glutPostRedisplay();
 }
@@ -542,6 +551,13 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&
 			UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT) == UI_BTN_LOBBY_READY)
 			ToggleReady();
+		glutPostRedisplay();
+		return;
+	}
+	// [11/30] 전투 ESC 메뉴: 메뉴가 열려 있으면 클릭은 메뉴 버튼만 (발사하지 않음)
+	if (m_currentScene == SceneState::Play && m_menuOpen) {
+		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
+			ClickMenu(UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT));
 		glutPostRedisplay();
 		return;
 	}
@@ -759,12 +775,50 @@ void ClientApp::EndPlay(msgEnum_GameState result)
 	}
 
 	m_currentScene = result == state_gameover ? SceneState::Failure : SceneState::Clear;
+	m_menuOpen = false;                     // [11/30]
 	m_input.Clear();
 	m_dashKeyDown = false;
 	m_uActive = false;
 	m_uInput = false;
 	m_effects.Clear();
 	// 커서 표시와 중앙 고정 해제를 함께 적용한다.
+	SetMouseLocked(false);
+}
+
+// =============================================================================
+// [11/30] 전투 ESC 메뉴: 게임 재개 / 로비로 복귀 / 게임 종료
+//   메뉴를 열어도 서버 판은 멈추지 않는다 (입력만 비워서 내 탱크가 제자리에 선다)
+// =============================================================================
+void ClientApp::SetMenuOpen(bool open)
+{
+	m_menuOpen = open;
+	m_input.Clear();                        // 누르고 있던 이동 키를 놓은 것으로
+	m_dashKeyDown = false;
+	SetMouseLocked(!open);                  // 열면 커서 표시, 닫으면 다시 카메라 고정
+}
+
+void ClientApp::ClickMenu(int buttonId)
+{
+	switch (buttonId) {
+	case UI_BTN_MENU_RESUME: SetMenuOpen(false); break;
+	case UI_BTN_MENU_LOBBY:  LeaveToLobby(); break;
+	case UI_BTN_MENU_QUIT:   glutLeaveMainLoop(); break;   // 연결이 끊긴 것과 같다 (서버가 처리)
+	default: break;
+	}
+}
+
+// '로비로 복귀': 서버에 알리고 로비 화면으로. 탱크는 판이 끝날 때까지 그 자리에 남는다
+void ClientApp::LeaveToLobby()
+{
+	m_net.LeaveRound();
+	m_menuOpen = false;
+	m_input.Clear();
+	m_dashKeyDown = false;
+	m_uActive = false;
+	m_uInput = false;
+	m_effects.Clear();
+	m_currentScene = SceneState::Lobby;
+	m_notice = UiNotice::LeftRound;
 	SetMouseLocked(false);
 }
 

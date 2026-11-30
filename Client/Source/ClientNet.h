@@ -35,6 +35,7 @@ public:
 	bool SendHello(const char* nickname);                               // [11/15] 로비 입장 요청 (기존 t 시험 키)
 	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소 (기존 r 시험 키)
 	bool SendSoloStart();                                               // [11/30] 혼자 플레이: 서버에 1인 판 시작 요청 (READY_SOLO)
+	bool LeaveRound();                                                  // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE). 입력 송신·결과 수신을 멈춘다
 	bool HasWelcome() const { return m_hasWelcome; }
 	bool IsUdpBound() const { return m_udpBound; }
 	int  GetPlayerId() const { return m_playerId; }

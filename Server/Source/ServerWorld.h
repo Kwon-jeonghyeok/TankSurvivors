@@ -33,6 +33,8 @@ public:
     bool SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq);
     // 입력이 바뀔 때만 로그를 남길 수 있도록 현재 입력을 조회한다. 실패하면 출력 인자를 변경하지 않는다.
     bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
+    // [11/30] 판에서 빠진 플레이어: 탱크는 남기고 입력만 비운다 (제자리 정지, 피해는 계속 받음)
+    void ResetInput(PlayerId playerId);
 
     void LogMonsters() const; // 몬스터 목록을 로그로 찍는다.
 

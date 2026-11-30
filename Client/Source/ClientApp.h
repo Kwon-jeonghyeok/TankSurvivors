@@ -79,6 +79,9 @@ private:
 	void ClickTitle(int buttonId);              // [11/27] 메인 화면 버튼
 	void JoinLobby();                           // [11/27] 로비 참가 (기존 Enter 동작)
 	void StartSolo();                           // [11/30] 혼자 플레이: 서버에 접속해 1인 판 요청 (클라 단독 게임은 삭제)
+	void SetMenuOpen(bool open);                // [11/30] 전투 ESC 메뉴 열기/닫기 (열면 입력을 비우고 커서 표시)
+	void ClickMenu(int buttonId);               // [11/30] ESC 메뉴 버튼
+	void LeaveToLobby();                        // [11/30] ESC 메뉴 '로비로 복귀' (탱크는 판이 끝날 때까지 남음)
 	void KeyLobby(unsigned char key);           // [11/15] R·Enter: 준비 전환
 	void ToggleReady();                         // [11/27] 준비 전환 (R·Enter·큰 버튼 공통)
 	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
@@ -109,6 +112,7 @@ private:
 	UiTitlePage     m_titlePage = UiTitlePage::Menu;   // [11/27] 메인: 메뉴 / 작전 준비 / 조작 안내
 	UiNotice        m_notice = UiNotice::None;         // [11/27] 메인·로비 화면 안내 (한글 문구는 UiScreens)
 	bool            m_soloPending = false;             // [11/30] 혼자 플레이 요청 대기 (WELCOME·UDP 연결이 끝나면 READY_SOLO 송신)
+	bool            m_menuOpen = false;                // [11/30] 전투 중 ESC 메뉴가 열려 있음 (서버 판은 계속 진행)
 
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)

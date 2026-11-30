@@ -520,6 +520,13 @@ bool ServerWorld::SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_
     return false;
 }
 
+void ServerWorld::ResetInput(PlayerId playerId)
+{
+    for (Tank& tank : m_tanks)
+        if (tank.GetPlayerId() == playerId)
+            tank.ResetInput();
+}
+
 bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
 {
     for (const Tank& tank : m_tanks)

@@ -762,7 +762,7 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 	switch (ev.msgType)
 	{
 	case MSG_LEAVE:
-		net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+		HandleLeaveRound(ev.clientId);      // [11/30]
 		break;
 
 	case msg_Hello:
@@ -799,6 +799,22 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 
 		break;
 	}
+}
+
+// [11/30] ESC 메뉴 '로비로 복귀': 판에서 빠져 로비로. 탱크는 판이 끝날 때까지 그 자리에 남는다 (입력만 비움)
+//   이 사람에게는 더 이상 판의 UDP·사건을 보내지 않는다 (GetRoundUdpTargets 는 InGame 만)
+void GameServer::HandleLeaveRound(int clientId)
+{
+	if (m_roundEnded || !m_sessionManager.DetachFromRound(clientId))
+	{
+		net::Log("GameServer", "로비로 복귀 무시: clientId=%d (진행 중인 판 참가자가 아님)", clientId);
+		return;
+	}
+	int playerId = 0;
+	if (m_sessionManager.TryGetPlayerId(clientId, playerId))
+		m_world.ResetInput(playerId);
+	net::Log("GameServer", "로비로 복귀: clientId=%d playerId=%d (탱크 유지)", clientId, playerId);
+	BroadcastLobbyState();
 }
 
 void GameServer::HandleUdpPacket(const UdpEvent& uev)
