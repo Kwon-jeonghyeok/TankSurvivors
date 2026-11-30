@@ -1,6 +1,8 @@
 #pragma once
 
-#include <cstdint>
+#include <cstddef>
+#include <memory>
+#include <string>
 #include <vector>
 #include <gl/glew.h>
 #include <gl/freeglut.h>
@@ -26,14 +28,13 @@ bool LoadMaterialRanges(const char* objFile, GLsizei totalIndexCount, std::vecto
 void DrawMaterialRanges(const std::vector<MaterialRange>& ranges, GLint objColorLoc);
 
 char* filetobuf(const char* file);
-void make_vertexShaders();
-void make_fragmentShaders();
-GLuint make_shaderProgram();
+// 컴파일한 셰이더 핸들을 반환하며 실패 시 0을 반환한다.
+GLuint make_vertexShaders();
+GLuint make_fragmentShaders();
+// 두 셰이더는 링크 후 해제한다. 반환된 프로그램은 호출자가 해제한다.
+GLuint make_shaderProgram(GLuint vertexShader, GLuint fragmentShader);
 
-void SetProjMatMain(); // set projection matrix for main screen
-
-void CreateTank();
-Tank* CreateTankObject(bool ownsCamera);   // 탱크 모델 4개를 읽어 새 Tank 생성 (ownsCamera: 내 탱크만 true)
+std::unique_ptr<Tank> CreateTankObject(GLuint shaderProgram); // 호출자에게 탱크 소유권을 넘긴다.
 
 
 
@@ -41,14 +42,6 @@ GLuint LoadBitmapTexture(const char* imagepath);
 GLuint CreateColorCubemap(int r, int g, int b);
 std::string LoadShaderSource(const char* filename);
 GLuint CreateShaderProgram(const char* vsFile, const char* fsFile);
-void SetupObjects();
-void BuildRenderList();
-void BuildTerrainMesh();   // [11/17] renderList → 정점 버퍼 하나 (지형을 그리기 명령 1번으로)
-void InitMap(std::uint32_t seed);
-bool IsValidIndex(int x, int z);
-float GetTerrainHeight(float x, float z);
-void Init();
-bool CheckCollision(float targetX, float targetZ, float footY, float size_w, float size_d);
 
 template<typename T>
 void RemoveDestroyed(std::vector<T*>& myVec) {
@@ -62,6 +55,3 @@ void RemoveDestroyed(std::vector<T*>& myVec) {
         }
     }
 }
-
-void ResetGame();
-void ReleaseGameResources();   // [11/30] 창을 닫을 때: 내 탱크·카메라·지형·텍스처·셰이더 해제

@@ -15,6 +15,7 @@ void ClientWorld::SetLocalPlayerId(int playerId)
 
 void ClientWorld::ApplyInitialState(const MsgBaseline& baseline)
 {
+	m_terrain.Generate(baseline.m_terrainSeed);
 	// 새 판: 플레이어 목록을 BASELINE 기준으로 다시 만든다
 	m_players.clear();
 	m_monsters.clear();
@@ -589,6 +590,7 @@ bool ClientWorld::IsPlayerFrozen(std::uint32_t playerId) const
 
 void ClientWorld::Clear()
 {
+	m_terrain.Clear();
 	net::Log("[ClientWorld]", "Clear(): xporbs: %d, items: %d", m_xpOrbs.size(), m_items.size());
 	m_players.clear();
 	m_monsters.clear();

@@ -31,10 +31,3 @@ struct MaterialRange {
 	GLsizei   count = 0;     // 인덱스 개수 (면 수 × 3)
 	glm::vec3 color{ 1.0f };
 };
-
-// [최적화] 렌더링용 구조체
-struct RenderChunk {
-	float x, z;      // 중심 좌표
-	float w, d;      // 가로(Width), 세로(Depth) 크기
-	int height;      // 층수
-};

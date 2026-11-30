@@ -4,6 +4,9 @@
 
 namespace RulesConfig
 {
+    // 라운드 시작 후 보스 집결을 시작할 시간(초). 클라이언트의 노을 전환 기준으로도 사용한다.
+    inline constexpr float BOSS_GATHER_START_SECONDS = 60.0f;
+
     // 공격력·이동 속도·체력 증강의 최대 단계.
     inline constexpr int MAX_STAT_LEVEL = 4;
 

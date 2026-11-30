@@ -15,7 +15,6 @@
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
 #include "Codec/Protocol.h"
-#include "MyUtils.h"          // InitMap (BASELINE 지형 생성)
 #include "ClientWorld.h"
 
 constexpr double INPUT_INTERVAL_MS = GAME_TICK_MS;   // [11/17] 서버 틱과 같게 (GameTypes.h GAME_TICK_HZ)
@@ -217,12 +216,24 @@ void ClientNet::ProcessTcpEvents()
 					break;
 				}
 
-				InitMap(baseline->m_terrainSeed);
+				if (!m_world)
+				{
+					net::Log("ClientNet", "BASELINE ignored: no ClientWorld bound");
+					break;
+				}
+
+				if (!m_baselineAppliedHandler)
+				{
+					net::Log("ClientNet", "BASELINE ignored: no preparation handler registered");
+					break;
+				}
+
+				// 지형·참가자 데이터와 GPU 메시를 모두 준비한 뒤 ACK를 보낸다.
+				m_world->ApplyInitialState(*baseline);
+				m_baselineAppliedHandler();
 				net::Log("ClientNet", "BASELINE map generated: baselineId=%u terrainSeed=%u",
 					static_cast<unsigned int>(baseline->m_baselineId),
 					static_cast<unsigned int>(baseline->m_terrainSeed));
-				if (m_world)
-					m_world->ApplyInitialState(*baseline);          // 이번 판 플레이어 목록 확정
 
 				// 적용 완료 메시지 전송 (클라 -> 서버)
 				MsgBaselineAck ack{};
@@ -619,6 +630,11 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 		return false;
 	}
 	return true;
+}
+
+void ClientNet::SetBaselineAppliedHandler(std::function<void()> handler)
+{
+	m_baselineAppliedHandler = std::move(handler);
 }
 
 void ClientNet::SetGameStartHandler(std::function<void()> handler)

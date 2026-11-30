@@ -84,7 +84,6 @@ private:
     void FreezeAttack(const Boss& boss);
     void SummonCage(const Boss& boss);
 
-    static constexpr float GATHER_START_SECONDS = 60.0f;
     std::array<float, 3> m_gatherPoint{};
     float m_gatherArrivalRadius = 1.0f;
     float m_elapsedSeconds = 0.0f;

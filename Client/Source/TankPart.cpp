@@ -8,12 +8,13 @@
 #include <gl/glm/gtc/matrix_transform.hpp>
 #include "TankPart.h"
 #include "MyUtils.h"
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "CameraMain.h"
 #include <cmath>				//[11/21]TankPart::SetStaredColor()
 
-TankPart::TankPart(Model* model, std::string name) : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0) {
+TankPart::TankPart(Model* model, std::string name, GLuint shaderProgram)
+    : VAO(0), VBO_pos(0), VBO_nol(0), EBO(0), m_shaderProgram(shaderProgram)
+{
 	this->model = model;
 	this->vCount = model->vertex_count, this->fCount = model->face_count;
 	//this->modelMat = glm::mat4(1.0);
@@ -36,20 +37,20 @@ TankPart::TankPart(Model* model, std::string name) : VAO(0), VBO_pos(0), VBO_nol
 	LoadMaterialRanges(("tank_" + name + ".obj").c_str(), static_cast<GLsizei>(fCount * 3), m_materials);
 	SetColor();
 
-	glUseProgram(shaderProgramID);
+	glUseProgram(m_shaderProgram);
 
-	this->uLightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
-	this->uLightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
+	this->uLightPosLoc = glGetUniformLocation(m_shaderProgram, "lightPos");
+	this->uLightColorLoc = glGetUniformLocation(m_shaderProgram, "lightColor");
 
 
-	this->uModelLoc = glGetUniformLocation(shaderProgramID, "model");
-	this->uViewLoc = glGetUniformLocation(shaderProgramID, "view");
-	this->uProjLoc = glGetUniformLocation(shaderProgramID, "projection");
+	this->uModelLoc = glGetUniformLocation(m_shaderProgram, "model");
+	this->uViewLoc = glGetUniformLocation(m_shaderProgram, "view");
+	this->uProjLoc = glGetUniformLocation(m_shaderProgram, "projection");
 
-	this->uViewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-	this->uObjColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+	this->uViewPosLoc = glGetUniformLocation(m_shaderProgram, "viewPos");
+	this->uObjColorLoc = glGetUniformLocation(m_shaderProgram, "objectColor");
 
-	this->uAlphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+	this->uAlphaLoc = glGetUniformLocation(m_shaderProgram, "alpha");
 }
 TankPart::~TankPart() {
 	glDeleteVertexArrays(1, &VAO);
@@ -125,8 +126,10 @@ void TankPart::ResetModelMat() {
 	this->modelMat = glm::scale(glm::mat4(1.0), glm::vec3(0.1f, 0.1f, 0.1f));
 }
 
-void TankPart::DrawPart(std::string str) { // recursion
-	glUseProgram(shaderProgramID);
+void TankPart::DrawPart(const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor)
+{ // recursion
+	glUseProgram(m_shaderProgram);
 	glBindVertexArray(VAO);
 
 	//glUniform3f(uLightPosLoc, 0.0, 200.0, 100.0);
@@ -135,12 +138,10 @@ void TankPart::DrawPart(std::string str) { // recursion
 	glUniform3f(uLightColorLoc, lightColor.x, lightColor.y, lightColor.z);
 
 	glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, glm::value_ptr(modelMat));
-	glUniformMatrix4fv(uViewLoc, 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(uProjLoc, 1, GL_FALSE, glm::value_ptr(gProjMat));
+	glUniformMatrix4fv(uViewLoc, 1, GL_FALSE, glm::value_ptr(camera.GetViewMatrix()));
+	glUniformMatrix4fv(uProjLoc, 1, GL_FALSE, glm::value_ptr(camera.GetProjectionMatrix()));
 
-	glm::vec3 cameraPos = glm::vec3(0, 0, 0);
-	if (str == "main")
-		cameraPos = myMainCamera->GetEye();
+	const glm::vec3& cameraPos = camera.GetEye();
 	
 	glUniform3f(uViewPosLoc, cameraPos.x, cameraPos.y, cameraPos.z);
 	glUniform1f(uAlphaLoc, uAlpha);
@@ -155,7 +156,7 @@ void TankPart::DrawPart(std::string str) { // recursion
 
 	// recursion
 	if (this->pChild == nullptr) return;
-	this->pChild->DrawPart(str);
+	this->pChild->DrawPart(camera, lightPos, lightColor);
 }
 
 void TankPart::SetChild(TankPart* child) {

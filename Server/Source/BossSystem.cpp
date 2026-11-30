@@ -6,6 +6,7 @@
 #include "Monster.h"
 #include "Tank.h"
 #include "Terrain.h"
+#include "Game/RulesConfig.h"
 #include "Codec/Protocol.h"   // EntityType
 
 namespace
@@ -243,7 +244,7 @@ void BossSystem::Reset()
 bool BossSystem::ShouldBeginGathering() const
 {
     return m_phase == BossEncounterPhase::Waiting &&
-        m_elapsedSeconds >= GATHER_START_SECONDS;
+        m_elapsedSeconds >= RulesConfig::BOSS_GATHER_START_SECONDS;
 }
 
 void BossSystem::BeginGathering(const std::unordered_map<std::uint32_t, Monster>& monsters)

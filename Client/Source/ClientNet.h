@@ -53,6 +53,8 @@ public:
 	int  GetPlayerId() const { return m_playerId; }
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
+	// BASELINE 데이터 적용 후 메인 스레드에서 호출한다. GPU 준비까지 마친 뒤 ACK를 보낸다.
+	void SetBaselineAppliedHandler(std::function<void()> handler);
 	void SetGameStartHandler(std::function<void()> handler);
 	void SetGameEndHandler(std::function<void(msgEnum_GameState)> handler);
 
@@ -90,6 +92,7 @@ private:
 	double m_lastInputTick = 0.0;               // 마지막 INPUT 송신 시각 ([11/17] NetNowMs)
 	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
+	std::function<void()> m_baselineAppliedHandler;
 	std::function<void()> m_gameStartHandler;
 	std::function<void(msgEnum_GameState)> m_gameEndHandler;
 

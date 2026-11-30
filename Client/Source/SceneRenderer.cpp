@@ -12,7 +12,7 @@
 
 #include "ClientWorld.h"
 #include "EffectSystem.h"
-#include "MyExtern.h"
+#include "Game/RulesConfig.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 #include "Tank.h"
@@ -28,9 +28,69 @@ namespace
 // =============================================================================
 // [11/20] ClientApp::DrawPlay 의 3D 그리기 부분을 그대로 옮겨 옴 (그리는 순서·값 변경 없음)
 // =============================================================================
+
+SceneRenderer::SceneRenderer() = default;
+SceneRenderer::~SceneRenderer() = default;
+
+bool SceneRenderer::InitSkybox()
+{
+    m_skyboxShader = CreateShaderProgram("skybox_vs.glsl", "skybox_fs.glsl");
+    m_skyboxTexture = CreateColorCubemap(135, 206, 235);
+    constexpr float skyboxVertices[] =
+	{
+		-1.0f,  1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f, 1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f,
+		-1.0f, -1.0f,  1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
+		 1.0f, -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f, -1.0f,
+		-1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
+		-1.0f,  1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f,
+		-1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f
+	};
+    glGenVertexArrays(1, &m_skyboxVao);
+    glGenBuffers(1, &m_skyboxVbo);
+    glBindVertexArray(m_skyboxVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_skyboxVbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(skyboxVertices), skyboxVertices, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(0);
+    glBindVertexArray(0);
+    return m_skyboxShader != 0 && m_skyboxTexture != 0;
+}
+
+void SceneRenderer::RebuildTerrain(const Terrain& terrain)
+{
+    m_terrainRenderer.Rebuild(terrain);
+}
+
+bool SceneRenderer::InitShader()
+{
+    if (m_shaderProgram != 0)
+        return true;
+
+    const GLuint vertexShader = make_vertexShaders();
+    if (vertexShader == 0)
+        return false;
+
+    const GLuint fragmentShader = make_fragmentShaders();
+    if (fragmentShader == 0)
+    {
+        glDeleteShader(vertexShader);
+        return false;
+    }
+
+    m_shaderProgram = make_shaderProgram(vertexShader, fragmentShader);
+    return m_shaderProgram != 0;
+}
+
 bool SceneRenderer::Init()
 {
-	bool ok = true;
+    bool ok = m_terrainRenderer.Init();
+    if (!ok)
+        net::Log("SceneRenderer", "Terrain renderer initialization failed");
+    if (!InitSkybox())
+    {
+        net::Log("SceneRenderer", "Skybox initialization failed");
+        ok = false;
+    }
 	if (!m_rangedBulletRenderer.Init("enemy_bullet.obj")) {	// [11/24] 원거리 탄 (예전 bullet.obj 를 두 번 초기화하던 것을 정리)
 		net::Log("SceneRenderer", "RangedBullet renderer initialization failed");
 		ok = false;
@@ -70,19 +130,36 @@ bool SceneRenderer::Init()
 
 void SceneRenderer::Release()
 {
-	DestroyRemoteTanks();                     // [11/30] 다른 플레이어 탱크 (부품 GPU 버퍼 + 모델 정점) - 창을 닫을 때 남아 있던 것
+    m_terrainRenderer.Release();
+    if (m_skyboxVbo != 0)
+        glDeleteBuffers(1, &m_skyboxVbo);
+    if (m_skyboxVao != 0)
+        glDeleteVertexArrays(1, &m_skyboxVao);
+    if (m_skyboxTexture != 0)
+        glDeleteTextures(1, &m_skyboxTexture);
+    if (m_skyboxShader != 0)
+        glDeleteProgram(m_skyboxShader);
+    m_skyboxVbo = 0;
+    m_skyboxVao = 0;
+    m_skyboxTexture = 0;
+    m_skyboxShader = 0;
+	ClearTanks(); // 창이 닫히기 전에 GPU 자원까지 해제한다.
 	m_bossRenderer.Release();
 	m_cageRenderer.Release();
 	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.
 	m_rangedBulletRenderer.Release();         // [11/24] 원거리 탄·경험치 결정도 각각 해제
 	m_xpOrbRenderer.Release();
 	for (int i = 0; i < 3; i++) m_ItemRenderer[i].Release();   // [11/24] [0] 만 세 번 해제하던 것 수정
+	if (m_shaderProgram != 0)
+		glDeleteProgram(m_shaderProgram);
+	m_shaderProgram = 0;
 }
 
-void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects)
+void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const EffectSystem& effects,
+	const CameraMain& camera, int windowWidth, int windowHeight)
 {
-	// 1. 시간 흐름 계산 (3분 = 180초)
-	float maxTime = boss_time;
+	// 1. 공통 보스 집결 시작 시간까지 서서히 노을로 변경한다.
+	const float maxTime = RulesConfig::BOSS_GATHER_START_SECONDS;
 	float ratio = inGameTime / maxTime;
 
 	if (ratio > 1.0f) ratio = 1.0f;
@@ -90,11 +167,11 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	// 2. 조명 색상 (지형용)
 	glm::vec3 dayLight(1.0f, 1.0f, 1.0f);       // 흰색 빛
 	glm::vec3 sunsetLight(1.0f, 0.85f, 0.7f);    // 붉은 빛
-	lightColor = glm::mix(dayLight, sunsetLight, ratio);
+	m_lightColor = glm::mix(dayLight, sunsetLight, ratio);
 
 	// 3. 조명 위치 (해가 떨어짐)
 	float sunHeight = glm::mix(500.0f, 100.0f, ratio); // 500에서 지평선 아래(-100)까지
-	lightPos = glm::vec3(500.0f, sunHeight, 500.0f);
+	m_lightPos = glm::vec3(500.0f, sunHeight, 500.0f);
 
 	// 4. [추가] 하늘 색상 (배경용)
 	// 낮: 밝은 하늘색 (Sky Blue)
@@ -108,75 +185,36 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	// --- 렌더링 시작 ---
 	glClearColor(currentSkyColor.r, currentSkyColor.g, currentSkyColor.b, 1.0f); // 배경 초기화색도 맞춤
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-	// change view & projection matrix
-	// draw main screen
-	if (myMainCamera) {
-		myMainCamera->ChangeViewMat();
-		SetProjMatMain();
-	}
+	glViewport(0, 0, windowWidth, windowHeight);
+	const glm::mat4& view = camera.GetViewMatrix();
+	const glm::mat4& projection = camera.GetProjectionMatrix();
 
 	// [11/17] 구간별 그리기 시간 측정 (끊김 원인 찾기용, 5초마다 [그리기] 로그)
 	double secT = NetNowMs();
 	auto lap = [&](int i) { const double t = NetNowMs(); NoteDrawSection(i, t - secT); secT = t; };
 
 	// 1. 지형 및 객체 렌더링
-	glUseProgram(mainShader);
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(mainShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightPos"), 1, glm::value_ptr(lightPos));
-	glm::vec3 cameraPos = myMainCamera->GetEye();
-	glUniform3fv(glGetUniformLocation(mainShader, "viewPos"), 1, glm::value_ptr(cameraPos));
-	glUniform3fv(glGetUniformLocation(mainShader, "lightColor"), 1, glm::value_ptr(lightColor));
-
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, grassTexture);
-
-	GLint modelLoc = glGetUniformLocation(mainShader, "model");
-	GLint uvScaleLoc = glGetUniformLocation(mainShader, "uvScale");
-
-	if (terrainVertexCount > 0) {
-		// [11/17] 합친 지형 메시: 위치·UV 가 정점에 이미 적용돼 있어 모델 행렬·uvScale 은 기본값으로 한 번만 그림
-		const glm::mat4 identity(1.0f);
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
-		glUniform2f(uvScaleLoc, 1.0f, 1.0f);
-		glBindVertexArray(terrainVAO);
-		glDrawArrays(GL_TRIANGLES, 0, terrainVertexCount);
-	}
-	else {
-	glBindVertexArray(cubeVAO);
-	for (const auto& chunk : renderList) {
-		glm::mat4 model = glm::mat4(1.0f);
-		float h = (float)chunk.height;
-		float totalH = h + 1.0f;
-		float centerY = (h / 2.0f) - 0.5f;
-
-		model = glm::translate(model, glm::vec3(chunk.x, centerY, chunk.z));
-		model = glm::scale(model, glm::vec3(chunk.w * BLOCK_SIZE, totalH, chunk.d * BLOCK_SIZE));
-
-		glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-		glUniform2f(uvScaleLoc, chunk.w * 0.5f, chunk.d * 0.5f);
-		glDrawArrays(GL_TRIANGLES, 0, 36);
-	}
-	}
+	const glm::vec3& cameraPos = camera.GetEye();
+	m_terrainRenderer.Draw(view, projection, m_lightPos, m_lightColor, cameraPos);
 	lap(0);                                  // 지형
 
-	if (myTank) {
-		myTank->DrawAllPart("main");
-		for (RemoteTank& rt : m_remoteTanks) {  // 다른 플레이어 탱크
-			if (world.FindPlayer(rt.playerId) == nullptr)
-				continue;                    // 목록에 없음 (연결 끊김 등) → 그리지 않음
-			rt.tank->DrawAllPart("main");
-		}
+	if (Tank* localTank = FindTank(world.GetLocalPlayerId()))
+		localTank->DrawAllPart(camera, m_lightPos, m_lightColor);
+	for (const WorldPlayer& player : world.GetPlayers())
+	{
+		if (player.isLocal)
+			continue;
+		if (Tank* tank = FindTank(player.playerId))
+			tank->DrawAllPart(camera, m_lightPos, m_lightColor);
 	}
 	for (const auto& entry : world.GetShields()) {
 		const Shield& shield = entry.second;
 		const auto& pos = shield.GetRenderPosition();
-		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
+		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 	lap(1);                                  // 탱크
 	for (const auto& entry : world.GetMonsters()) {   // 서버 몬스터 ([11/30] 로컬 몬스터·포탄 삭제)
-		entry.second.Draw("main");
+		entry.second.Draw(m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 	lap(2);                                  // 몬스터
 	for (const auto& entry : world.GetRangedBullets()) {
@@ -184,16 +222,16 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		if (entry.second.IsIce()) {          // [11/24] 보스 얼음탄, 흰빛 하늘색, 빙글빙글
 			const float spin = static_cast<float>(GetTickCount64() % 1800) * 0.2f;
 			m_rangedBulletRenderer.DrawMesh(glm::vec3(pos[0], pos[1], pos[2]),
-				glm::vec3(0.7f, 0.92f, 1.0f), 5.0f, spin, "main");
+				glm::vec3(0.7f, 0.92f, 1.0f), 5.0f, spin, m_shaderProgram, camera, m_lightPos, m_lightColor);
 		}
 		else
-			m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), "main");
+			m_rangedBulletRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
-	int RenderFaliCount_items = DrawItems(world);                            // [11/21] 아이템
+	int RenderFaliCount_items = DrawItems(world, camera);                            // [11/21] 아이템
 	if (RenderFaliCount_items != 0) net::Log("SceneRenderer","render fails:%d",RenderFaliCount_items);
-	DrawXpOrbs(world);                            // [11/17] 경험치구
+	DrawXpOrbs(world, camera);                            // [11/17] 경험치구
 	lap(3);                                  // 원거리 탄·구슬
-	effects.Draw();                        // [11/15] 포탄·파티클
+	effects.Draw(m_shaderProgram, camera, m_lightPos, m_lightColor);                        // [11/15] 포탄·파티클
 	lap(4);                                  // 포탄·파티클
 
 	if (const Boss* boss = world.GetBoss())
@@ -202,25 +240,25 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		{
 			const auto& pos = boss->GetRenderPosition();
 			m_bossRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]),
-				boss->GetRenderYaw(), boss->GetSize(), "main");
+				boss->GetRenderYaw(), boss->GetSize(), m_shaderProgram, camera, m_lightPos, m_lightColor);
 		}
 	}
 	lap(5);                                  // 보스
 
 	// 2. 스카이박스 렌더링
 	glDepthFunc(GL_LEQUAL);
-	glUseProgram(skyboxShader);
+	glUseProgram(m_skyboxShader);
 
 	// [핵심] 계산된 하늘 색상을 셰이더로 전달
-	glUniform3fv(glGetUniformLocation(skyboxShader, "skyColor"), 1, glm::value_ptr(currentSkyColor));
+	glUniform3fv(glGetUniformLocation(m_skyboxShader, "skyColor"), 1, glm::value_ptr(currentSkyColor));
 
-	glm::mat4 viewSky = glm::mat4(glm::mat3(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(viewSky));
-	glUniformMatrix4fv(glGetUniformLocation(skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
+	glm::mat4 viewSky = glm::mat4(glm::mat3(view));
+	glUniformMatrix4fv(glGetUniformLocation(m_skyboxShader, "view"), 1, GL_FALSE, glm::value_ptr(viewSky));
+	glUniformMatrix4fv(glGetUniformLocation(m_skyboxShader, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
 
-	glBindVertexArray(skyboxVAO);
+	glBindVertexArray(m_skyboxVao);
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_CUBE_MAP, skyboxTexture);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, m_skyboxTexture);
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 	glDepthFunc(GL_LESS);
 
@@ -229,7 +267,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 	{
 		m_cageRenderer.Draw(
 			glm::vec3(cage->center[0], cage->center[1], cage->center[2]),
-			glm::vec3(cage->size[0], cage->size[1], cage->size[2]), "main");
+			glm::vec3(cage->size[0], cage->size[1], cage->size[2]), m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 
 	lap(7);                                  // 하늘
@@ -239,7 +277,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 // [11/17] 경험치구: 서버가 정한 위치(바닥) 위에서 위아래로 둥둥 + 천천히 회전
 //   - 위치는 움직이지 않으므로(정적 드롭) 화면 효과만 클라가 계산한다. 판정에는 영향 없음
 // =============================================================================
-void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
+void SceneRenderer::DrawXpOrbs(const ClientWorld& world, const CameraMain& camera) const
 {
 	constexpr float BASE_HEIGHT = 0.95f;     // 바닥에서 띄우는 높이 ([11/24] 결정 모델은 중심이 원점 → 큰 결정이 바닥에 닿지 않게 0.8 → 0.95)
 	constexpr float BOB_HEIGHT  = 0.3f;      // 위아래 폭 (+-)
@@ -260,11 +298,11 @@ void SceneRenderer::DrawXpOrbs(const ClientWorld& world) const
 
 		// [11/24] 모양은 xp_orb 모델, 색은 기존 경험치별 색 (1~2 하늘색, 3 이상 녹색)
 		m_xpOrbRenderer.DrawMesh(glm::vec3(orb.pos[0], orb.pos[1] + BASE_HEIGHT + bob, orb.pos[2]),
-			color, scale, t * SPIN_SPEED, "main");
+			color, scale, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 }
 // [11/21] 아이템 렌더링:일단은 경험치구와 같은 식으로
-int SceneRenderer::DrawItems(const ClientWorld& world) const
+int SceneRenderer::DrawItems(const ClientWorld& world, const CameraMain& camera) const
 {
 	constexpr float BASE_HEIGHT = 1.0f;
 	constexpr float BOB_HEIGHT = 0.4f;
@@ -280,28 +318,28 @@ int SceneRenderer::DrawItems(const ClientWorld& world) const
 		const float bob = BOB_HEIGHT * std::sin(TWO_PI * t / BOB_PERIOD + phase_rotate);
 		glm::vec3 color = {0,0,0};
 		m_rangedBulletRenderer.DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
-			color, 1.0f, t * SPIN_SPEED, "main");
+			color, 1.0f, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor);
 		switch (item.type)
 		{
 		case ItemType::item_heal:
 			{
 				glm::vec3 color = { 1,1 - sin(colorblink),1 - sin(colorblink) };
 				if (!m_ItemRenderer[0].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
-					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount++;
+					color, 1.0f, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor)) renderFailCount++;
 				break;
 			}
 		case ItemType::item_revive:
 			{
 				glm::vec3 color = { 1,1 - 0.1*sin(colorblink),1 - sin(colorblink) };
 				if (!m_ItemRenderer[1].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
-					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount++;
+					color, 1.0f, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor)) renderFailCount++;
 				break;
 			}
 		case ItemType::item_star:
 			{
 				glm::vec3 color = { 0.3 + 0.7 * sin(colorblink), 0.3 + 0.7 * sin(colorblink + TWO_PI * 0.33), 0.3 + 0.7 * sin(colorblink + TWO_PI * 0.66) };
 				if (!m_ItemRenderer[2].DrawMesh(glm::vec3(item.pos[0], item.pos[1] + BASE_HEIGHT + bob, item.pos[2]),
-					color, 1.0f, t * SPIN_SPEED, "main")) renderFailCount;
+					color, 1.0f, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor)) renderFailCount;
 				break;
 			}
 		default:	break;
@@ -340,76 +378,62 @@ void SceneRenderer::NoteUiTime(double ms, const ClientWorld& world, const Effect
 }
 
 // =============================================================================
-// [11/20] 다른 플레이어 탱크 · 포탑 조준 (ClientApp 에서 옮겨 옴, 내용 그대로)
+// [11/20] 탱크 · 포탑 조준 (ClientApp 에서 옮겨 옴, 내용 그대로)
 // =============================================================================
-void SceneRenderer::CreateRemoteTanks(const ClientWorld& world)
+void SceneRenderer::CreateTanks(const ClientWorld& world)
 {
-	DestroyRemoteTanks();                    // 이전 판 탱크 정리
-
-	for (const WorldPlayer& p : world.GetPlayers()) {
-		if (p.isLocal)
-			continue;                        // 나는 myTank
-
-		RemoteTank rt;
-		rt.playerId = p.playerId;
-		rt.tank = CreateTankObject(false);   // 카메라를 만들지 않는 탱크
-		rt.tank->SetNetTarget(glm::vec3(p.renderPos[0], p.renderPos[1], p.renderPos[2]), p.renderYaw);
-		m_remoteTanks.push_back(rt);
-	}
-	std::cout << "[SceneRenderer] 다른 플레이어 탱크 " << m_remoteTanks.size() << "대 생성" << std::endl;
+    ClearTanks();
+    for (const WorldPlayer& player : world.GetPlayers())
+    {
+        auto tank = CreateTankObject(m_shaderProgram);
+        tank->SetNetTarget(glm::vec3(player.renderPos[0], player.renderPos[1], player.renderPos[2]),
+            player.renderYaw);
+        tank->SetNetDead(!player.alive);
+        tank->SetNetFrozen(player.alive && world.IsPlayerFrozen(static_cast<std::uint32_t>(player.playerId)));
+        tank->Update();
+        m_tanks.emplace(player.playerId, std::move(tank));
+    }
+    net::Log("SceneRenderer", "Tank views created: %zu", m_tanks.size());
 }
 
-void SceneRenderer::DestroyRemoteTanks()
+void SceneRenderer::ClearTanks()
 {
-	for (RemoteTank& rt : m_remoteTanks)
-		delete rt.tank;
-	m_remoteTanks.clear();
+    m_tanks.clear();
 }
 
-void SceneRenderer::UpdateRemoteTanks(const ClientWorld& world)
+void SceneRenderer::UpdateTanks(const ClientWorld& world)
 {
-	for (auto it = m_remoteTanks.begin(); it != m_remoteTanks.end();)
-	{
-		const WorldPlayer* player = world.FindPlayer(it->playerId);
+    for (auto it = m_tanks.begin(); it != m_tanks.end();)
+    {
+        const WorldPlayer* player = world.FindPlayer(it->first);
+        if (player == nullptr)
+        {
+            it = m_tanks.erase(it);
+            continue;
+        }
 
-		// 월드에서 제거된 플레이어의 화면 객체도 해제한다.
-		if (player == nullptr)
-		{
-			delete it->tank;
-			it = m_remoteTanks.erase(it);
-			continue;
-		}
-
-		it->tank->SetNetTarget(glm::vec3(
-				player->renderPos[0],
-				player->renderPos[1],
-				player->renderPos[2]),
-			player->renderYaw);
-
-		it->tank->Update();
-		++it;
-	}
+        it->second->SetNetTarget(glm::vec3(player->renderPos[0], player->renderPos[1], player->renderPos[2]),
+            player->renderYaw);
+        it->second->Update();
+        ++it;
+    }
 }
 
-Tank* SceneRenderer::FindTank(int playerId, int localPlayerId)
+Tank* SceneRenderer::FindTank(int playerId) const
 {
-	if (playerId == localPlayerId)
-		return myTank;
-	for (RemoteTank& rt : m_remoteTanks)
-		if (rt.playerId == playerId)
-			return rt.tank;
-	return nullptr;
+    const auto it = m_tanks.find(playerId);
+    return it != m_tanks.end() ? it->second.get() : nullptr;
 }
 
 // 가장 가까운 몬스터·보스를 후보로 골라 포탑 방향만 맞춘다. 실제 발사 표적은 서버가 결정한다.
-void SceneRenderer::UpdateTurretAims(const ClientWorld& world, int localPlayerId)
+void SceneRenderer::UpdateTurretAims(const ClientWorld& world)
 {
 	if (!world.HasRound())
 		return;
 
 	for (const WorldPlayer& player : world.GetPlayers())
 	{
-		Tank* tank = FindTank(player.playerId, localPlayerId);
+		Tank* tank = FindTank(player.playerId);
 		if (tank == nullptr)
 			continue;
 

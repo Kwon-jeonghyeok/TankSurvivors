@@ -4,6 +4,8 @@
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 
+class CameraMain;
+
 class ItemRenderer
 {
 public:
@@ -16,7 +18,8 @@ public:
 
     bool Init(const char* modelPath);
     bool DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale, float yawDeg,
-        const std::string& camera) const;
+        GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
     void Release();
 
 private:

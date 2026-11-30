@@ -16,17 +16,12 @@
 #include <gl/glm/glm.hpp>
 #include <gl/glm/ext.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 #include "Tank.h"
 #include "CameraMain.h"
 #include "UserInterface.h"
 #include "Codec/Protocol.h"
-
-// MyUtils 등 기존 코드가 extern 으로 쓰는 씬 상태 (MyExtern.h 에 선언)
-// TODO: 삭제 int currentScene = STATE_TITLE; -> 멤버 변수로 변경
-float gameStartTime = 0.0f;
 
 ClientApp* ClientApp::s_instance = nullptr;
 
@@ -56,25 +51,23 @@ bool ClientApp::Init(int argc, char** argv)
 	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
 	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(SCR_WIDTH, SCR_HEIGHT);
+	glutInitWindowSize(m_windowWidth, m_windowHeight);
 	glutCreateWindow("Example1");
 	//--- GLEW 초기화하기
 	glewExperimental = GL_TRUE;
 	glewInit();
 	SetupFramePacing();                     // [11/17] 수직 동기화가 되면 모니터 박자로, 안 되면 60fps 타이머로
-	//--- 세이더 읽어와서 세이더 프로그램 만들기: 사용자 정의함수 호출
-	make_vertexShaders(); //--- 버텍스 세이더 만들기
-	make_fragmentShaders(); //--- 프래그먼트 세이더 만들기
-	shaderProgramID = make_shaderProgram(); //--- 세이더 프로그램 만들기
+	if (!m_scene.InitShader())
+		return false;
 
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-	::Init();       // MyUtils 의 게임 자원 초기화 (전역 함수)
-	CreateTank();
+	InitGameResources();
+	m_camera.SetPerspective(m_windowWidth, m_windowHeight);
 	m_effects.Init();   // [11/15] 전투 연출 모델 (GL 컨텍스트 생성 뒤)
-	m_scene.Init();     // [11/20] 원거리 탄·경험치구·방패 모델 (실패하면 SceneRenderer 가 로그)
+	m_scene.Init();     // 지형·하늘·월드 모델의 GPU 자원 초기화
 
 	// [11/30] 몬스터·보스·포탄은 모두 서버 판에서만 생긴다 (혼자 플레이도 서버 1인 판)
 
@@ -96,11 +89,32 @@ bool ClientApp::Init(int argc, char** argv)
 	return true;
 }
 
+void ClientApp::InitGameResources()
+{
+    m_titleTexture = LoadBitmapTexture("start_image.bmp");
+    m_failTexture = LoadBitmapTexture("death_image.bmp");
+    m_clearTexture = LoadBitmapTexture("clear_image.bmp");
+    m_lobbyTexture = LoadBitmapTexture("lobby_image.bmp");
+    m_upgradeIconTexture = LoadBitmapTexture("upgrade_icons.bmp");
+}
+
+void ClientApp::ReleaseGameResources()
+{
+    const GLuint textures[] = { m_titleTexture, m_failTexture, m_clearTexture, m_lobbyTexture, m_upgradeIconTexture };
+    glDeleteTextures(static_cast<GLsizei>(sizeof(textures) / sizeof(textures[0])), textures);
+    m_titleTexture = m_failTexture = m_clearTexture = m_lobbyTexture = m_upgradeIconTexture = 0;
+}
+
 int ClientApp::Run()
 {
 	m_net.BindWorld(&m_world);
 
 	// 콜백 등록
+	m_net.SetBaselineAppliedHandler([this]
+	{
+		m_scene.RebuildTerrain(m_world.GetTerrain());
+	});
+
 	m_net.SetGameStartHandler([this] {
 		StartPlay();
 		});
@@ -131,7 +145,12 @@ void ClientApp::OnDisplay()
 void ClientApp::OnReshape(int w, int h)
 {
 	if (w <= 0 || h <= 0) return;           // 최소화
-	SCR_WIDTH = w; SCR_HEIGHT = h;
+	if (s_instance)
+	{
+		s_instance->m_windowWidth = w;
+		s_instance->m_windowHeight = h;
+		s_instance->m_camera.SetPerspective(w, h);
+	}
 	glViewport(0, 0, w, h);                 // [11/27] 창 크기를 바꾸면 그리기 영역도 맞춘다 (없으면 화면 일부만 그려짐)
 }
 void ClientApp::OnKeyboard(unsigned char key, int, int)       { if (s_instance) s_instance->Keyboard(key); }
@@ -157,9 +176,9 @@ void ClientApp::OnClose()
 		return;
 	s_instance->m_world.Clear();            // 몬스터·보스 등 화면 객체 먼저 (공유 메시를 가리키므로)
 	s_instance->m_effects.Release();        // [11/30] 포탄·파편 메시
-	s_instance->m_scene.Release();          // 다른 플레이어 탱크 + 보스·감옥·방패·탄·구슬·아이템 렌더러
+	s_instance->m_scene.Release();          // 지형·하늘·원격 탱크·렌더러 자원 해제
 	ReleaseMonsterMeshes();                 // [11/30] 몬스터 종류별 공유 메시
-	ReleaseGameResources();                 // [11/30] 내 탱크·카메라·지형·텍스처·셰이더
+	s_instance->ReleaseGameResources();
 	UiRelease();                            // [11/27] 글자 텍스처·글꼴
 }
 
@@ -169,17 +188,18 @@ void ClientApp::StartPlay()
 	if (m_currentScene != SceneState::Title && m_currentScene != SceneState::Lobby)
 		return;
 
-	ResetGame();
-	m_scene.CreateRemoteTanks(m_world);     // ResetGame 이 myTank 를 새로 만든 뒤에 (순서 중요)
+	m_scene.CreateTanks(m_world);
+	if (const Tank* localTank = GetLocalTank())
+		m_camera.UpdateVectors(localTank->GetCenter());
 	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
 	m_soloPending = false;                  // [11/30]
 	m_notice = UiNotice::None;
 	m_menuOpen = false;
 
 	m_record = UiResultView{};              // [11/27] 이전 판 전투 기록 지우기
-	gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
-	lastFrame = gameStartTime;
-	gDeltaTime = 0.0f;
+	m_gameStartTime = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
+	m_lastFrameTime = m_gameStartTime;
+	m_deltaTime = 0.0f;
 	m_inGameTime = 0.0f;
 
 	m_currentScene = SceneState::Play;
@@ -217,7 +237,7 @@ void ClientApp::DrawTitle()
 	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
 	view.connected = m_net.IsConnected();
 	view.notice = m_notice;
-	UiDrawTitle(titleTexture, view, SCR_WIDTH, SCR_HEIGHT);
+	UiDrawTitle(m_titleTexture, view, m_windowWidth, m_windowHeight);
 
 	glutSwapBuffers();
 }
@@ -254,7 +274,7 @@ void ClientApp::DrawLobby()
 	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
 	view.notice = m_notice;
 	view.rejoin = m_net.CanRejoin();        // [11/30] 큰 버튼이 '재접속'
-	UiDrawLobby(lobbyTexture, view, SCR_WIDTH, SCR_HEIGHT);
+	UiDrawLobby(m_lobbyTexture, view, m_windowWidth, m_windowHeight);
 	DrawNetBadge();                         // [11/30]
 
 	glutSwapBuffers();
@@ -265,7 +285,7 @@ void ClientApp::DrawFailure()
 {
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	UiDrawResult(failTexture, m_record, SCR_WIDTH, SCR_HEIGHT);
+	UiDrawResult(m_failTexture, m_record, m_windowWidth, m_windowHeight);
 	glutSwapBuffers();
 }
 
@@ -273,16 +293,17 @@ void ClientApp::DrawClear()
 {
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	UiDrawResult(clearTexture, m_record, SCR_WIDTH, SCR_HEIGHT);
+	UiDrawResult(m_clearTexture, m_record, m_windowWidth, m_windowHeight);
 	glutSwapBuffers();
 }
 
 void ClientApp::DrawPlay()
 {
+	Tank* localTank = GetLocalTank();
 	// [11/20] 그리기만 한다. 시간 계산·보스 집결 시작·실패 판정은 UpdatePlay 로 옮김
 	const float inGameTime = m_inGameTime;
 
-	m_scene.Draw(inGameTime, m_world, m_effects);   // 3D 월드 (조명·하늘색 계산 ~ 스카이박스)
+	m_scene.Draw(inGameTime, m_world, m_effects, m_camera, m_windowWidth, m_windowHeight);   // 3D 월드 (조명·하늘색 계산 ~ 스카이박스)
 	const double uiStartMs = NetNowMs();     // UI 구간 시간 측정 시작 (구간별 그리기 시간의 마지막 구간)
 
 	// [11/15] 판 진행 중이면 HP 표시는 서버 값(ClientWorld) 기준
@@ -293,7 +314,7 @@ void ClientApp::DrawPlay()
 	const float myMaxHp = me ? me->maxHp : 0.0f;   // [11/20] 서버가 알려 준 최대 HP (체력 강화 반영)
 
 	// 3. 인게임 UI 그리기 ([11/27] 시안 HUD: HP·경험치·대시·보스 HP·타이머, 화면 가운데는 비움)
-	if (myTank) {
+	if (localTank) {
 		UiHudView hud;
 		hud.time = inGameTime;
 		hud.hp = myHp;
@@ -311,18 +332,18 @@ void ClientApp::DrawPlay()
 			hud.bossHp = boss->GetHp();
 			hud.bossMaxHp = boss->GetMaxHp();
 		}
-		UiDrawHud(hud, SCR_WIDTH, SCR_HEIGHT);
+		UiDrawHud(hud, m_windowWidth, m_windowHeight);
 	}
-	if (netRound && myTank && me) {
-		DrawStatPanel(myTank->GetUpgradeLevels(), myMaxHp, SCR_WIDTH, SCR_HEIGHT);     // [11/20] 증강 단계·능력치 ([11/27] 대시 패널 위로)
+	if (netRound && localTank && me) {
+		DrawStatPanel(localTank->GetUpgradeLevels(), myMaxHp, m_windowWidth, m_windowHeight);     // [11/20] 증강 단계·능력치 ([11/27] 대시 패널 위로)
 	}
 	if (m_uActive)
 	{
-		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
+		DrawSelection(m_upgradeIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, m_windowWidth, m_windowHeight);
 	}
 	DrawNetBadge();                          // [11/30] PING·시험 상태
 	if (m_menuOpen)                          // [11/30] ESC 메뉴 (맨 위)
-		UiDrawPauseMenu(SCR_WIDTH, SCR_HEIGHT);
+		UiDrawPauseMenu(m_windowWidth, m_windowHeight);
 	m_scene.NoteUiTime(NetNowMs() - uiStartMs, m_world, m_effects);   // UI (글자·바)
 	{
 		const double tSwap = NetNowMs();      // [11/17] 화면 교체 시간 (길면 GPU 가 그리기를 못 따라가는 것)
@@ -516,6 +537,7 @@ void ClientApp::ReturnFromResult()
 
 void ClientApp::KeyPlayDown(unsigned char key)
 {
+	Tank* localTank = GetLocalTank();
 	// [11/30] ESC: 메뉴 열기/닫기. 메뉴가 열려 있으면 다른 키는 무시 (이동·증강 선택 안 함)
 	if (key == 27) {
 		SetMenuOpen(!m_menuOpen);
@@ -530,20 +552,20 @@ void ClientApp::KeyPlayDown(unsigned char key)
 
 	switch (key) {                          // [11/30] 이동·점프는 INPUT 비트로만 (탱크 위치는 서버가 정함)
 	case '1':
-		if (myTank && m_uInput)
+		if (localTank && m_uInput)
 		{
 			m_uInput = false;
 			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 1, m_uSelList[0]);
 		}
 		break;
 	case '2':
-		if (myTank && m_uInput) {
+		if (localTank && m_uInput) {
 			m_uInput = false;
 			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
 		}
 		break;
 	case '3':
-		if (myTank && m_uInput) {
+		if (localTank && m_uInput) {
 			m_uInput = false;
 			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
 		}
@@ -562,17 +584,18 @@ void ClientApp::KeyPlayUp(unsigned char key)
 
 void ClientApp::Mouse(int button, int state, int x, int y)
 {
+	Tank* localTank = GetLocalTank();
 	// [11/27] 메인 화면: 메뉴·작전 준비·조작 안내 버튼
 	if (m_currentScene == SceneState::Title) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
-			ClickTitle(UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT));
+			ClickTitle(UiHitTest(x, y, m_windowWidth, m_windowHeight));
 		glutPostRedisplay();
 		return;
 	}
 	// [11/27] 로비: 큰 준비 버튼 (R·Enter 와 같은 동작)
 	if (m_currentScene == SceneState::Lobby) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
-			const int hit = UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT);
+			const int hit = UiHitTest(x, y, m_windowWidth, m_windowHeight);
 			if (hit == UI_BTN_LOBBY_READY || hit == UI_BTN_LOBBY_REJOIN)   // [11/30] 재접속도 같은 함수
 				ToggleReady();
 		}
@@ -582,14 +605,14 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 	// [11/30] 전투 ESC 메뉴: 메뉴가 열려 있으면 클릭은 메뉴 버튼만 (발사하지 않음)
 	if (m_currentScene == SceneState::Play && m_menuOpen) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN)
-			ClickMenu(UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT));
+			ClickMenu(UiHitTest(x, y, m_windowWidth, m_windowHeight));
 		glutPostRedisplay();
 		return;
 	}
 	// [11/27] 결과 화면: 복귀 버튼 클릭 (버튼 영역은 그릴 때 등록, 창 크기가 바뀌어도 맞음)
 	if (m_currentScene == SceneState::Failure || m_currentScene == SceneState::Clear) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&
-			UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT) == UI_BTN_RESULT_RETURN)
+			UiHitTest(x, y, m_windowWidth, m_windowHeight) == UI_BTN_RESULT_RETURN)
 			ReturnFromResult();
 		glutPostRedisplay();
 		return;
@@ -599,7 +622,7 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
 			SetMouseLocked(!m_mouseLocked);
 		}
-		else if (m_mouseLocked && myTank && m_world.HasRound()) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+		else if (m_mouseLocked && localTank && m_world.HasRound()) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
 			m_net.RequestFire();            // [11/15] 서버에 발사 요청 (판정·포탄은 서버)
 		}
 	}
@@ -611,7 +634,7 @@ void ClientApp::SetMouseLocked(bool locked)
 	m_mouseLocked = locked;
 	if (locked) {
 		glutSetCursor(GLUT_CURSOR_NONE);
-		glutWarpPointer(SCR_WIDTH / 2, SCR_HEIGHT / 2);   // 가운데에서 다시 시작 (카메라가 튀지 않게)
+		glutWarpPointer(m_windowWidth / 2, m_windowHeight / 2);   // 가운데에서 다시 시작 (카메라가 튀지 않게)
 	}
 	else {
 		glutSetCursor(GLUT_CURSOR_INHERIT);
@@ -622,12 +645,12 @@ void ClientApp::SetMouseLocked(bool locked)
 void ClientApp::PassiveMotion(int x, int y)
 {
 	if (!m_mouseLocked) {                   // 고정이 풀려 있으면 카메라 회전·중앙 이동을 하지 않음
-		UiSetMouse(x, y, SCR_WIDTH, SCR_HEIGHT);   // [11/27] 버튼 강조 표시용
+		UiSetMouse(x, y, m_windowWidth, m_windowHeight);   // [11/27] 버튼 강조 표시용
 		return;
 	}
 	// 화면 중앙 좌표 계산
-	int centerX = SCR_WIDTH / 2;
-	int centerY = SCR_HEIGHT / 2;
+	int centerX = m_windowWidth / 2;
+	int centerY = m_windowHeight / 2;
 
 	// 1. 만약 마우스가 이미 중앙에 있다면 계산할 필요 없음 
 	// (glutWarpPointer로 인해 호출된 경우 무시)
@@ -642,13 +665,7 @@ void ClientApp::PassiveMotion(int x, int y)
 	xoffset *= sensitivity;
 	yoffset *= sensitivity;
 
-	// 마우스 움직임 방향대로 카메라 회전 (이전 요청 반영: -= 사용)
-	yaw -= xoffset;
-	pitch -= yoffset;
-
-	// 각도 제한
-	if (pitch > 89.0f) pitch = 89.0f;
-	if (pitch < 5.0f) pitch = 5.0f;
+	m_camera.Rotate(xoffset, yoffset);
 
 	// 4. [핵심] 마우스를 다시 화면 중앙으로 강제 이동
 	glutWarpPointer(centerX, centerY);
@@ -688,11 +705,9 @@ void ClientApp::Timer()
 		ScheduleNextFrame();
 		return;
 	}
-	if (gIsRunning) {                       // 기존과 같이 gIsRunning 이 꺼지면 타이머를 다시 걸지 않음
-		UpdatePlay();
-		glutPostRedisplay();
-		ScheduleNextFrame();
-	}
+	UpdatePlay();
+	glutPostRedisplay();
+	ScheduleNextFrame();
 }
 
 // [11/17] 다음 프레임 예약: "다음 프레임 예정 시각" 까지 남은 시간만큼만 기다린다
@@ -737,9 +752,9 @@ void ClientApp::UpdatePlay()
 {
 	// [11/20] 시간 계산·보스 집결 시작은 DrawPlay(그리기) 에서 옮겨 옴 (내용 그대로)
 	const float currentTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-	m_inGameTime = currentTime - gameStartTime;
-	gDeltaTime = currentTime - lastFrame;
-	lastFrame = currentTime;
+	m_inGameTime = currentTime - m_gameStartTime;
+	m_deltaTime = currentTime - m_lastFrameTime;
+	m_lastFrameTime = currentTime;
 
 	// [11/24] 사망·부활·빙결 표시: 서버가 알려 준 상태를 화면 탱크에 (죽으면 잔해색, 얼면 얼음색, 아니면 원래 색)
 	for (const WorldPlayer& p : m_world.GetPlayers())
@@ -763,19 +778,14 @@ void ClientApp::UpdatePlay()
 	}
 
 	m_world.Interpolate();                   // 서버 위치 → 이번 프레임에 그릴 위치 ([11/17] 서버 틱 기준)
-	// 내 탱크: 서버 위치를 따라감
-	if (const WorldPlayer* me = m_world.FindLocalPlayer()) {
-		if (myTank)
-			myTank->SetNetTarget(glm::vec3(me->renderPos[0], me->renderPos[1], me->renderPos[2]), me->renderYaw);
-	}
-	m_scene.UpdateTurretAims(m_world, m_world.GetLocalPlayerId());   // [11/15] 포탑 조준 목표를 먼저 정하고 탱크 갱신
-	if (myTank) myTank->Update();
-	m_scene.UpdateRemoteTanks(m_world);      // 다른 플레이어 탱크도 서버 위치를 따라감
-	ProcessCombatEvents();                   // [11/15] 사건 → 포탄·반동·파티클 (탱크 갱신 뒤: 포구 위치 사용)
-	if (myMainCamera) myMainCamera->UpdateVectors();
+	m_scene.UpdateTurretAims(m_world);
+	m_scene.UpdateTanks(m_world);
+	ProcessCombatEvents();
+	if (const Tank* localTank = GetLocalTank())
+		m_camera.UpdateVectors(localTank->GetCenter());
 
 	//[11/18] 선택지 UI 업데이트. 최적화 필요.
-	if (myTank&&m_uActive&&m_uVisualType>=selanim_select1)
+	if (GetLocalTank() && m_uActive && m_uVisualType >= selanim_select1)
 	{
 		LvlUpUIUpdate(GetTickCount64());
 	}
@@ -856,7 +866,7 @@ void ClientApp::DrawNetBadge()
 		text += "  |  TEST UDP LOSS " + std::to_string(m_net.GetTestLoss()) + "% (dropped " + std::to_string(m_net.GetTestDropped()) + ")";
 	if (m_net.IsTestPauseRecv())
 		text += "  |  TEST TCP RECV PAUSED";
-	UiDrawNetBadge(UiWiden(text), testing, SCR_WIDTH, SCR_HEIGHT);
+	UiDrawNetBadge(UiWiden(text), testing, m_windowWidth, m_windowHeight);
 }
 
 // '로비로 복귀': 서버에 알리고 로비 화면으로. 탱크는 판이 끝날 때까지 그 자리에 남는다
@@ -877,13 +887,19 @@ void ClientApp::LeaveToLobby()
 // =============================================================================
 // [11/15] 전투 표시: 사건 연출 ([11/20] 다른 플레이어 탱크·포탑 조준은 SceneRenderer 로)
 // =============================================================================
+Tank* ClientApp::GetLocalTank() const
+{
+    return m_scene.FindTank(m_world.GetLocalPlayerId());
+}
+
 Tank* ClientApp::FindTankByPlayer(int playerId)
 {
-	return m_scene.FindTank(playerId, m_world.GetLocalPlayerId());
+	return m_scene.FindTank(playerId);
 }
 
 void ClientApp::ProcessCombatEvents()
 {
+	Tank* localTank = GetLocalTank();
 	std::vector<CombatEvent> events;
 	m_world.TakeCombatEvents(events);
 
@@ -898,32 +914,33 @@ void ClientApp::ProcessCombatEvents()
 		// [11/30] 재접속 따라잡기: 판 진행 시간에 타이머를 맞추고, 내 증강 단계를 서버 값으로
 		else if (e.kind == CombatEventKind::RoundClock) {
 			const float now = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
-			gameStartTime = now - e.value;
+			m_gameStartTime = now - e.value;
 			m_inGameTime = e.value;
 		}
 		else if (e.kind == CombatEventKind::PlayerUpgradeLevels &&
-			static_cast<int>(e.targetId) == m_world.GetLocalPlayerId() && myTank) {
+			static_cast<int>(e.targetId) == m_world.GetLocalPlayerId() && localTank) {
 			const std::uint32_t packed = static_cast<std::uint32_t>(e.value);
 			int levels[6];
 			for (int k = 0; k < 6; ++k)
 				levels[k] = static_cast<int>((packed >> (3 * k)) & 7u);
-			myTank->SetUpgradeLevels(levels);
+			localTank->SetUpgradeLevels(levels);
 		}
 	}
 
-	m_effects.Update(gDeltaTime, m_world);
+	m_effects.Update(m_deltaTime, m_world);
 }
 
 // [11/20] ProcessCombatEffects 의 증강 부분을 그대로 옮김 (내용 변경 없음)
 void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 {
+	Tank* localTank = GetLocalTank();
 	switch (e.kind) {
 	//  ---- [11/18] 증강 ----
 	case CombatEventKind::PlayerSelection:{
 		//증강 선택지 디코딩...
 		const int playerId = static_cast<int>(e.targetId);
 		const std::uint32_t mergedData = static_cast<int>(e.value);
-		if (myTank == FindTankByPlayer(playerId))
+		if (localTank && playerId == m_world.GetLocalPlayerId())
 		{
 			if (m_uActive == false)
 			{
@@ -956,13 +973,13 @@ void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 		const UpgradeType type = static_cast<UpgradeType>(mergedData % 8);
 		if (type <= UpgradeType::upgr_Null || type > UpgradeType::upgr_Speed)
 			break;
-		if (myTank == FindTankByPlayer(playerId))
+		if (localTank && playerId == m_world.GetLocalPlayerId())
 		{
 			//m_uvisualLvl= (mergedData / 64) % 8;
 			m_uActive = true;
 			m_uVisualType = selanim_select1+(num-1)%3;
 			std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";
-			myTank->ApplyUpgrade(type);
+			localTank->ApplyUpgrade(type);
 			m_uInput = false;					//입력 불가 상태
 			m_uTimestamp = GetTickCount64() + 1500;	//1.5s
 		}

@@ -1,6 +1,7 @@
 #pragma once
 #include "ClientNet.h"          // winsock2.h 가 windows.h·GL 헤더보다 먼저 오도록 맨 위에
 #include "ClientWorld.h"
+#include "CameraMain.h"
 #include "InputController.h"
 #include "EffectSystem.h"       // [11/20] CombatEffects → EffectSystem
 #include "SceneRenderer.h"      // [11/20] 3D 월드 그리기
@@ -15,7 +16,7 @@
 //   - 창·GL 초기화(Init), 메인 루프(Run), GLUT 콜백, 씬별 그리기·입력·갱신을 맡는다.
 //   - ClientWorld(서버가 알려 준 상태), InputController(키 → INPUT 비트), ClientNet(통신)을 소유한다.
 //   - GLUT 콜백은 C 함수만 받으므로 static 함수(On*)가 s_instance 로 멤버 함수를 부른다.
-//   - 게임 전역(myTank 등)은 아직 MyExtern 에 그대로 두고 여기서 사용만 한다.
+//   - 카메라를 직접 소유하고, 화면용 탱크는 SceneRenderer에서 조회한다.
 // =============================================================================
 
 class Tank;                     // 화면 탱크 (Tank.h 는 GL 헤더를 끌고 오므로 .cpp 에서만 include)
@@ -63,6 +64,10 @@ private:
 	void PassiveMotion(int x, int y);
 	void Timer();
 
+    // 어플리케이션이 공유 UI 자원의 수명을 관리한다.
+    void InitGameResources();
+    void ReleaseGameResources();
+
 	void StartPlay();
 	void EndPlay(msgEnum_GameState result); // 서버 결과를 받아 화면·입력·커서를 정리한다.
 
@@ -96,7 +101,8 @@ private:
 	void LvlUpUI_Init();
 
 	// [11/15] 전투 표시
-	Tank* FindTankByPlayer(int playerId);       // 내 탱크(myTank) 또는 다른 플레이어 탱크 ([11/20] SceneRenderer 에 물어봄)
+	Tank* GetLocalTank() const; // 소유하지 않는 조회용 포인터
+	Tank* FindTankByPlayer(int playerId);
 	void  ProcessCombatEvents();                // [11/20] ClientWorld 에 쌓인 사건 → 연출은 EffectSystem, 증강은 UI
 	void  HandleUpgradeEvent(const CombatEvent& e);   // [11/20] 증강 선택지·적용 사건 → 선택 UI (ProcessCombatEffects 에서 분리)
 
@@ -115,13 +121,27 @@ private:
 	bool            m_soloPending = false;             // [11/30] 혼자 플레이 요청 대기 (WELCOME·UDP 연결이 끝나면 READY_SOLO 송신)
 	bool            m_menuOpen = false;                // [11/30] 전투 중 ESC 메뉴가 열려 있음 (서버 판은 계속 진행)
 
+	// UI 텍스처는 앱 초기화 시 로드하고 GL 컨텍스트가 살아 있을 때 해제한다.
+	GLuint m_failTexture = 0;
+	GLuint m_titleTexture = 0;
+	GLuint m_clearTexture = 0;
+	GLuint m_lobbyTexture = 0;
+	GLuint m_upgradeIconTexture = 0;
+
+	int m_windowWidth = 1920;
+	int m_windowHeight = 1080;
+
 	SceneState m_currentScene = SceneState::Title;
 	bool m_mouseLocked = true;                  // true: 커서 숨김 + 화면 중앙 고정 (카메라 회전)
 	bool m_dashKeyDown = false; // 누른 채로 유지해도 대시 요청은 한 번만 보낸다.
+	float m_gameStartTime = 0.0f; // 경과 시간 계산 기준. 재접속 시 서버 시간에 맞춰 보정한다.
+	float m_deltaTime = 0.0f;      // 이전 프레임부터 경과한 시간(초)
+	float m_lastFrameTime = 0.0f;  // 이전 프레임의 시각(초)
 	float m_inGameTime = 0.0f;                  // [11/20] 판 시작 뒤 지난 시간(초). UpdatePlay 가 계산, 그리기(하늘·UI)가 사용
 	UiResultView m_record;                      // [11/27] 결과가 확정될 때 한 번 저장하는 전투 기록 (다음 판 시작에 초기화)
 
 	EffectSystem m_effects;                     // [11/15] 포탄·파티클·반동 연출 ([11/20] CombatEffects → EffectSystem)
+	CameraMain m_camera{ glm::vec3(0.0f) }; // 프로그램 실행 동안 유지
 	SceneRenderer m_scene;                      // [11/20] 3D 월드 그리기 + 다른 플레이어 탱크 (원거리 탄·방패·경험치구 모델, 구간별 그리기 시간)
 
 	// [11/17] 프레임 예약 (고정 60fps, 처리 시간을 빼고 기다림)
