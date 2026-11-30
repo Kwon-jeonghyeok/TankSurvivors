@@ -265,7 +265,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 	//std::cin.read(pInput, 512);
 	std::string InputStr = std::string(pInput, 512);
 	if (pOutput != nullptr) delete pOutput;
-	pOutput = new MsgGeneral;
+	pOutput = nullptr;      // [11/30] 예전: 여기서 new MsgGeneral 을 만든 뒤 아래 case 가 덮어써서 디코드마다 8바이트 누수
 	try
 	{
 		switch (type)

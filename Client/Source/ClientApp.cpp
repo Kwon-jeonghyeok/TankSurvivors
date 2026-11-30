@@ -148,13 +148,19 @@ void ClientApp::OnTimer(int)
 	s_instance->m_world.NoteFrameCost(NetNowMs() - t0, 0.0);   // [11/17] 측정
 }
 
+// [11/30] 창을 닫을 때 (X 버튼, 메뉴의 게임 종료, glutLeaveMainLoop 모두 여기로 온다)
+//   GL 컨텍스트가 살아 있는 마지막 순간이라 GPU 자원은 모두 여기서 지운다. 두 번 불려도 안전 (지운 뒤 0/nullptr)
+//   통신 스레드 정리(m_net.Stop)는 glutMainLoop 가 돌아온 뒤 Run() 에서 (LEAVE 송신 → FIN → 스레드 종료 대기)
 void ClientApp::OnClose()
 {
-	if (s_instance) {
-		s_instance->m_scene.Release();
-		s_instance->m_world.Clear();
-		UiRelease();                        // [11/27] 글자 텍스처·글꼴
-	}
+	if (!s_instance)
+		return;
+	s_instance->m_world.Clear();            // 몬스터·보스 등 화면 객체 먼저 (공유 메시를 가리키므로)
+	s_instance->m_effects.Release();        // [11/30] 포탄·파편 메시
+	s_instance->m_scene.Release();          // 다른 플레이어 탱크 + 보스·감옥·방패·탄·구슬·아이템 렌더러
+	ReleaseMonsterMeshes();                 // [11/30] 몬스터 종류별 공유 메시
+	ReleaseGameResources();                 // [11/30] 내 탱크·카메라·지형·텍스처·셰이더
+	UiRelease();                            // [11/27] 글자 텍스처·글꼴
 }
 
 // 사용자 등록 콜백
@@ -835,6 +841,22 @@ void ClientApp::ClickMenu(int buttonId)
 	case UI_BTN_MENU_QUIT:   glutLeaveMainLoop(); break;   // 연결이 끊긴 것과 같다 (서버가 처리)
 	default: break;
 	}
+}
+
+// [11/30] 오른쪽 위: PING 왕복 시간, 시험 중이면 손실률·버린 개수·TCP 받기 멈춤 (화면 녹화로 시험 기록을 남기기 쉽게)
+void ClientApp::DrawNetBadge()
+{
+	if (!m_net.IsConnected())
+		return;
+	std::string text;
+	const double rtt = m_net.GetRttMs();
+	text = (rtt >= 0.0) ? "PING " + std::to_string(static_cast<int>(rtt + 0.5)) + "ms" : "PING -";
+	const bool testing = m_net.GetTestLoss() > 0 || m_net.IsTestPauseRecv();
+	if (m_net.GetTestLoss() > 0)
+		text += "  |  TEST UDP LOSS " + std::to_string(m_net.GetTestLoss()) + "% (dropped " + std::to_string(m_net.GetTestDropped()) + ")";
+	if (m_net.IsTestPauseRecv())
+		text += "  |  TEST TCP RECV PAUSED";
+	UiDrawNetBadge(UiWiden(text), testing, SCR_WIDTH, SCR_HEIGHT);
 }
 
 // '로비로 복귀': 서버에 알리고 로비 화면으로. 탱크는 판이 끝날 때까지 그 자리에 남는다

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <random>
 #include <chrono>
@@ -955,8 +956,20 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	int clientId = 0;
 	if (!m_sessionManager.TryGetClientByUdp(uev.token, ip, port, clientId))
 	{
-		net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u)",
-			addr, ntohs(port), uev.type);
+		// [11/30] 끊긴 클라가 계속 INPUT 을 보내면 1초에 30줄씩 찍혀 다른 로그가 묻혔다 → 같은 주소는 3초에 한 번, 버린 개수와 함께
+		struct DropLog { double lastMs = -1e9; unsigned count = 0; };
+		static std::map<unsigned long long, DropLog> s_dropLogs;
+		const unsigned long long key = (static_cast<unsigned long long>(ip) << 16) | port;
+		DropLog& d = s_dropLogs[key];
+		d.count++;
+		const double now = NetNowMs();
+		if (now - d.lastMs >= 3000.0) {
+			net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u, 최근 %u개)",
+				addr, ntohs(port), uev.type, d.count);
+			d.lastMs = now;
+			d.count = 0;
+		}
+		if (s_dropLogs.size() > 256) s_dropLogs.clear();   // 주소가 계속 바뀌어도 무한히 늘지 않게
 		return;
 	}
 

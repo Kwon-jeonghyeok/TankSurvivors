@@ -301,6 +301,7 @@ void make_vertexShaders()
 	vertexShader = glCreateShader(GL_VERTEX_SHADER);
 	glShaderSource(vertexShader, 1, &vertexSource, NULL);
 	glCompileShader(vertexShader);
+	free(vertexSource);                     // [11/30] filetobuf 의 malloc (glShaderSource 가 복사해 가므로 바로 해제)
 	GLint result;
 	GLchar errorLog[512];
 	glGetShaderiv(vertexShader, GL_COMPILE_STATUS, &result);
@@ -319,6 +320,7 @@ void make_fragmentShaders()
 	fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
 	glShaderSource(fragmentShader, 1, &fragmentSource, NULL);
 	glCompileShader(fragmentShader);
+	free(fragmentSource);                   // [11/30]
 	GLint result;
 	GLchar errorLog[512];
 	glGetShaderiv(fragmentShader, GL_COMPILE_STATUS, &result);
@@ -332,7 +334,7 @@ void make_fragmentShaders()
 GLuint make_shaderProgram()
 {
 	GLint result;
-	GLchar* errorLog = NULL;
+	GLchar errorLog[512] = {};              // [11/30] 예전 NULL 포인터: 링크 실패 때 로그를 쓰다 프로그램이 죽었다
 	GLuint shaderID;
 	shaderID = glCreateProgram(); //--- 세이더 프로그램 만들기
 	glAttachShader(shaderID, vertexShader); //--- 세이더 프로그램에 버텍스 세이더 붙이기
@@ -685,6 +687,34 @@ void Init() {
 	std::cout << "Spawned at Center Height: " << centerHeight << std::endl;
 
 	//for (int i = 0; i < 256; i++) keyState[i] = false;
+}
+
+// [11/30] 창을 닫을 때 (GL 컨텍스트가 살아 있을 때) 게임 전역 자원 해제
+//   내 탱크(부품 GPU 버퍼 + 모델 정점)·카메라, 지형·큐브·하늘 버퍼, 텍스처, 셰이더
+void ReleaseGameResources() {
+	if (myTank) { delete myTank; myTank = nullptr; }
+	if (myMainCamera) { delete myMainCamera; myMainCamera = nullptr; }
+
+	GLuint vaos[] = { terrainVAO, cubeVAO, skyboxVAO };
+	glDeleteVertexArrays(3, vaos);          // 0 은 무시된다
+	GLuint vbos[] = { terrainVBO, cubeVBO, skyboxVBO };
+	glDeleteBuffers(3, vbos);
+	terrainVAO = terrainVBO = cubeVAO = cubeVBO = skyboxVAO = skyboxVBO = 0;
+	terrainVertexCount = 0;
+
+	GLuint textures[] = { grassTexture, boxTexture, skyboxTexture, titleTexture, failTexture,
+		clearTexture, lobbyTexture, uIconTexture };
+	glDeleteTextures(static_cast<GLsizei>(sizeof(textures) / sizeof(textures[0])), textures);
+	grassTexture = boxTexture = skyboxTexture = titleTexture = failTexture = 0;
+	clearTexture = lobbyTexture = uIconTexture = 0;
+
+	if (mainShader) glDeleteProgram(mainShader);
+	if (skyboxShader) glDeleteProgram(skyboxShader);
+	if (shaderProgramID) glDeleteProgram(shaderProgramID);
+	mainShader = skyboxShader = shaderProgramID = 0;
+
+	renderList.clear();
+	renderList.shrink_to_fit();
 }
 
 void ResetGame() {

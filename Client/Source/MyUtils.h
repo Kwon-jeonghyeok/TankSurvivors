@@ -64,3 +64,4 @@ void RemoveDestroyed(std::vector<T*>& myVec) {
 }
 
 void ResetGame();
+void ReleaseGameResources();   // [11/30] 창을 닫을 때: 내 탱크·카메라·지형·텍스처·셰이더 해제

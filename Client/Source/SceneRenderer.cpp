@@ -70,6 +70,7 @@ bool SceneRenderer::Init()
 
 void SceneRenderer::Release()
 {
+	DestroyRemoteTanks();                     // [11/30] 다른 플레이어 탱크 (부품 GPU 버퍼 + 모델 정점) - 창을 닫을 때 남아 있던 것
 	m_bossRenderer.Release();
 	m_cageRenderer.Release();
 	m_shieldRenderer.Release();               // GL 컨텍스트가 살아 있을 때 해제한다.

@@ -40,9 +40,11 @@ namespace
         "monster_dash.obj",      // MonsterType::Dash
     };
 
+    SharedMonsterMesh g_monsterMeshes[MONSTER_MESH_COUNT];   // [11/30] 함수 밖으로: 종료 때 ReleaseMonsterMeshes 가 지운다
+
     const SharedMonsterMesh& GetSharedMonsterMesh(std::uint8_t type)
     {
-        static SharedMonsterMesh meshes[MONSTER_MESH_COUNT];
+        SharedMonsterMesh* meshes = g_monsterMeshes;
         const int slot = (type < MONSTER_MESH_COUNT) ? type : 0;   // 모르는 종류는 근접 모델로
         SharedMonsterMesh& mesh = meshes[slot];
         if (mesh.tried)
@@ -74,6 +76,17 @@ namespace
         mesh.objColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
         mesh.alphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
         return mesh;
+    }
+}
+
+// [11/30] 창을 닫을 때 (GL 컨텍스트가 살아 있을 때) 공유 메시의 GPU 버퍼를 지운다
+void ReleaseMonsterMeshes()
+{
+    for (SharedMonsterMesh& mesh : g_monsterMeshes) {
+        if (mesh.vao) glDeleteVertexArrays(1, &mesh.vao);
+        const GLuint buffers[] = { mesh.positionVbo, mesh.normalVbo, mesh.ebo };
+        glDeleteBuffers(3, buffers);       // 0 은 무시된다
+        mesh = SharedMonsterMesh{};        // tried 도 false 로 (다시 쓰면 새로 읽음)
     }
 }
 

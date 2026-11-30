@@ -12,6 +12,8 @@
 struct Model; // MyStruct.h에 정의된 타입
 struct MaterialRange;   // [11/24] MyStruct.h
 
+void ReleaseMonsterMeshes();   // [11/30] 몬스터 공유 메시 해제 (창 닫을 때)
+
 class Monster
 {
 public:
