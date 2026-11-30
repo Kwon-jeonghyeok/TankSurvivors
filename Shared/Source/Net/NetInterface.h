@@ -4,6 +4,7 @@
 #include "LatestMailbox.h"
 #include <queue>
 #include <cstdint>
+#include <atomic>
 
 // =============================================================================
 // NetInterface.h — 통신 스레드 ↔ 메인 스레드 사이의 약속 (통신 인터페이스)
@@ -93,6 +94,9 @@ struct TcpChannel
 	StopSignal               stop;        // 종료 신호
 	NetQueue<NetEvent>       recvQueue;   // TCP 스레드 → 메인
 	NetQueue<NetSendRequest> sendQueue;   // 메인 → TCP 스레드
+
+	// [11/30] 느린 수신자 시험: true 면 TCP 스레드가 recv 를 멈춘다 (상대의 미전송 데이터가 쌓여 상한 초과 → 끊김 확인)
+	std::atomic<bool>        testPauseRecv{ false };
 };
 
 // =============================================================================
@@ -136,7 +140,21 @@ struct UdpChannel
 	//   UDP 스레드가 잠깐 늦어도 지난 상태가 쌓이지 않고, 보낼 때는 항상 마지막 상태만 나간다
 	//   키: UdpStateKey(종류, UdpTargetDiscriminator(받는 사람, 개체 ID))
 	LatestMailbox<uint64_t, UdpSendRequest> sendBox;
+
+	// [11/30] 손실 시험: 보내는 UDP 를 이 확률(%)로 버린다 (0 = 끔). 버린 개수는 testDropped
+	std::atomic<int>         testLossPercent{ 0 };
+	std::atomic<unsigned>    testDropped{ 0 };
 };
+
+// [11/30] 손실 시험용 난수: 통신 스레드마다 따로 (rand() 는 스레드 사이에 상태를 공유)
+inline bool NetTestShouldDrop(int percent)
+{
+	if (percent <= 0)
+		return false;
+	thread_local uint32_t state = 0x9E3779B9u ^ static_cast<uint32_t>(GetCurrentThreadId());
+	state ^= state << 13; state ^= state >> 17; state ^= state << 5;   // xorshift32
+	return static_cast<int>(state % 100u) < percent;
+}
 
 // 보관함 키: 상위 16비트 = 메시지 종류, 하위 48비트 = 구분값 (몬스터 ID, 송신자 주소 등. 없으면 0)
 inline uint64_t UdpStateKey(uint16_t type, uint64_t discriminator)

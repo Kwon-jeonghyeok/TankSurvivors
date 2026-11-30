@@ -174,8 +174,13 @@ int ClientTcpNetwork::Run()
 		// (2) 받기는 항상, 보내기는 쌓인 게 있을 때만 감시
 		FD_ZERO(&rset);
 		FD_ZERO(&wset);
-		FD_SET(sock, &rset);
+		const bool pauseRecv = ch->testPauseRecv.load();   // [11/30] 느린 수신자 시험 (클라 F8): 받기를 멈춤
+		if (!pauseRecv) FD_SET(sock, &rset);
 		if (sb.len > sb.bytes) FD_SET(sock, &wset);
+		if (pauseRecv && !(sb.len > sb.bytes)) {          // 감시할 것이 없으면 select 가 오류이므로 잠깐 쉰다
+			Sleep(10);
+			continue;
+		}
 
 		timeval timeout;
 		timeout.tv_sec = 0;

@@ -78,6 +78,13 @@ void ClientNet::UpdatePing()
 	if (!m_connected)
 		return;
 	const double now = NetNowMs();
+	// [11/30] 느린 수신자 시험(F8) 동안은 '완전히 멈춘 클라'처럼: PING 도 안 보내고 시간 초과도 보지 않는다
+	//   → 서버 쪽 PING 시간 초과(5초)나 송신 상한 초과가 먼저 걸리는지 볼 수 있다 (예전에는 클라가 먼저 끊었다)
+	if (m_tcp.testPauseRecv.load()) {
+		m_lastRecvMs = now;                 // 다시 켰을 때 바로 시간 초과로 보지 않게
+		m_lastPingMs = now;
+		return;
+	}
 	if (now - m_lastRecvMs > PING_TIMEOUT_MS) {
 		m_lostByTimeout = true;
 		MarkDisconnected("PING 시간 초과 (서버 응답 없음)");
@@ -94,6 +101,27 @@ void ClientNet::UpdatePing()
 		if (n > 0) SendRaw(frame, n);
 		m_lastPingMs = now;
 	}
+}
+
+// [11/30] 손실 시험: 클라 → 서버 UDP(INPUT 등)를 일부러 버린다
+int ClientNet::CycleTestLoss()
+{
+	const int now = m_udp.testLossPercent.load();
+	const int next = (now == 0) ? 10 : (now == 10) ? 30 : (now == 30) ? 50 : 0;
+	m_udp.testLossPercent.store(next);
+	net::Log("ClientNet", "[시험] UDP 송신 손실 %d%% → %d%% (지금까지 버린 패킷 %u개)", now, next, m_udp.testDropped.load());
+	return next;
+}
+
+// [11/30] 느린 수신자 시험: TCP 받기를 멈추면 서버의 미전송 데이터가 쌓여 상한(8KB) 초과 → 서버가 끊는다
+//   멈춘 동안은 PING 송신·시간 초과 검사도 쉰다 (UpdatePing) → 서버의 PING 시간 초과가 먼저 걸린다
+//   다시 켜면 서버가 닫은 연결을 읽고 NET_DISCONNECTED 로 정리된다
+bool ClientNet::ToggleTestPauseRecv()
+{
+	const bool next = !m_tcp.testPauseRecv.load();
+	m_tcp.testPauseRecv.store(next);
+	net::Log("ClientNet", "[시험] TCP 받기 %s", next ? "멈춤 (느린 수신자)" : "다시 시작");
+	return next;
 }
 
 void ClientNet::MarkDisconnected(const char* reason)

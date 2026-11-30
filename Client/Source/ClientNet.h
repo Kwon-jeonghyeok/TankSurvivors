@@ -40,6 +40,13 @@ public:
 	bool CanRejoin() const { return m_rejoinAvailable; }                // [11/30] 서버가 재접속 가능을 알림 (state_rejoinable)
 	double GetRttMs() const { return m_rttMs; }                         // [11/30] PING 왕복 시간 (아직 없으면 -1)
 	bool LostByTimeout() const { return m_lostByTimeout; }              // [11/30] 서버 응답이 없어 끊었음
+
+	// [11/30] 손실·느린 수신자 시험 (F7·F8)
+	int  CycleTestLoss();                                               // 클라 → 서버 UDP 손실 0/10/30/50%
+	bool ToggleTestPauseRecv();                                         // TCP 받기 멈춤 켜기/끄기
+	int  GetTestLoss() const { return m_udp.testLossPercent.load(); }
+	unsigned GetTestDropped() const { return m_udp.testDropped.load(); }
+	bool IsTestPauseRecv() const { return m_tcp.testPauseRecv.load(); }
 	bool HasWelcome() const { return m_hasWelcome; }
 	bool IsUdpBound() const { return m_udpBound; }
 	int  GetPlayerId() const { return m_playerId; }

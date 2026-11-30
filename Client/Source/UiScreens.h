@@ -111,3 +111,6 @@ void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH);
 
 // ---- 전투 ESC 메뉴 (11/30) : 전투 화면 위에 겹쳐 그린다. 메뉴를 열어도 서버 판은 계속 진행 ----
 void UiDrawPauseMenu(int scrW, int scrH);
+
+// ---- [11/30] 통신 상태 표시 (오른쪽 위): PING 왕복 시간 + 손실·느린 수신자 시험 중이면 빨간 글씨 ----
+void UiDrawNetBadge(const std::wstring& text, bool warn, int scrW, int scrH);

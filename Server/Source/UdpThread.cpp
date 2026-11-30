@@ -115,6 +115,11 @@ void UdpNetwork::DrainSendRequests()
 
 void UdpNetwork::SendOne(const UdpSendRequest& req)
 {
+	if (NetTestShouldDrop(ch->testLossPercent.load()))    // [11/30] 손실 시험 (서버 콘솔 l)
+	{
+		ch->testDropped.fetch_add(1);
+		return;
+	}
 	int retval = sendto(sock, req.data, req.len, 0,
 		(struct sockaddr*)&req.to, sizeof(req.to));
 	if (retval == SOCKET_ERROR)

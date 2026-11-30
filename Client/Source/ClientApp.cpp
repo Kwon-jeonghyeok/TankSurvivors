@@ -249,6 +249,7 @@ void ClientApp::DrawLobby()
 	view.notice = m_notice;
 	view.rejoin = m_net.CanRejoin();        // [11/30] 큰 버튼이 '재접속'
 	UiDrawLobby(lobbyTexture, view, SCR_WIDTH, SCR_HEIGHT);
+	DrawNetBadge();                         // [11/30]
 
 	glutSwapBuffers();
 }
@@ -313,6 +314,7 @@ void ClientApp::DrawPlay()
 	{
 		DrawSelection(uIconTexture, m_uSelList, m_uvisualLvl, (SelectionVisualState)m_uVisualType, SCR_WIDTH, SCR_HEIGHT);
 	}
+	DrawNetBadge();                          // [11/30] PING·시험 상태
 	if (m_menuOpen)                          // [11/30] ESC 메뉴 (맨 위)
 		UiDrawPauseMenu(SCR_WIDTH, SCR_HEIGHT);
 	m_scene.NoteUiTime(NetNowMs() - uiStartMs, m_world, m_effects);   // UI (글자·바)
@@ -348,6 +350,10 @@ void ClientApp::KeyboardUp(unsigned char key)
 
 void ClientApp::SpecialKey(int key)
 {
+	// [11/30] 손실·느린 수신자 시험 키 (어느 화면에서나)
+	if (key == GLUT_KEY_F7) { m_net.CycleTestLoss(); glutPostRedisplay(); return; }
+	if (key == GLUT_KEY_F8) { m_net.ToggleTestPauseRecv(); glutPostRedisplay(); return; }
+
 	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
 	{
 		m_dashKeyDown = true;

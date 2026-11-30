@@ -54,7 +54,7 @@ int GameServer::Run()
 	if (!StartThreads())
 		return 1;
 
-	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [l] UDP 손실 시험(0/10/30/50%%) [q] 종료");
 
 	// [11/17] 고정 틱: "다음 틱 예정 시각"까지만 잔다
 	//   예전: 처리 + Sleep(33) → 한 바퀴가 33ms 보다 길고, Sleep 정밀도(15.6ms) 때문에 31~47ms 로 흔들림
@@ -109,6 +109,15 @@ int GameServer::Run()
 			else if (key == 'p' || key == 'P')
 			{
 				m_world.LogProgress();                        // [11/17] 레벨·경험치·구슬 현황
+			}
+			else if (key == 'l' || key == 'L')
+			{
+				// [11/30] 손실 시험: 서버 → 클라 UDP(위치·몬스터·보스·탄·방패)를 일부러 버린다. TCP 사건은 그대로
+				const int now = m_udpChannel.testLossPercent.load();
+				const int next = (now == 0) ? 10 : (now == 10) ? 30 : (now == 30) ? 50 : 0;
+				m_udpChannel.testLossPercent.store(next);
+				net::Log("GameServer", "[시험] UDP 송신 손실 %d%% → %d%% (지금까지 버린 패킷 %u개)",
+					now, next, m_udpChannel.testDropped.load());
 			}
 		}
 

@@ -649,3 +649,19 @@ void UiDrawPauseMenu(int scrW, int scrH)
 		glm::vec4(1, 1, 1, 0.7f), UiAlign::Center, UiFont::Regular);
 	UiEnd();
 }
+
+// =============================================================================
+// [11/30] 통신 상태 표시 (오른쪽 위)
+// =============================================================================
+void UiDrawNetBadge(const std::wstring& text, bool warn, int scrW, int scrH)
+{
+	if (text.empty())
+		return;
+	UiBegin(scrW, scrH);
+	const float w = UiTextWidth(text, 20, UiFont::Bold) + 28;
+	const UiRect r{ UI_W - w - 20, 108, w, 34 };
+	UiFill(r, glm::vec4(0.0f, 0.0f, 0.0f, 0.55f));
+	UiText(r.x + 14, r.y + r.h * 0.5f, text, 20,
+		warn ? glm::vec4(1.0f, 0.45f, 0.35f, 1.0f) : glm::vec4(0.75f, 0.95f, 0.75f, 1.0f), UiAlign::Left, UiFont::Bold);
+	UiEnd();
+}

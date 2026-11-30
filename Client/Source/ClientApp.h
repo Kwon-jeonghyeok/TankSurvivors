@@ -82,6 +82,7 @@ private:
 	void SetMenuOpen(bool open);                // [11/30] 전투 ESC 메뉴 열기/닫기 (열면 입력을 비우고 커서 표시)
 	void ClickMenu(int buttonId);               // [11/30] ESC 메뉴 버튼
 	void LeaveToLobby();                        // [11/30] ESC 메뉴 '로비로 복귀' (탱크는 판이 끝날 때까지 남음)
+	void DrawNetBadge();                        // [11/30] 오른쪽 위 PING·시험 상태
 	void KeyLobby(unsigned char key);           // [11/15] R·Enter: 준비 전환
 	void ToggleReady();                         // [11/27] 준비 전환 (R·Enter·큰 버튼 공통)
 	void KeyResult(unsigned char key);          // 실패·클리어 화면 공통
