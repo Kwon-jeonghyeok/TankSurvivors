@@ -37,6 +37,17 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			returnSize = m_Size;
 			break;
 		}
+		case msg_Error:
+		{
+			const MsgError* error = static_cast<const MsgError*>(pData);
+			if (error == nullptr || pResult == nullptr || error->code != MsgErrorCode::DuplicateName)
+				return 0;
+
+			const std::uint8_t code = static_cast<std::uint8_t>(error->code);
+			std::memcpy(pResult, &code, ERROR_PAYLOAD_SIZE);
+			returnSize = ERROR_PAYLOAD_SIZE;
+			break;
+		}
 		case msg_Ready:
 		{
 			MsgReady* pDataDerived = static_cast<MsgReady*>(pData);
@@ -289,6 +300,18 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			//std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
 			
 
+			return true;
+		}
+		case msg_Error:
+		{
+			std::uint8_t code = 0;
+			std::memcpy(&code, &InputStr[0], ERROR_PAYLOAD_SIZE);
+			if (code != static_cast<std::uint8_t>(MsgErrorCode::DuplicateName))
+				return false;
+
+			MsgError* error = new MsgError();
+			error->code = static_cast<MsgErrorCode>(code);
+			pOutput = error;
 			return true;
 		}
 		case msg_Ready:

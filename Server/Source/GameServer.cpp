@@ -1099,8 +1099,26 @@ void GameServer::HandleHelloMessage(NetEvent& ev)
 
 	if (result != HelloResult::Accepted)
 	{
-		net::Log("GameServer",
-			"로비 입장 거절: clientId=%d", ev.clientId);
+		if (result == HelloResult::DuplicateName)
+		{
+			net::Log("GameServer", "닉네임 중복으로 로비 입장 거절: clientId=%d, name=%s",
+				ev.clientId, nickname.c_str());
+
+			MsgError error;
+			error.code = MsgErrorCode::DuplicateName;
+			char payload[ERROR_PAYLOAD_SIZE];
+			const int payloadLen = TcpCodecEncode(&error, msg_Error, payload);
+			char frame[TCP_MAX_FRAME];
+			const int frameLen = BuildTcpFrame(msg_Error, payload, payloadLen, frame, sizeof(frame));
+			if (payloadLen > 0 && frameLen > 0)
+				SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+			return; // 이름을 바꿔 HELLO를 다시 보낼 수 있도록 연결을 유지한다.
+		}
+		else
+		{
+			net::Log("GameServer",
+				"로비 입장 거절: clientId=%d", ev.clientId);
+		}
 
 		// TODO: 거절 사유를 담은 ERROR 응답으로 교체
 		char frame[TCP_MAX_FRAME];

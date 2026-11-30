@@ -27,7 +27,7 @@
 
 // 현재 코드가 사용하는 통신 규약 버전
 // BASELINE의 전송 형식이 바뀌어 버전도 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 4;   // [11/30] 혼자 시작·재접속(READY 2·3, 판 상태 4·5, 따라잡기 사건)
+inline constexpr std::uint8_t PROTOCOL_VERSION = 5;   // 닉네임 중복 ERROR 응답 및 같은 연결에서 HELLO 재시도
 
 enum MessageType : std::uint16_t
 {
@@ -69,7 +69,8 @@ enum MessageType : std::uint16_t
 
 	// ---- 전투 이벤트 (권정혁, 11/15) ----
 	msg_CombatEvent,				//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
-	msg_LobbyState					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
+	msg_LobbyState,					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
+	msg_Error                       // TCP 서버->클라: 요청 거절 사유 (1바이트)
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 
@@ -116,6 +117,20 @@ public:
 	};
 	char nickname[16];				//16byte,	플레이어의 닉네임.
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
+};
+
+// HELLO 거절 후에도 TCP 연결을 유지해 닉네임을 바꿔 다시 요청할 수 있다.
+enum class MsgErrorCode : std::uint8_t
+{
+    None = 0,
+    DuplicateName = 1
+};
+
+inline constexpr int ERROR_PAYLOAD_SIZE = 1;
+
+struct MsgError : public MsgGameEvent
+{
+    MsgErrorCode code = MsgErrorCode::None;
 };
 
 // [11/30] 단절 감지 (계획서: PING 1초, 시간 초과 시 끊음)

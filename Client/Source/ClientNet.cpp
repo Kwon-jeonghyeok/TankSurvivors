@@ -130,6 +130,8 @@ void ClientNet::MarkDisconnected(const char* reason)
 	m_connected = false;
 	m_gameRunning = false;
 	m_hasWelcome = false;
+	m_helloPending = false;
+	m_helloError = MsgErrorCode::None;
 	m_udpBound = false;
 	m_rejoinAvailable = false;
 	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
@@ -163,9 +165,30 @@ void ClientNet::ProcessTcpEvents()
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
 			}
+			if (ev.msgType == msg_Error)
+			{
+				if (ev.len != ERROR_PAYLOAD_SIZE)
+				{
+					net::Log("ClientNet", "ERROR 본문 길이 오류: len=%d", ev.len);
+					break;
+				}
+				MsgGeneral* decoded = nullptr;
+				const bool decodedOk = TcpCodecTryDecode(msg_Error, ev.data, decoded);
+				std::unique_ptr<MsgGeneral> message(decoded);
+				const MsgError* error = dynamic_cast<const MsgError*>(message.get());
+				if (!decodedOk || error == nullptr || !m_helloPending || m_hasWelcome)
+					break;
+
+				m_helloPending = false;
+				m_helloError = error->code;
+				net::Log("ClientNet", "닉네임 중복: 다른 이름으로 다시 입장해 주세요.");
+				break;
+			}
 			if (ev.msgType == msg_Welcome) {
 				if (DecodeWelcome(ev.data, ev.len, m_playerId, m_token)) {
 					m_hasWelcome = true;
+					m_helloPending = false;
+					m_helloError = MsgErrorCode::None;
 					m_rejoinAvailable = false;               // [11/30] 재접속 가능이면 서버가 WELCOME 뒤에 알려 준다
 					m_lastPoseSeq = 0;                       // 새 접속: 서버 seq 다시 처음부터
 					if (m_world) {
@@ -666,9 +689,18 @@ bool ClientNet::RequestDash()
 }
 
 // [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
+bool ClientNet::TakeHelloError(MsgErrorCode& outCode)
+{
+	if (m_helloError == MsgErrorCode::None)
+		return false;
+	outCode = m_helloError;
+	m_helloError = MsgErrorCode::None;
+	return true;
+}
+
 bool ClientNet::SendHello(const char* nickname)
 {
-	if (!m_connected || nickname == nullptr)
+	if (!m_connected || m_hasWelcome || m_helloPending || nickname == nullptr)
 		return false;
 	MsgEnterLobby hello;
 	std::memset(hello.nickname, 0, sizeof(hello.nickname));
@@ -677,7 +709,11 @@ bool ClientNet::SendHello(const char* nickname)
 		len = sizeof(hello.nickname) - 1;
 	std::memcpy(hello.nickname, nickname, len);
 	hello.protocolVersion = PROTOCOL_VERSION;
-	return SendFrame(msg_Hello, &hello);
+	if (!SendFrame(msg_Hello, &hello))
+		return false;
+	m_helloPending = true;
+	m_helloError = MsgErrorCode::None;
+	return true;
 }
 
 bool ClientNet::SendReady(bool ready)

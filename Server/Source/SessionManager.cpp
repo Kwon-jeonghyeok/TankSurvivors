@@ -36,15 +36,18 @@ HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, cons
     if (nickname.empty())
         return HelloResult::InvalidName;
 
-    // [11/30] 진행 중인 판에 같은 닉네임이 이미 접속해 있으면 거절 (남의 자리로 들어가지 않게)
-    if (m_roundStarted)
+    // 로비 입장 승인 전에 접속 중인 모든 참가자의 이름을 비교한다.
+    // 종료 중인 세션은 제외하며, 끊긴 자리의 복구는 아래 재접속 경로에서 처리한다.
+    for (const auto& entry : m_sessions)
     {
-        for (int roundClientId : m_roundClientIds)
+        const Session& other = entry.second;
+        if (entry.first == clientId || !other.m_hasIdentity)
+            continue;
+
+        if ((other.m_state == SessionState::Lobby || other.m_state == SessionState::InGame) &&
+            other.m_playerName == nickname)
         {
-            auto other = m_sessions.find(roundClientId);
-            if (other != m_sessions.end() && other->first != clientId &&
-                other->second.m_playerName == nickname)
-                return HelloResult::InvalidName;
+            return HelloResult::DuplicateName;
         }
     }
 

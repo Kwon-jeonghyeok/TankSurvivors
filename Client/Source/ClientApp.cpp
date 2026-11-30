@@ -426,7 +426,8 @@ void ClientApp::KeyTitle(unsigned char key)
 		(key >= '0' && key <= '9') || key == '_' || key == '-';
 	if (allowed && m_nickname.size() < 15) {
 		m_nickname.push_back(static_cast<char>(key));
-		if (m_notice == UiNotice::NeedNickname) m_notice = UiNotice::None;
+		if (m_notice == UiNotice::NeedNickname || m_notice == UiNotice::DuplicateName)
+			m_notice = UiNotice::None;
 	}
 }
 
@@ -454,8 +455,8 @@ void ClientApp::JoinLobby()
 		m_notice = UiNotice::NeedNickname;
 		return;
 	}
-	if (!m_net.HasWelcome())
-		m_net.SendHello(m_nickname.c_str());
+	if (!m_net.HasWelcome() && !m_net.SendHello(m_nickname.c_str()))
+		return;
 	m_notice = UiNotice::None;
 	m_currentScene = SceneState::Lobby;
 }
@@ -472,20 +473,20 @@ void ClientApp::StartSolo()
 		m_notice = UiNotice::NeedNickname;
 		return;
 	}
-	if (!m_net.HasWelcome())
-		m_net.SendHello(m_nickname.c_str());
+	if (!m_net.HasWelcome() && !m_net.SendHello(m_nickname.c_str()))
+		return;
 	m_soloPending = true;
 	m_notice = UiNotice::SoloStarting;
 }
 
-// [11/15] 로비: R·Enter·Space 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
+// [11/15] 로비: R·Enter 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
 void ClientApp::KeyLobby(unsigned char key)
 {
 	if (key == 27) {
 		glutLeaveMainLoop();
 		return;
 	}
-	if (key == 'r' || key == 'R' || key == '\r' || key == '\n' || key == ' ')
+	if (key == 'r' || key == 'R' || key == '\r' || key == '\n')
 		ToggleReady();
 }
 
@@ -677,6 +678,15 @@ void ClientApp::PassiveMotion(int x, int y)
 void ClientApp::Timer()
 {
 	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
+
+	MsgErrorCode helloError = MsgErrorCode::None;
+	if (m_net.TakeHelloError(helloError) && helloError == MsgErrorCode::DuplicateName)
+	{
+		m_soloPending = false;
+		m_currentScene = SceneState::Title;
+		m_titlePage = UiTitlePage::Start;
+		m_notice = UiNotice::DuplicateName;
+	}
 
 	// [11/30] 전투·로비 중 연결이 끊기면(서버 종료·PING 시간 초과) 메인의 작전 준비 화면으로
 	if (!m_net.IsConnected() && (m_currentScene == SceneState::Play || m_currentScene == SceneState::Lobby)) {
