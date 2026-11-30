@@ -153,8 +153,7 @@ int TcpNetwork::Run()
 				ev.clientId = ptr->id;
 				strcpy(ev.addr, ptr->addr);
 				ev.port = ptr->port;
-				if (!ch->recvQueue.Push(ev))
-					printf("[TCP 서버] 수신 큐가 가득 참: 접속 이벤트 버림 (id %d)\n", ptr->id);
+				ch->recvQueue.PushForce(ev);    // [11/30] 접속 통지는 버리지 않는다 (이 연결의 메시지보다 앞에 있어야 해서 같은 큐에)
 			}
 			if (--nready <= 0)
 				continue;
@@ -300,7 +299,7 @@ void TcpNetwork::RemoveSocketInfo(int nIndex)
 	ev.clientId = ptr->id;
 	strcpy(ev.addr, ptr->addr);
 	ev.port = ptr->port;
-	ch->recvQueue.Push(ev);
+	ch->closeBox.Push(ev);           // [11/30] 단절 통지는 별도 보관함 (예전: 수신 큐가 가득 차면 버려짐)
 
 	delete ptr;
 
@@ -342,6 +341,14 @@ void TcpNetwork::DrainSendRequests()
 
 void TcpNetwork::QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 {
+	// [11/30] 본문 없는 닫기 요청 = 즉시 끊기 (PING 시간 초과: 상대가 멈춰 밀린 데이터가 영영 안 빠질 수 있음)
+	if (req->len == 0 && req->closeAfterSend)
+	{
+		printf("[TCP 서버] id %d 응답 없음 → 즉시 연결 종료\n", ptr->id);
+		ptr->closing = true;
+		return;
+	}
+
 	// 이미 보낸 앞부분은 버리고 남은 데이터를 앞으로 당긴다
 	if (ptr->sendbytes > 0)
 	{

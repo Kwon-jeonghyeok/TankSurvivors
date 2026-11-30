@@ -24,6 +24,7 @@ constexpr int       BIND_MAX_TRIES = 25;      // 200ms × 25 = 5초 동안 ACK 가 �
 
 bool ClientNet::Start(const char* serverIp, int port)
 {
+	m_pendingClose.clear();                 // [11/30] 이전 연결의 단절 통지가 남지 않게
 	// UDP 먼저: TCP 로 WELCOME(토큰)을 받자마자 UDP 로 BIND 를 보낼 수 있게
 	m_hUdpThread = StartClientUdp(&m_udp, serverIp, port);
 	if (m_hUdpThread == NULL) {
@@ -69,6 +70,70 @@ void ClientNet::Process(std::uint8_t inputBits)
 	ProcessUdpPackets();    // ② UDP: POSE (프레임당 최신 1개만 ClientWorld 로)
 	UpdateUdpBind();        // ③ ACK 가 올 때까지 UDP_BIND 재전송
 	SendInput(inputBits);   // ④ INPUT 30Hz
+	UpdatePing();           // ⑤ [11/30] PING 1초마다 + 시간 초과 검사
+}
+
+// [11/30] 단절 감지: 1초마다 PING(본문 = 보낸 시각). 서버에서 TCP 가 PING_TIMEOUT_MS 동안 안 오면 끊긴 것으로 본다
+void ClientNet::UpdatePing()
+{
+	if (!m_connected)
+		return;
+	const double now = NetNowMs();
+	// [11/30] 느린 수신자 시험(F8) 동안은 '완전히 멈춘 클라'처럼: PING 도 안 보내고 시간 초과도 보지 않는다
+	//   → 서버 쪽 PING 시간 초과(5초)나 송신 상한 초과가 먼저 걸리는지 볼 수 있다 (예전에는 클라가 먼저 끊었다)
+	if (m_tcp.testPauseRecv.load()) {
+		m_lastRecvMs = now;                 // 다시 켰을 때 바로 시간 초과로 보지 않게
+		m_lastPingMs = now;
+		return;
+	}
+	if (now - m_lastRecvMs > PING_TIMEOUT_MS) {
+		m_lostByTimeout = true;
+		MarkDisconnected("PING 시간 초과 (서버 응답 없음)");
+		m_tcp.stop.Request();              // 소켓 정리 (스레드는 Stop 에서 기다린다)
+		m_udp.stop.Request();
+		return;
+	}
+	if (now - m_lastPingMs >= PING_INTERVAL_MS) {
+		const std::uint32_t sentMs = static_cast<std::uint32_t>(now);
+		char payload[PING_PAYLOAD_LEN];
+		std::memcpy(payload, &sentMs, sizeof(sentMs));   // 서버는 그대로 돌려주기만 하므로 바이트 순서 무관
+		char frame[TCP_MAX_FRAME];
+		const int n = BuildTcpFrame(msg_Ping, payload, PING_PAYLOAD_LEN, frame, sizeof(frame));
+		if (n > 0) SendRaw(frame, n);
+		m_lastPingMs = now;
+	}
+}
+
+// [11/30] 손실 시험: 클라 → 서버 UDP(INPUT 등)를 일부러 버린다
+int ClientNet::CycleTestLoss()
+{
+	const int now = m_udp.testLossPercent.load();
+	const int next = (now == 0) ? 10 : (now == 10) ? 30 : (now == 30) ? 50 : 0;
+	m_udp.testLossPercent.store(next);
+	net::Log("ClientNet", "[시험] UDP 송신 손실 %d%% → %d%% (지금까지 버린 패킷 %u개)", now, next, m_udp.testDropped.load());
+	return next;
+}
+
+// [11/30] 느린 수신자 시험: TCP 받기를 멈추면 서버의 미전송 데이터가 쌓여 상한(8KB) 초과 → 서버가 끊는다
+//   멈춘 동안은 PING 송신·시간 초과 검사도 쉰다 (UpdatePing) → 서버의 PING 시간 초과가 먼저 걸린다
+//   다시 켜면 서버가 닫은 연결을 읽고 NET_DISCONNECTED 로 정리된다
+bool ClientNet::ToggleTestPauseRecv()
+{
+	const bool next = !m_tcp.testPauseRecv.load();
+	m_tcp.testPauseRecv.store(next);
+	net::Log("ClientNet", "[시험] TCP 받기 %s", next ? "멈춤 (느린 수신자)" : "다시 시작");
+	return next;
+}
+
+void ClientNet::MarkDisconnected(const char* reason)
+{
+	if (m_world) m_world->Clear();
+	m_connected = false;
+	m_gameRunning = false;
+	m_hasWelcome = false;
+	m_udpBound = false;
+	m_rejoinAvailable = false;
+	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
 }
 
 void ClientNet::ProcessTcpEvents()
@@ -80,9 +145,21 @@ void ClientNet::ProcessTcpEvents()
 		switch (ev.type) {
 		case NET_CONNECTED:
 			m_connected = true;
+			m_lostByTimeout = false;            // [11/30]
+			m_lastRecvMs = NetNowMs();
+			m_lastPingMs = 0.0;
 			net::Log("ClientNet", "서버 접속됨 (%s:%d)", ev.addr, ev.port);
 			break;
 		case NET_RECEIVED:
+			m_lastRecvMs = NetNowMs();          // [11/30] 어떤 TCP 메시지든 서버가 살아 있다는 뜻
+			if (ev.msgType == msg_Pong) {       // [11/30] 왕복 시간
+				if (ev.len == PING_PAYLOAD_LEN) {
+					std::uint32_t sentMs = 0;
+					std::memcpy(&sentMs, ev.data, sizeof(sentMs));
+					m_rttMs = static_cast<double>(static_cast<std::uint32_t>(m_lastRecvMs) - sentMs);
+				}
+				break;
+			}
 			if (ev.msgType == MSG_SHUTDOWN) {
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
@@ -90,6 +167,7 @@ void ClientNet::ProcessTcpEvents()
 			if (ev.msgType == msg_Welcome) {
 				if (DecodeWelcome(ev.data, ev.len, m_playerId, m_token)) {
 					m_hasWelcome = true;
+					m_rejoinAvailable = false;               // [11/30] 재접속 가능이면 서버가 WELCOME 뒤에 알려 준다
 					m_lastPoseSeq = 0;                       // 새 접속: 서버 seq 다시 처음부터
 					if (m_world) {
 						m_world->Clear();
@@ -123,7 +201,7 @@ void ClientNet::ProcessTcpEvents()
 				}
 
 				const auto playerCount = static_cast<std::uint8_t>(ev.data[playerCountOffset]);
-				if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS ||
+				if (playerCount < 1 || playerCount > BASELINE_MAX_PLAYERS ||   // [11/30] 혼자 플레이 1명
 					ev.len != headerSize + playerRecordSize * playerCount) {
 					net::Log("ClientNet", "Invalid BASELINE payload: length=%d playerCount=%u",
 						ev.len, static_cast<unsigned int>(playerCount));
@@ -171,10 +249,19 @@ void ClientNet::ProcessTcpEvents()
 
 				switch (stateChange->m_Desc)
 				{
+				case state_rejoinable:          // [11/30] 로비에 '재접속' 버튼
+					m_rejoinAvailable = true;
+					net::Log("ClientNet", "GAME_STATE_CHANGE: 재접속 가능");
+					break;
+				case state_rejoin_closed:       // [11/30] 그 판이 끝남
+					m_rejoinAvailable = false;
+					net::Log("ClientNet", "GAME_STATE_CHANGE: 재접속 종료 (판이 끝남)");
+					break;
 				case state_gamestart:
 					if (!m_gameRunning && m_world && m_world->HasRound() && m_gameStartHandler)
 					{
 						m_gameRunning = true;
+						m_rejoinAvailable = false;  // [11/30]
 						net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
 						m_gameStartHandler();
 					}
@@ -227,14 +314,21 @@ void ClientNet::ProcessTcpEvents()
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
-			if (m_world) m_world->Clear();
-			m_connected = false;
-			m_gameRunning = false;
-			m_hasWelcome = false;
-			m_udpBound = false;
-			net::Log("ClientNet", "서버와 연결 끊김");
+			if (m_connected)
+				MarkDisconnected("TCP 연결 종료");   // [11/30] 정리 내용은 시간 초과와 같음
 			break;
 		}
+	}
+
+	// [11/30] 단절 통지 (별도 보관함, 유실 없음)
+	//   서버가 끊기 직전에 보낸 안내(종료·거절 사유·결과)를 먼저 읽도록 수신 큐가 빈 뒤에 처리한다
+	//   보관함을 먼저 꺼내고 큐를 확인: TCP 스레드는 마지막 프레임 → 단절 순서로 넣으므로,
+	//   단절을 꺼냈다면 그 앞의 프레임은 이미 큐에 있다 (비어 있지 않으면 다음 프레임으로 미룸)
+	m_tcp.closeBox.TakeAll(m_pendingClose);
+	if (!m_pendingClose.empty() && m_tcp.recvQueue.Empty()) {
+		m_pendingClose.clear();
+		if (m_connected)
+			MarkDisconnected("TCP 연결 종료");
 	}
 
 }
@@ -575,7 +669,36 @@ bool ClientNet::SendReady(bool ready)
 	if (!m_connected || !m_hasWelcome)
 		return false;
 	MsgReady message{};
-	message.ready = ready ? 1 : 0;
+	message.ready = ready ? READY_ON : READY_CANCEL;
+	return SendFrame(msg_Ready, &message);
+}
+
+// [11/30] ESC 메뉴 '로비로 복귀': 서버에 알리고(탱크는 판이 끝날 때까지 남음) 이 판의 입력 송신을 멈춘다
+bool ClientNet::LeaveRound()
+{
+	m_gameRunning = false;
+	char frame[TCP_MAX_FRAME];
+	const int n = BuildTcpFrame(MSG_LEAVE, nullptr, 0, frame, sizeof(frame));
+	return n > 0 && SendRaw(frame, n);
+}
+
+// [11/30] 재접속: 서버가 지금 월드로 BASELINE 을 보내 주면 기존 흐름(ACK → 시작 통지)으로 판에 들어간다
+bool ClientNet::SendRejoin()
+{
+	if (!m_connected || !m_hasWelcome || !m_udpBound || !m_rejoinAvailable)
+		return false;
+	MsgReady message{};
+	message.ready = READY_REJOIN;
+	return SendFrame(msg_Ready, &message);
+}
+
+// [11/30] 혼자 플레이: 로비를 거치지 않고 서버에 1인 판을 요청 (UDP 연결이 끝난 뒤에만 서버가 받아 준다)
+bool ClientNet::SendSoloStart()
+{
+	if (!m_connected || !m_hasWelcome || !m_udpBound)
+		return false;
+	MsgReady message{};
+	message.ready = READY_SOLO;
 	return SendFrame(msg_Ready, &message);
 }
 

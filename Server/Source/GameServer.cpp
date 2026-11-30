@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <random>
 #include <chrono>
@@ -54,7 +55,7 @@ int GameServer::Run()
 	if (!StartThreads())
 		return 1;
 
-	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [q] 종료");
+	net::Log("GameServer", "서버 실행 중. [s] 세션 조회  [b] 전체 공지  [k] 마지막 접속자 강퇴  [m] 몬스터 목록  [x] 몬스터 전체 처치(시험) [o] 경합 구슬(시험)  [p] 경험치 현황 [l] UDP 손실 시험(0/10/30/50%%) [q] 종료");
 
 	// [11/17] 고정 틱: "다음 틱 예정 시각"까지만 잔다
 	//   예전: 처리 + Sleep(33) → 한 바퀴가 33ms 보다 길고, Sleep 정밀도(15.6ms) 때문에 31~47ms 로 흔들림
@@ -110,9 +111,22 @@ int GameServer::Run()
 			{
 				m_world.LogProgress();                        // [11/17] 레벨·경험치·구슬 현황
 			}
+			else if (key == 'l' || key == 'L')
+			{
+				// [11/30] 손실 시험: 서버 → 클라 UDP(위치·몬스터·보스·탄·방패)를 일부러 버린다. TCP 사건은 그대로
+				const int now = m_udpChannel.testLossPercent.load();
+				const int next = (now == 0) ? 10 : (now == 10) ? 30 : (now == 30) ? 50 : 0;
+				m_udpChannel.testLossPercent.store(next);
+				net::Log("GameServer", "[시험] UDP 송신 손실 %d%% → %d%% (지금까지 버린 패킷 %u개)",
+					now, next, m_udpChannel.testDropped.load());
+			}
 		}
 
 		FlushPendingSends();                // [11/27] 지난 틱에 큐가 가득 차 못 넣은 송신부터 (순서 유지)
+		CheckPingTimeouts();                // [11/30] 응답 없는 연결 정리 (→ NET_DISCONNECTED → 판 참가자면 탱크 유지·재접속 대기)
+
+		// ---- (2-0) [11/30] 단절 통지 먼저 (별도 보관함, 유실 없음. 계획서: 일반 요청보다 먼저 처리) ----
+		ProcessDisconnects();
 
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
 		NetEvent ev;
@@ -120,54 +134,25 @@ int GameServer::Run()
 		while (count < 64 && m_tcpChannel.recvQueue.TryPop(ev))
 		{
 			count++;
+			if (m_closedClientIds.count(ev.clientId))   // [11/30] 이미 단절을 처리한 연결의 남은 사건 (접속 통지 포함) → 버림
+				continue;
 			switch (ev.type)
 			{
 			case NET_CONNECTED:
+				m_lastRecvMs[ev.clientId] = NetNowMs();   // [11/30] PING 시간 초과 기준
 				m_sessionManager.AddSession(ev.clientId);
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
 
 			case NET_RECEIVED:
+				m_lastRecvMs[ev.clientId] = NetNowMs();   // [11/30] 어떤 TCP 메시지든 살아 있다는 뜻
 				HandleTcpPacket(ev);
 				break;
 			
-			case NET_DISCONNECTED:
-			{
-				const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
-				// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
-				const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
-				int playerId = 0;
-				if (m_sessionManager.TryGetPlayerId(ev.clientId, playerId))
-					m_world.RemovePlayer(playerId, m_serverTick);
-
-				m_sessionManager.BeginClosing(ev.clientId);
-				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
-				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
-
-				if (baselineCancelled)
-				{
-					m_roundEnded = true;
-					m_world.Reset();
-					net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
-				}
-				// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
-				else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
-				{
-					m_roundEnded = true;
-					m_world.Reset();
-					m_sessionManager.ReturnToLobby();
-					net::Log("GameServer", "Round cleared: all participants disconnected");
-				}
-
-				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
-				if (m_lastClientId == ev.clientId)
-					m_lastClientId = 0;
-				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
-				// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
-				TryBeginBaseline();
+			case NET_DISCONNECTED:              // [11/30] 이제 closeBox 로 오지만, 혹시 큐로 와도 같은 처리
+				HandleDisconnect(ev);
 				break;
-			}
 			}
 		}
 
@@ -428,6 +413,40 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 	if (events.empty())
 		return;
 
+	std::vector<int> clientIds;
+	clientIds.reserve(targets.size());
+	for (const RoundUdpTarget& target : targets)
+		clientIds.push_back(target.clientId);
+	SendEventFrames(events, clientIds);
+
+	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
+	for (const CombatEvent& e : events)
+	{
+		if (e.kind == CombatEventKind::BossSpawn)
+			net::Log("GameServer", "보스 생성: bossId=%u size=%.2f hp=%.0f/%.0f",
+				e.targetId, e.bossSpawn.size, e.bossSpawn.hp, e.bossSpawn.maxHp);
+		else if (e.kind == CombatEventKind::MonsterKill)
+			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerHit)
+			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerDead)
+			net::Log("GameServer", "사망: playerId=%u", e.targetId);
+		else if (e.kind == CombatEventKind::DropPickup)
+			net::Log("GameServer", "획득: dropId=%u xp=%.0f by playerId=%u", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerXp)
+			net::Log("GameServer", "경험치: playerId=%u xp=%.0f Lv%u", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerHp)       // [11/20]
+			net::Log("GameServer", "HP: playerId=%u hp=%.0f / 최대 %u", e.targetId, e.value, e.sourceId);
+		else if (e.kind == CombatEventKind::PlayerDash)     // [11/20]
+			net::Log("GameServer", "대시 충전: playerId=%u %.0f / %u", e.targetId, e.value, e.sourceId);
+	}
+}
+
+// [11/30] 사건 목록을 프레임 크기(사건 수·바이트)에 맞춰 묶어 보낸다 (BroadcastEvents·재접속 따라잡기 공통)
+void GameServer::SendEventFrames(const std::vector<CombatEvent>& events, const std::vector<int>& clientIds)
+{
+	if (events.empty() || clientIds.empty())
+		return;
 	// 사건 수와 바이트 수를 함께 제한해 BossSpawn의 추가 본문도 프레임 안에 넣는다.
 	for (std::size_t first = 0; first < events.size();)
 	{
@@ -465,30 +484,8 @@ void GameServer::BroadcastEvents(const std::vector<RoundUdpTarget>& targets)
 		if (frameLen <= 0)
 			continue;
 
-		for (const RoundUdpTarget& target : targets)
-			SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
-	}
-
-	// 사건 종류별 개수 로그 (생성·발사가 잦으므로 처치·피격만 매번 출력)
-	for (const CombatEvent& e : events)
-	{
-		if (e.kind == CombatEventKind::BossSpawn)
-			net::Log("GameServer", "보스 생성: bossId=%u size=%.2f hp=%.0f/%.0f",
-				e.targetId, e.bossSpawn.size, e.bossSpawn.hp, e.bossSpawn.maxHp);
-		else if (e.kind == CombatEventKind::MonsterKill)
-			net::Log("GameServer", "처치: monsterId=%u by playerId=%u", e.targetId, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerHit)
-			net::Log("GameServer", "피격: playerId=%u hp=%.0f (monsterId=%u)", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerDead)
-			net::Log("GameServer", "사망: playerId=%u", e.targetId);
-		else if (e.kind == CombatEventKind::DropPickup)
-			net::Log("GameServer", "획득: dropId=%u xp=%.0f by playerId=%u", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerXp)
-			net::Log("GameServer", "경험치: playerId=%u xp=%.0f Lv%u", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerHp)       // [11/20]
-			net::Log("GameServer", "HP: playerId=%u hp=%.0f / 최대 %u", e.targetId, e.value, e.sourceId);
-		else if (e.kind == CombatEventKind::PlayerDash)     // [11/20]
-			net::Log("GameServer", "대시 충전: playerId=%u %.0f / %u", e.targetId, e.value, e.sourceId);
+		for (int clientId : clientIds)
+			SendToClient(m_tcpChannel, clientId, frame, frameLen);
 	}
 }
 
@@ -633,6 +630,10 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 	net::Log("GameServer", "Round ended: result=%s tick=%u",
 		result == state_gameover ? "gameover" : "gameclear", m_serverTick);
 
+	// [11/30] 로비에 나가 있던 참가자(로비로 복귀·재접속 대기)에게 재접속이 끝났음을 알린다
+	for (int clientId : m_sessionManager.GetRejoinableClientIds())
+		SendStateChange(clientId, state_rejoin_closed);
+
 	m_world.Reset();					// 이번 판의 월드 객체와 시스템 상태 정리
 	m_sessionManager.ReturnToLobby();	// 세션을 로비로 복귀시키고 준비 상태 초기화
 	BroadcastLobbyState();				// 초기화된 로비 목록 전송
@@ -715,7 +716,8 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 		return;
 	}
 	req.len = len;
-	memcpy(req.data, data, req.len);
+	if (len > 0 && data != nullptr)                 // [11/30] len 0 = 닫기 요청만
+		memcpy(req.data, data, req.len);
 	req.closeAfterSend = closeAfterSend;
 
 	// [11/27] 큐가 가득 차도 버리지 않는다: TCP 는 사건·결과 통지가 하나라도 빠지면 클라 상태가 어긋난다.
@@ -762,7 +764,11 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 	switch (ev.msgType)
 	{
 	case MSG_LEAVE:
-		net::Log("GameServer", "id %d 나가기 통지", ev.clientId);
+		HandleLeaveRound(ev.clientId);      // [11/30]
+		break;
+
+	case msg_Ping:                          // [11/30] 단절 감지
+		HandlePing(ev);
 		break;
 
 	case msg_Hello:
@@ -799,6 +805,158 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 
 		break;
 	}
+}
+
+// [11/30] ESC 메뉴 '로비로 복귀': 판에서 빠져 로비로. 탱크는 판이 끝날 때까지 그 자리에 남는다 (입력만 비움)
+//   이 사람에게는 더 이상 판의 UDP·사건을 보내지 않는다 (GetRoundUdpTargets 는 InGame 만)
+void GameServer::HandleLeaveRound(int clientId)
+{
+	if (m_roundEnded || !m_sessionManager.DetachFromRound(clientId))
+	{
+		net::Log("GameServer", "로비로 복귀 무시: clientId=%d (진행 중인 판 참가자가 아님)", clientId);
+		return;
+	}
+	int playerId = 0;
+	if (m_sessionManager.TryGetPlayerId(clientId, playerId))
+		m_world.ResetInput(playerId);
+	net::Log("GameServer", "로비로 복귀: clientId=%d playerId=%d (탱크 유지)", clientId, playerId);
+	BroadcastLobbyState();
+	SendStateChange(clientId, state_rejoinable);    // 로비에 '재접속' 버튼
+}
+
+// =============================================================================
+// [11/30] 단절 감지: PING → PONG, PING_TIMEOUT_MS 동안 조용한 연결은 서버가 끊는다
+//   (케이블이 빠지거나 클라가 멈추면 FIN 이 오지 않아 TCP 만으로는 끊김을 모른다)
+// =============================================================================
+void GameServer::HandlePing(NetEvent& ev)
+{
+	if (ev.len != PING_PAYLOAD_LEN)
+		return;
+	char frame[TCP_MAX_FRAME];
+	const int n = BuildTcpFrame(msg_Pong, ev.data, ev.len, frame, sizeof(frame));
+	if (n > 0)
+		SendToClient(m_tcpChannel, ev.clientId, frame, n);
+}
+
+// =============================================================================
+// [11/30] 단절 통지 (계획서: 단절 통지는 유실되지 않도록 별도로 보관, 일반 요청보다 먼저 처리)
+//   TCP 스레드가 소켓을 정리하고 closeBox 에 넣는다 (수신 큐가 가득 차도 빠지지 않음)
+//   메인은 매 틱 수신 큐보다 먼저 꺼내 세션·월드를 정리하고, 큐에 남은 그 연결의 사건은 버린다
+//   (끊기기 직전의 LEAVE·READY 등이 버려질 수 있지만, 끊김 자체가 '로비로 복귀/퇴장'과 같은 처리라 결과가 같다)
+// =============================================================================
+void GameServer::ProcessDisconnects()
+{
+	std::vector<NetEvent> closed;
+	m_tcpChannel.closeBox.TakeAll(closed);
+	for (const NetEvent& ev : closed)
+		HandleDisconnect(ev);
+
+	// 정리 기록은 10초 뒤 지운다 (그때까지 큐에 남은 그 연결의 사건은 다 꺼내졌다: 틱당 64개)
+	const double now = NetNowMs();
+	for (auto it = m_closedClientIds.begin(); it != m_closedClientIds.end();) {
+		if (now - it->second > 10000.0) it = m_closedClientIds.erase(it);
+		else ++it;
+	}
+}
+
+void GameServer::HandleDisconnect(const NetEvent& ev)
+{
+	if (m_closedClientIds.count(ev.clientId))
+		return;                                  // 같은 연결의 단절을 두 번 처리하지 않음
+	m_closedClientIds[ev.clientId] = NetNowMs();
+
+	SessionState state{};
+	if (!m_sessionManager.TryGetState(ev.clientId, state)) {
+		// 접속 통지가 아직 큐 뒤쪽에 있던 연결 (세션이 없음) → 접속 통지도 위에서 버려진다
+		m_lastRecvMs.erase(ev.clientId);
+		m_timeoutKicked.erase(ev.clientId);
+		net::Log("GameServer", "id %d 연결 종료 (세션 생성 전)", ev.clientId);
+		return;
+	}
+
+	const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
+	// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
+	const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
+	int playerId = 0;
+	const bool hasPlayer = m_sessionManager.TryGetPlayerId(ev.clientId, playerId);
+	// [11/30] 진행 중인 판의 참가자: 판이 끝날 때까지 탱크·자리 유지 (같은 닉네임으로 재접속 가능)
+	if (!m_roundEnded && m_sessionManager.DetachOnDisconnect(ev.clientId))
+	{
+		if (hasPlayer)
+			m_world.ResetInput(playerId);
+		net::Log("GameServer", "판 참가자 연결 끊김: clientId=%d playerId=%d (탱크 유지, 재접속 대기)", ev.clientId, playerId);
+	}
+	else if (hasPlayer)
+		m_world.RemovePlayer(playerId, m_serverTick);
+
+	m_sessionManager.BeginClosing(ev.clientId);
+	m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
+	m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
+
+	if (baselineCancelled)
+	{
+		m_roundEnded = true;
+		m_world.Reset();
+		net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
+	}
+	// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
+	else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
+	{
+		m_roundEnded = true;
+		m_world.Reset();
+		m_sessionManager.ReturnToLobby();
+		net::Log("GameServer", "Round cleared: all participants disconnected");
+	}
+
+	m_lastRecvMs.erase(ev.clientId);        // [11/30]
+	m_timeoutKicked.erase(ev.clientId);
+	net::Log("GameServer", "id %d 연결 종료", ev.clientId);
+	if (m_lastClientId == ev.clientId)
+		m_lastClientId = 0;
+	BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
+	// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
+	TryBeginBaseline();
+}
+
+void GameServer::CheckPingTimeouts()
+{
+	const double now = NetNowMs();
+	for (const auto& [clientId, lastMs] : m_lastRecvMs)
+	{
+		if (now - lastMs < PING_TIMEOUT_MS || m_timeoutKicked[clientId])
+			continue;
+		m_timeoutKicked[clientId] = true;
+		net::Log("GameServer", "PING 시간 초과: clientId=%d (%.1f초 동안 응답 없음) → 연결 끊기", clientId, (now - lastMs) / 1000.0);
+		SendToClient(m_tcpChannel, clientId, nullptr, 0, true);   // 보낼 것 없이 닫기 요청 (TCP 스레드가 소켓 정리 → NET_DISCONNECTED)
+	}
+}
+
+// [11/30] GAME_STATE_CHANGE 1개를 한 사람에게
+void GameServer::SendStateChange(int clientId, msgEnum_GameState desc)
+{
+	MsgGameStateChange message{ desc };
+	char payload[TCP_MAX_PAYLOAD];
+	const int payloadLen = TcpCodecEncode(&message, msg_Gamestatechange, payload);
+	if (payloadLen != 1)
+		return;
+	char frame[TCP_MAX_FRAME];
+	const int frameLen = BuildTcpFrame(msg_Gamestatechange, payload, payloadLen, frame, sizeof(frame));
+	if (frameLen > 0)
+		SendToClient(m_tcpChannel, clientId, frame, frameLen);
+}
+
+// [11/30] 재접속: 판은 그대로 두고, 지금 월드(모든 탱크의 현재 위치·HP)로 BASELINE 을 이 사람에게만 보낸다
+//   ACK 가 오면 InGame 으로 바꾸고 시작 통지 + 따라잡기 사건(경험치·증강·구슬·아이템·보스 등)을 보낸다
+void GameServer::TryRejoin(int clientId)
+{
+	const std::uint32_t baselineId = m_nextBaselineId++;
+	if (m_roundEnded || !m_sessionManager.BeginRejoin(clientId, baselineId))
+	{
+		net::Log("GameServer", "재접속 거절: clientId=%d (진행 중인 판 참가자가 아니거나 UDP 미연결)", clientId);
+		return;
+	}
+	net::Log("GameServer", "재접속 BASELINE: clientId=%d baselineId=%u", clientId, baselineId);
+	SendWorldBaseline({ clientId }, baselineId);
 }
 
 void GameServer::HandleUdpPacket(const UdpEvent& uev)
@@ -840,8 +998,20 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	int clientId = 0;
 	if (!m_sessionManager.TryGetClientByUdp(uev.token, ip, port, clientId))
 	{
-		net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u)",
-			addr, ntohs(port), uev.type);
+		// [11/30] 끊긴 클라가 계속 INPUT 을 보내면 1초에 30줄씩 찍혀 다른 로그가 묻혔다 → 같은 주소는 3초에 한 번, 버린 개수와 함께
+		struct DropLog { double lastMs = -1e9; unsigned count = 0; };
+		static std::map<unsigned long long, DropLog> s_dropLogs;
+		const unsigned long long key = (static_cast<unsigned long long>(ip) << 16) | port;
+		DropLog& d = s_dropLogs[key];
+		d.count++;
+		const double now = NetNowMs();
+		if (now - d.lastMs >= 3000.0) {
+			net::Log("GameServer", "UDP 버림: 등록되지 않은 송신자 (%s:%d type=%u, 최근 %u개)",
+				addr, ntohs(port), uev.type, d.count);
+			d.lastMs = now;
+			d.count = 0;
+		}
+		if (s_dropLogs.size() > 256) s_dropLogs.clear();   // 주소가 계속 바뀌어도 무한히 늘지 않게
 		return;
 	}
 
@@ -970,6 +1140,13 @@ void GameServer::HandleHelloMessage(NetEvent& ev)
 		SendToClient(m_tcpChannel, ev.clientId, welcomeFrame, frameLen);
 
 	BroadcastLobbyState();                  // [11/15] 새 참가자 포함 목록을 전원에게
+
+	// [11/30] 끊긴 자리로 돌아온 사람: 로비에 '재접속' 버튼
+	if (m_sessionManager.IsRejoinable(ev.clientId))
+	{
+		net::Log("GameServer", "재접속 가능: clientId=%d playerId=%d name=%s", ev.clientId, identity.playerId, nickname.c_str());
+		SendStateChange(ev.clientId, state_rejoinable);
+	}
 }
 
 void GameServer::HandleReadyMessage(NetEvent& ev)
@@ -1001,7 +1178,19 @@ void GameServer::HandleReadyMessage(NetEvent& ev)
 		return;
 	}
 
-	const bool ready = (readyMessage->ready == 1);
+	// [11/30] 혼자 플레이: 로비를 거치지 않고 이 1명으로 바로 판을 연다
+	if (readyMessage->ready == READY_SOLO)
+	{
+		TryBeginSolo(ev.clientId);
+		return;
+	}
+	if (readyMessage->ready == READY_REJOIN)        // [11/30] 재접속
+	{
+		TryRejoin(ev.clientId);
+		return;
+	}
+
+	const bool ready = (readyMessage->ready == READY_ON);
 
 	if (!m_sessionManager.SetReady(ev.clientId, ready))
 	{
@@ -1033,6 +1222,26 @@ void GameServer::TryBeginBaseline()
 	if (clientIds.empty())
 		return;
 
+	SendBaseline(clientIds, baselineId);
+}
+
+// [11/30] 혼자 플레이: 진행 중인 판이 없으면 요청한 1명으로 참가자를 확정하고 같은 BASELINE 절차를 밟는다
+void GameServer::TryBeginSolo(int clientId)
+{
+	const std::uint32_t baselineId = m_nextBaselineId++;
+	std::vector<int> clientIds = m_sessionManager.BeginSoloBaseline(clientId, baselineId);
+	if (clientIds.empty())
+	{
+		net::Log("GameServer", "혼자 시작 거절: clientId=%d (진행 중인 판 또는 UDP 미연결)", clientId);
+		return;
+	}
+	net::Log("GameServer", "혼자 시작: clientId=%d", clientId);
+	BroadcastLobbyState();
+	SendBaseline(clientIds, baselineId);
+}
+
+void GameServer::SendBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId)
+{
 	// TCP 연결을 구분하는 clientId에서 월드가 사용할 playerId를 조회.
 	std::vector<PlayerId> playerIds;
 	playerIds.reserve(clientIds.size());
@@ -1056,12 +1265,20 @@ void GameServer::TryBeginBaseline()
 
 	// 월드의 플레이어 수가 BASELINE 규약에서 허용하는 범위인지 확인.
 	const auto& tanks = m_world.GetTanks();
-	if (tanks.size() < 2 || tanks.size() > BASELINE_MAX_PLAYERS)
+	if (tanks.size() < 1 || tanks.size() > BASELINE_MAX_PLAYERS)   // [11/30] 혼자 플레이 1명 허용
 	{
 		net::Log("GameServer",
 			"BASELINE 참가 인원 오류: %zu명", tanks.size());
 		return;
 	}
+
+	SendWorldBaseline(clientIds, baselineId);
+}
+
+// [11/30] 현재 월드의 탱크 상태로 BASELINE 을 만들어 보낸다 (새 판 시작·재접속 공통)
+void GameServer::SendWorldBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId)
+{
+	const auto& tanks = m_world.GetTanks();
 
 	// 서버가 실제로 생성한 맵 시드와 플레이어 상태를 메시지에 작성.
 	MsgBaseline baseline{};
@@ -1136,6 +1353,18 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	{
 		net::Log("GameServer",
 			"BASELINE_ACK 디코딩 실패: clientId=%d", ev.clientId);
+		return;
+	}
+
+	// [11/30] 재접속 ACK: 이 사람만 InGame → 시작 통지 → 따라잡기 사건 (같은 TCP 라 이 순서로 도착)
+	if (m_sessionManager.OnRejoinAck(ev.clientId, ack->m_baselineId))
+	{
+		SendStateChange(ev.clientId, state_gamestart);
+		std::vector<CombatEvent> catchUp;
+		m_world.BuildCatchUpEvents(m_serverTick, catchUp);
+		SendEventFrames(catchUp, { ev.clientId });
+		net::Log("GameServer", "재접속 완료: clientId=%d (따라잡기 사건 %zu개)", ev.clientId, catchUp.size());
+		BroadcastLobbyState();
 		return;
 	}
 

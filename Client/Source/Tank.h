@@ -10,7 +10,6 @@
 
 class TankPart;
 struct Model;
-class LocalMonster;
 
 class Tank
 {
@@ -18,18 +17,10 @@ public:
 	// model : data(vertex, face, normal)
 	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera = true);
 	~Tank();
-	// set member from keyboard or mouse
-	void SetIsFront(bool value);
-	void SetIsBack(bool value);
-	void SetIsLeft(bool value);
-	void SetIsRight(bool value);
-	void SetIsJumping(bool value);
-	// update
+	// update ([11/30] 키보드 로컬 이동 삭제: 위치·방향은 서버 값만 따른다)
 	void Update();
 	// 네트워크 모드: 서버가 정한 위치·방향(도, 0도 = +Z)을 목표로 설정. 한 번 부르면 로컬 이동 계산을 멈춘다
 	void SetNetTarget(const glm::vec3& pos, float yawDeg);
-	void SetTransMat();
-	void SetRotateMat();
 	void SetViewRotMat();
 	void SetModelMat();
 	void SetRemaining();
@@ -37,30 +28,20 @@ public:
 	void DrawAllPart(std::string str);
 	// pass center to Monsters
 	glm::vec3 GetCenter();
-	// pass neartest monster to bulletW
-	LocalMonster* GetNearest();
 	glm::mat4 GetModelMat();
 
-	void attack();
-	LocalMonster* NearestMonster();
 	glm::vec3 GetBulletInitLoc();
 
 	// [11/15] 네트워크 전투 표시
-	void SetAimPoint(const glm::vec3& point);   // 포탑이 바라볼 지점 (서버 몬스터). 설정하면 LocalMonster 조준 대신 사용
+	void SetAimPoint(const glm::vec3& point);   // 포탑이 바라볼 지점 (서버 몬스터). 없으면 차체 앞 방향
 	void ClearAimPoint();
 	void PlayRecoil();                          // 발사 반동: 포신이 뒤로 밀렸다가 돌아옴
 	glm::vec3 GetCenter() const { return this->center; }
-	void TakeDamage(float attack);
-	float GetHP() { return this->hp; }
-
-	void Respawn();
-
-	bool CollisionWithStage(float x, float z);
-	void ApplyKnockback();
-	void Frozen();
 	// [11/18] 업그레이드 반영.
 	bool ApplyUpgrade(UpgradeType type);
-	const int* GetUpgradeLevels() const { return upgrades; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
+	const int* GetUpgradeLevels() const { return upgrades; }
+	// [11/30] 재접속: 서버가 알려 준 증강 단계 6개로 덮어쓴다 (PlayerUpgradeLevels)
+	void SetUpgradeLevels(const int levels[6]) { for (int k = 0; k < 6; ++k) upgrades[k] = levels[k]; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
 	// [11/21] 무적돌진 상태효과
 	bool ifStarActive() { return isStared; }
 	void StarEffect(bool apply);
@@ -71,10 +52,6 @@ public:
 	void SetNetFrozen(bool frozen) { this->netFrozen = frozen; }
 
 private:
-	bool isFront, isBack;
-	bool isLeft, isRight;
-	bool isJumping, isOnGround;
-
 	TankPart* bottom; // (bottom->mid->top->barrel)
 	TankPart* mid;
 	TankPart* top;
@@ -91,36 +68,13 @@ private:
 	float viewRotSpeed;
 	glm::mat4 viewRotateMat;
 
-	float maxSpeed;
-	float acceleration;
-	float deceleration;
-	float currentSpeed;
-
-	float rVelocity; // rotation velocity
-	float rRadians; // rotation radians
-
-	float yVelocity;
-	float jumpForce;
-	float gravity;
-
 	float barrelLen;
 
-	LocalMonster* nearest;
-
-	float atk;
-	float hp;
-	bool isDestroyed;
-
-	float width;
-	float depth;
-	
 	bool ifUpgrUI = false;
 	UpgradeType upgradeselection[3]{};
 	int upgrades[6] = { 0, };	// 멀티샷, 회전방패, 대시, 공격력, 체력, 이동속도 순.
 
 	bool isStared;			//색 변경을 위한 효과 적용 여부 확인.
-	bool isFrozen;
-	float frozenTime;
 
 	void SetNetTransMat();      // 현재 → 목표(netPos·netYaw) 차이로 transMat·rotateMat 계산
 

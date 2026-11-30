@@ -133,6 +133,10 @@ void ClientUdpNetwork::DrainSendRequests()
 
 void ClientUdpNetwork::SendOne(const UdpSendRequest& req)
 {
+	if (NetTestShouldDrop(ch->testLossPercent.load())) {  // [11/30] 손실 시험 (클라 F7)
+		ch->testDropped.fetch_add(1);
+		return;
+	}
 	int retval = sendto(sock, req.data, req.len, 0,
 		(struct sockaddr*)&serveraddr, sizeof(serveraddr));
 	if (retval == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)

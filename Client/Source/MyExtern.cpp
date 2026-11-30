@@ -20,11 +20,6 @@ float gTankSize_depth = 20.0f / 10.0f;
 //float gravity = 9.8f;
 
 Tank* myTank = nullptr;
-std::vector<LocalMonster*> myMonsters;
-std::vector<Bullet*> myBullets;
-LocalBoss* myBoss = nullptr;
-Stage* myStage = nullptr;
-std::vector<Ice*> myIces;
 CameraMain* myMainCamera = nullptr;
 
 
@@ -70,21 +65,10 @@ GLuint cubeVAO, cubeVBO, skyboxVAO, skyboxVBO;
 glm::vec3 lightPos = glm::vec3(500.0f, 500.0f, 500.0f);
 glm::vec3 lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
 
-bool gAssembleTime = false;
-bool gAssembleActive = false;
-int gAssembleCount = 0;
-
-float gStageStart = 0.0f;
-float gStageDuration = 10.0f;
-
 GLuint failTexture = 0;
 GLuint titleTexture = 0;
 GLuint clearTexture = 0;
 GLuint lobbyTexture = 0;        // [11/27]
 GLuint uIconTexture = 0;
 
-const int MAX_MONSTERS = 50;        // 최대 몬스터 수
-const float SPAWN_RADIUS_MIN = 60.0f; // 최소 거리
-const float SPAWN_RADIUS_MAX = 120.0f; // 최대 거리 (시야 밖 생성)
-const int SPAWN_CHANCE = 4;  // 프레임당 생성 확률
 const float boss_time = 60.0f; // 보스 등장 시간 (초)

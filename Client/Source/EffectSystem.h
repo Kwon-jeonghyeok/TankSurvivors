@@ -39,6 +39,7 @@ public:
 
 	bool Init();                    // GL 컨텍스트가 만들어진 뒤 한 번 (모델·버퍼 준비)
 	void Clear();                   // 새 판: 진행 중인 연출과 레벨 기록 모두 제거
+	void Release();                 // [11/30] 창을 닫을 때 (GL 컨텍스트가 살아 있을 때) 메시의 GPU 버퍼 해제
 
 	// 이번 프레임에 받은 사건을 연출로 바꾼다 (증강 선택지처럼 UI 가 처리할 사건은 무시)
 	void ApplyEvents(const std::vector<CombatEvent>& events, int localPlayerId, const TankLookup& findTank);
@@ -92,6 +93,7 @@ private:
 		std::vector<MaterialRange> materials;   // 비어 있으면 넘겨 받은 한 색으로
 	};
 	static bool LoadMesh(const char* file, Mesh& mesh);
+	static void ReleaseMesh(Mesh& mesh);   // [11/30]
 	// useMaterials: true 면 모델 재질색, false 면 color 한 색
 	void DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha, bool useMaterials) const;
 

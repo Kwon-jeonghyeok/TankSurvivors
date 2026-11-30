@@ -33,6 +33,8 @@ public:
     bool SetInput(PlayerId playerId, std::uint8_t keyBits, std::uint32_t inputSeq);
     // 입력이 바뀔 때만 로그를 남길 수 있도록 현재 입력을 조회한다. 실패하면 출력 인자를 변경하지 않는다.
     bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
+    // [11/30] 판에서 빠진 플레이어: 탱크는 남기고 입력만 비운다 (제자리 정지, 피해는 계속 받음)
+    void ResetInput(PlayerId playerId);
 
     void LogMonsters() const; // 몬스터 목록을 로그로 찍는다.
 
@@ -63,6 +65,10 @@ public:
     // ---- 결과 통계 (11/27) ----
     // 남아 있는 플레이어마다 PlayerResult 사건을 쌓는다 (GameServer::EndRound 가 결과 통지 직전에 호출 → 같은 TCP 로 먼저 도착)
     void PushResultEvents(std::uint32_t serverTick);
+
+    // ---- 재접속 따라잡기 (11/30) ----
+    // 재접속한 사람에게만 보낼 현재 상태: 판 시간, 플레이어별 경험치·HP·대시·증강·생사·별·선택 대기, 구슬·아이템·보스·케이지
+    void BuildCatchUpEvents(std::uint32_t serverTick, std::vector<CombatEvent>& out) const;
 
 private:
 

@@ -28,8 +28,24 @@ namespace
 
 EffectSystem::~EffectSystem()
 {
-	// 종료 시점에는 GL 컨텍스트가 이미 닫혔을 수 있어 GL 해제는 하지 않는다 (기존 myTank 와 같은 정책)
+	// 종료 시점에는 GL 컨텍스트가 이미 닫혔을 수 있어 GL 해제는 하지 않는다 → [11/30] 창을 닫을 때 Release()
 	// [11/24] CPU 쪽 정점은 LoadMesh 에서 GPU 에 올린 뒤 바로 해제하므로 여기서 지울 것이 없다
+}
+
+// [11/30] 창을 닫을 때 (ClientApp::OnClose, GL 컨텍스트가 살아 있을 때)
+void EffectSystem::Release()
+{
+	Clear();
+	ReleaseMesh(m_shellMesh);
+	ReleaseMesh(m_particleMesh);
+}
+
+void EffectSystem::ReleaseMesh(Mesh& mesh)
+{
+	if (mesh.vao) glDeleteVertexArrays(1, &mesh.vao);
+	const GLuint buffers[] = { mesh.positionVbo, mesh.normalVbo, mesh.ebo };
+	glDeleteBuffers(3, buffers);            // 0 은 무시된다
+	mesh = Mesh{};
 }
 
 // [11/24] OBJ 하나를 GPU 에 올리고 같은 이름의 재질색(.materials.json)을 읽는다

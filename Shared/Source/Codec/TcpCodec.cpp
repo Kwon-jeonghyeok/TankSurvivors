@@ -42,7 +42,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 			MsgReady* pDataDerived = static_cast<MsgReady*>(pData);
 			std::uint16_t m_Size = 1;
 
-			if (pDataDerived->ready > 1)
+			if (pDataDerived->ready > READY_MAX)      // [11/30] 2 = 혼자 시작
 				return 0;
 
 			resultStr.resize(m_Size);
@@ -60,7 +60,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 				return 0;
 
 			int nPlayer = pDataDerived->m_playerCount;
-			if (nPlayer < 2 || nPlayer > BASELINE_MAX_PLAYERS)
+			if (nPlayer < 1 || nPlayer > BASELINE_MAX_PLAYERS)   // [11/30] 혼자 플레이 1명 허용
 				return 0;
 
 			//baselineId + terrainSeed + startServerTick + playerCount : 13byte
@@ -265,7 +265,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 	//std::cin.read(pInput, 512);
 	std::string InputStr = std::string(pInput, 512);
 	if (pOutput != nullptr) delete pOutput;
-	pOutput = new MsgGeneral;
+	pOutput = nullptr;      // [11/30] 예전: 여기서 new MsgGeneral 을 만든 뒤 아래 case 가 덮어써서 디코드마다 8바이트 누수
 	try
 	{
 		switch (type)
@@ -298,7 +298,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 
 			std::memcpy(&(downCastMain->ready), &InputStr[0], 1);
 
-			if (downCastMain->ready > 1)
+			if (downCastMain->ready > READY_MAX)      // [11/30]
 				return false;
 
 			return true;
@@ -309,7 +309,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			std::uint8_t playerCount;
 			std::memcpy(&playerCount, &InputStr[BASELINE_HEADER_SIZE - 1], 1);
 
-			if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS)
+			if (playerCount < 1 || playerCount > BASELINE_MAX_PLAYERS)   // [11/30]
 				return false;
 
 			pOutput = new MsgBaseline();

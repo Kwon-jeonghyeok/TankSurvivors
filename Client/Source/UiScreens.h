@@ -23,6 +23,10 @@ enum UiButtonId : int
 	UI_BTN_PLAY_SOLO,           // 작전 준비: 혼자 플레이
 	UI_BTN_BACK,                // 작전 준비·조작 안내: 뒤로
 	UI_BTN_LOBBY_READY,         // 로비: 준비 / 준비 취소 (R·Enter 와 같은 동작)
+	UI_BTN_MENU_RESUME,         // [11/30] 전투 ESC 메뉴: 게임 재개
+	UI_BTN_MENU_LOBBY,          // [11/30] 전투 ESC 메뉴: 로비로 복귀
+	UI_BTN_MENU_QUIT,           // [11/30] 전투 ESC 메뉴: 게임 종료
+	UI_BTN_LOBBY_REJOIN,        // [11/30] 로비: 진행 중인 판에 재접속
 };
 
 // 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
@@ -33,6 +37,9 @@ enum class UiNotice
 	NeedNickname,       // 닉네임이 비어 있음
 	Disconnected,       // 로비에서 연결이 끊김 (인원 초과·버전 불일치·서버 종료)
 	UdpNotReady,        // 로비: UDP 연결 전이라 준비할 수 없음
+	SoloStarting,       // [11/30] 혼자 플레이: 서버 접속·UDP 연결 후 1인 판 요청 중
+	LeftRound,          // [11/30] 전투 중 로비로 복귀함 (탱크는 판이 끝날 때까지 남음)
+	TimedOut,           // [11/30] 서버 응답 없음 (PING 시간 초과) → 다시 실행해 같은 닉네임으로 재접속
 };
 
 // ---- 결과 화면 (클리어·실패 공통) ----
@@ -98,5 +105,12 @@ struct UiLobbyView
 	bool        myReady = false;
 	std::string server;
 	UiNotice    notice = UiNotice::None;
+	bool        rejoin = false;       // [11/30] 진행 중인 판에 재접속 가능 → 큰 버튼이 '재접속'
 };
 void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH);
+
+// ---- 전투 ESC 메뉴 (11/30) : 전투 화면 위에 겹쳐 그린다. 메뉴를 열어도 서버 판은 계속 진행 ----
+void UiDrawPauseMenu(int scrW, int scrH);
+
+// ---- [11/30] 통신 상태 표시 (오른쪽 위): PING 왕복 시간 + 손실·느린 수신자 시험 중이면 빨간 글씨 ----
+void UiDrawNetBadge(const std::wstring& text, bool warn, int scrW, int scrH);

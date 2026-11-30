@@ -134,11 +134,14 @@ enum class CombatEventKind : std::uint8_t
 		// ---- [11/24] 빙결 표시 (권정혁) ----
 	PlayerFreeze,       // targetType=Player, target=playerId, source=얼음탄을 쏜 보스 ID, value=빙결 시간(초), pos=탱크 위치
 		// ---- [11/27] 결과 통계 (권정혁) : 판이 끝날 때 GAME_STATE_CHANGE(결과) 바로 앞에 플레이어마다 1개 ----
-	PlayerResult        // targetType=Player, target=playerId, value=판 진행 시간(초), playerResult=처치·경험치·레벨 등
+	PlayerResult,       // targetType=Player, target=playerId, value=판 진행 시간(초), playerResult=처치·경험치·레벨 등
+		// ---- [11/30] 재접속 따라잡기 (권정혁) : 다시 들어온 사람에게만, 게임 시작 통지 바로 뒤에 ----
+	RoundClock,         // value=판 진행 시간(초) → 클라 타이머·하늘·보스 시간 맞춤
+	PlayerUpgradeLevels // targetType=Player, target=playerId, value=증강 단계 6개 (단계마다 3비트, 멀티샷이 가장 낮은 자리)
 };
 
 // [11/20] 코덱이 받는 마지막 사건 종류. 사건 종류를 끝에 추가하면 이것도 같이 바꾼다 (EventCodec 의 "모르는 종류" 검사)
-constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerResult;   // [11/27]
+constexpr CombatEventKind COMBAT_EVENT_KIND_LAST = CombatEventKind::PlayerUpgradeLevels;   // [11/30]
 
 // BossSpawn에만 덧붙이는 생성 정보. 기본 사건의 ID·틱·위치와 함께 사용한다.
 struct BossSpawnData

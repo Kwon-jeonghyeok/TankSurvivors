@@ -7,12 +7,7 @@
 #include <gl/glm/glm.hpp>
 
 
-class Bullet;
-class LocalMonster;
 class Tank;
-class LocalBoss;
-class Stage;
-class Ice;
 class CameraMain;
 
 extern bool gIsRunning;
@@ -33,11 +28,6 @@ extern float gTankSize_depth;
 //extern float gravity;
 
 extern Tank* myTank;
-extern std::vector<LocalMonster*> myMonsters;
-extern std::vector<Bullet*> myBullets;
-extern LocalBoss* myBoss;
-extern Stage* myStage;
-extern std::vector<Ice*> myIces;
 extern CameraMain* myMainCamera;
 
 
@@ -90,13 +80,6 @@ extern glm::vec3 lightPos;
 extern glm::vec3 lightColor;
 
 
-extern bool gAssembleTime;
-extern bool gAssembleActive;
-extern int gAssembleCount;
-
-extern float gStageStart;
-extern float gStageDuration;
-
 //TODO: 삭제
 // [UI 시스템 추가]
 //enum GameState {
@@ -116,8 +99,4 @@ extern GLuint clearTexture;
 extern GLuint lobbyTexture;     // [11/27] 로비 배경 (시안 02_lobby)
 extern GLuint uIconTexture;		//증강 아이콘들
 
-extern const int MAX_MONSTERS;
-extern const float SPAWN_RADIUS_MIN;
-extern const float SPAWN_RADIUS_MAX;
-extern const int SPAWN_CHANCE;
 extern const float boss_time;
