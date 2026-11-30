@@ -26,6 +26,7 @@ enum UiButtonId : int
 	UI_BTN_MENU_RESUME,         // [11/30] 전투 ESC 메뉴: 게임 재개
 	UI_BTN_MENU_LOBBY,          // [11/30] 전투 ESC 메뉴: 로비로 복귀
 	UI_BTN_MENU_QUIT,           // [11/30] 전투 ESC 메뉴: 게임 종료
+	UI_BTN_LOBBY_REJOIN,        // [11/30] 로비: 진행 중인 판에 재접속
 };
 
 // 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
@@ -103,6 +104,7 @@ struct UiLobbyView
 	bool        myReady = false;
 	std::string server;
 	UiNotice    notice = UiNotice::None;
+	bool        rejoin = false;       // [11/30] 진행 중인 판에 재접속 가능 → 큰 버튼이 '재접속'
 };
 void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH);
 

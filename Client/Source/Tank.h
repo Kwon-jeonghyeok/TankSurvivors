@@ -39,7 +39,9 @@ public:
 	glm::vec3 GetCenter() const { return this->center; }
 	// [11/18] 업그레이드 반영.
 	bool ApplyUpgrade(UpgradeType type);
-	const int* GetUpgradeLevels() const { return upgrades; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
+	const int* GetUpgradeLevels() const { return upgrades; }
+	// [11/30] 재접속: 서버가 알려 준 증강 단계 6개로 덮어쓴다 (PlayerUpgradeLevels)
+	void SetUpgradeLevels(const int levels[6]) { for (int k = 0; k < 6; ++k) upgrades[k] = levels[k]; }   // [11/20] 증강 단계 6개 (스탯 패널 표시용, 순서는 upgrades 와 같음)
 	// [11/21] 무적돌진 상태효과
 	bool ifStarActive() { return isStared; }
 	void StarEffect(bool apply);

@@ -197,6 +197,121 @@ void ServerWorld::CollectRoundStats(std::size_t firstEvent)
     }
 }
 
+// =============================================================================
+// [11/30] 재접속 따라잡기
+//   - BASELINE 에는 위치·HP 만 있다. 판 도중에 들어온 클라가 모르는 "지금 상태"를 사건 형식으로 다시 만든다
+//   - 몬스터·탄·방패는 UDP 상태로 곧 채워지므로 보내지 않는다
+// =============================================================================
+void ServerWorld::BuildCatchUpEvents(std::uint32_t serverTick, std::vector<CombatEvent>& out) const
+{
+    auto make = [serverTick](CombatEventKind kind, EntityType type, std::uint32_t targetId,
+        const std::array<float, 3>& pos)
+    {
+        CombatEvent e{};
+        e.kind = kind;
+        e.targetType = static_cast<std::uint8_t>(type);
+        e.serverTick = serverTick;
+        e.targetId = targetId;
+        for (int k = 0; k < 3; ++k)
+            e.pos[k] = pos[k];
+        return e;
+    };
+
+    // 판 진행 시간 (클라 타이머·하늘색·보스 시간)
+    CombatEvent clock{};
+    clock.kind = CombatEventKind::RoundClock;
+    clock.serverTick = serverTick;
+    clock.value = (m_roundFirstTick != 0 && serverTick >= m_roundFirstTick)
+        ? static_cast<float>(serverTick - m_roundFirstTick) / static_cast<float>(GAME_TICK_HZ) : 0.0f;
+    out.push_back(clock);
+
+    for (const Tank& tank : m_tanks)
+    {
+        const PlayerState& s = tank.GetState();
+        const std::uint32_t id = static_cast<std::uint32_t>(s.playerId);
+
+        CombatEvent xp = make(CombatEventKind::PlayerXp, EntityType::Player, id, s.pos);
+        xp.sourceId = static_cast<std::uint32_t>(s.level);
+        xp.value = static_cast<float>(s.xp);
+        out.push_back(xp);
+
+        CombatEvent hp = make(CombatEventKind::PlayerHp, EntityType::Player, id, s.pos);
+        hp.value = tank.GetHp();
+        hp.sourceId = static_cast<std::uint32_t>(tank.GetMaxHp() + 0.5f);
+        out.push_back(hp);
+
+        CombatEvent dash = make(CombatEventKind::PlayerDash, EntityType::Player, id, s.pos);
+        dash.value = static_cast<float>(tank.GetDashState().charges);
+        dash.sourceId = static_cast<std::uint32_t>(tank.GetMaxDashCharges());
+        out.push_back(dash);
+
+        // 증강 단계 6개: 단계마다 3비트 (0~4)
+        std::uint32_t packed = 0;
+        for (int k = 0; k < 6; ++k)
+            packed |= static_cast<std::uint32_t>(std::clamp(s.upgrades[k], 0, 7)) << (3 * k);
+        CombatEvent up = make(CombatEventKind::PlayerUpgradeLevels, EntityType::Player, id, s.pos);
+        up.value = static_cast<float>(packed);
+        out.push_back(up);
+
+        if (!tank.IsAlive())
+            out.push_back(make(CombatEventKind::PlayerDead, EntityType::Player, id, s.pos));
+
+        if (tank.GetStarDuration() > 0.0f)
+        {
+            CombatEvent star = make(CombatEventKind::PlayerBuff, EntityType::Player, id, s.pos);
+            star.value = tank.GetStarDuration();
+            out.push_back(star);
+        }
+
+        if (s.WaitSelection)                            // 증강 선택을 기다리는 중이면 선택지를 다시
+        {
+            CombatEvent sel = make(CombatEventKind::PlayerSelection, EntityType::Player, id, s.pos);
+            sel.sourceId = id;
+            sel.value = static_cast<float>(
+                static_cast<std::uint32_t>(s.lastUpgradeLevel) * 512 +
+                static_cast<std::uint32_t>(s.UList[0]) * 64 +
+                static_cast<std::uint32_t>(s.UList[1]) * 8 +
+                static_cast<std::uint32_t>(s.UList[2]));
+            out.push_back(sel);
+        }
+    }
+
+    for (const XpDrop& drop : m_pickupSystem.GetDrops())
+    {
+        CombatEvent e = make(CombatEventKind::DropSpawn, EntityType::Drop, drop.dropId, drop.pos);
+        e.value = static_cast<float>(drop.xp);
+        out.push_back(e);
+    }
+
+    for (const ItemDrop& item : m_itemSystem.GetItems())
+    {
+        CombatEvent e = make(CombatEventKind::ItemSpawn, EntityType::Item, item.itemid, item.pos);
+        e.value = static_cast<float>(item.type);
+        out.push_back(e);
+    }
+
+    if (m_boss && m_boss->IsAlive())
+    {
+        const BossState& b = m_boss->GetState();
+        CombatEvent e = make(CombatEventKind::BossSpawn, EntityType::Boss, b.bossId, b.pos);
+        e.bossSpawn.size = b.size;
+        e.bossSpawn.hp = b.hp;
+        e.bossSpawn.maxHp = b.maxHp;
+        out.push_back(e);
+    }
+
+    if (const auto* cage = m_combatSystem.GetCage())
+    {
+        CombatEvent e = make(CombatEventKind::CageSpawn, EntityType::Cage, cage->cageId, cage->center);
+        e.sourceId = cage->ownerBossId;
+        e.value = cage->remainingSeconds;
+        e.cageSpawn.targetPlayerId = static_cast<std::uint32_t>(cage->targetPlayerId);
+        for (int k = 0; k < 3; ++k)
+            e.cageSpawn.size[k] = cage->size[k];
+        out.push_back(e);
+    }
+}
+
 void ServerWorld::PushResultEvents(std::uint32_t serverTick)
 {
     const float seconds = (m_roundFirstTick != 0 && serverTick >= m_roundFirstTick)

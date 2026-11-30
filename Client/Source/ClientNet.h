@@ -36,6 +36,8 @@ public:
 	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소 (기존 r 시험 키)
 	bool SendSoloStart();                                               // [11/30] 혼자 플레이: 서버에 1인 판 시작 요청 (READY_SOLO)
 	bool LeaveRound();                                                  // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE). 입력 송신·결과 수신을 멈춘다
+	bool SendRejoin();                                                  // [11/30] 재접속: 진행 중인 판의 내 탱크로 (READY_REJOIN)
+	bool CanRejoin() const { return m_rejoinAvailable; }                // [11/30] 서버가 재접속 가능을 알림 (state_rejoinable)
 	bool HasWelcome() const { return m_hasWelcome; }
 	bool IsUdpBound() const { return m_udpBound; }
 	int  GetPlayerId() const { return m_playerId; }
@@ -66,6 +68,7 @@ private:
 	int           m_playerId = 0;                // WELCOME 으로 받은 플레이어 ID
 	bool          m_hasWelcome = false;          // WELCOME 받음 → BIND 시작
 	bool          m_udpBound = false;            // UDP_BIND_ACK 받음 → UDP 사용 가능
+	bool          m_rejoinAvailable = false;     // [11/30] 진행 중인 판에 재접속 가능 (로비 '재접속' 버튼)
 	unsigned long long m_lastBindTick = 0;       // 마지막으로 BIND 를 보낸 시각
 	int           m_bindTries = 0;               // BIND 보낸 횟수
 	double m_lastInputTick = 0.0;               // 마지막 INPUT 송신 시각 ([11/17] NetNowMs)

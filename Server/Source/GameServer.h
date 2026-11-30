@@ -58,6 +58,12 @@ private:
 	void HandleUpgradeSelectMessage(NetEvent& ev);
 	void HandleLeaveRound(int clientId);            // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE): 탱크는 남기고 로비로
 
+	// ---- [11/30] 재접속 ----
+	void TryRejoin(int clientId);                   // READY_REJOIN: 지금 월드로 BASELINE 을 그 사람에게만
+	void SendWorldBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId);   // 현재 월드의 탱크로 BASELINE 작성·전송
+	void SendStateChange(int clientId, msgEnum_GameState desc);                             // GAME_STATE_CHANGE 1개
+	void SendEventFrames(const std::vector<CombatEvent>& events, const std::vector<int>& clientIds);   // 사건을 프레임 크기에 맞춰 묶어 전송
+
 	// 통신 공유 공간 (계획서: ServerChannels). 기존 코드는 아래 두 별칭으로 그대로 접근한다
 	NetChannels	m_channels;
 	TcpChannel&	m_tcpChannel = m_channels.tcp;

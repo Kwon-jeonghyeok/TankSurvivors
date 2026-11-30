@@ -612,10 +612,13 @@ void UiDrawLobby(GLuint background, const UiLobbyView& v, int scrW, int scrH)
 		DisabledButton(button, L"접속 중...", 50);
 	else if (!v.myReady && !v.udpBound)
 		DisabledButton(button, L"UDP 연결 중...", 50);
+	else if (v.rejoin)                                   // [11/30] 진행 중인 판으로 돌아가기
+		DrawPrimaryButton(UI_BTN_LOBBY_REJOIN, button, L"\u00BB  재접속", 60);
 	else
 		DrawPrimaryButton(UI_BTN_LOBBY_READY, button, v.myReady ? L"준비 취소" : L"\u00BB  출격 준비", 60);
 
 	const wchar_t* hint = (v.notice != UiNotice::None) ? NoticeText(v.notice)
+		: v.rejoin ? L"진행 중인 판이 있어요. 재접속하면 원래 탱크로 돌아가요.      R / Enter : 재접속"
 		: L"2~3명이 모두 준비하면 출격합니다      R / Enter : 준비 전환      Esc : 종료";
 	UiText(UI_W * 0.5f, 1034, hint, 22,
 		v.notice != UiNotice::None ? glm::vec4(1.0f, 0.55f, 0.35f, 1) : glm::vec4(1, 1, 1, 0.75f), UiAlign::Center, UiFont::Bold);

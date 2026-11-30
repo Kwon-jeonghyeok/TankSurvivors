@@ -66,6 +66,10 @@ public:
     // 남아 있는 플레이어마다 PlayerResult 사건을 쌓는다 (GameServer::EndRound 가 결과 통지 직전에 호출 → 같은 TCP 로 먼저 도착)
     void PushResultEvents(std::uint32_t serverTick);
 
+    // ---- 재접속 따라잡기 (11/30) ----
+    // 재접속한 사람에게만 보낼 현재 상태: 판 시간, 플레이어별 경험치·HP·대시·증강·생사·별·선택 대기, 구슬·아이템·보스·케이지
+    void BuildCatchUpEvents(std::uint32_t serverTick, std::vector<CombatEvent>& out) const;
+
 private:
 
 

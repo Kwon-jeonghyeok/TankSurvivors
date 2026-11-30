@@ -247,6 +247,7 @@ void ClientApp::DrawLobby()
 	view.udpBound = m_net.IsUdpBound();
 	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
 	view.notice = m_notice;
+	view.rejoin = m_net.CanRejoin();        // [11/30] 큰 버튼이 '재접속'
 	UiDrawLobby(lobbyTexture, view, SCR_WIDTH, SCR_HEIGHT);
 
 	glutSwapBuffers();
@@ -460,6 +461,16 @@ void ClientApp::ToggleReady()
 {
 	if (!m_net.HasWelcome())
 		return;
+	// [11/30] 진행 중인 판에 재접속할 수 있으면 같은 버튼·키가 '재접속'
+	if (m_net.CanRejoin()) {
+		if (!m_net.IsUdpBound()) {
+			m_notice = UiNotice::UdpNotReady;
+			return;
+		}
+		m_net.SendRejoin();
+		m_notice = UiNotice::None;
+		return;
+	}
 	bool myReady = false;
 	for (const LobbyPlayerInfo& p : m_world.GetLobby())
 		if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
@@ -548,9 +559,11 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 	}
 	// [11/27] 로비: 큰 준비 버튼 (R·Enter 와 같은 동작)
 	if (m_currentScene == SceneState::Lobby) {
-		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN &&
-			UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT) == UI_BTN_LOBBY_READY)
-			ToggleReady();
+		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
+			const int hit = UiHitTest(x, y, SCR_WIDTH, SCR_HEIGHT);
+			if (hit == UI_BTN_LOBBY_READY || hit == UI_BTN_LOBBY_REJOIN)   // [11/30] 재접속도 같은 함수
+				ToggleReady();
+		}
 		glutPostRedisplay();
 		return;
 	}
@@ -843,6 +856,20 @@ void ClientApp::ProcessCombatEvents()
 	for (const CombatEvent& e : events) {
 		if (e.kind == CombatEventKind::PlayerSelection || e.kind == CombatEventKind::PlayerUpgrade)
 			HandleUpgradeEvent(e);
+		// [11/30] 재접속 따라잡기: 판 진행 시간에 타이머를 맞추고, 내 증강 단계를 서버 값으로
+		else if (e.kind == CombatEventKind::RoundClock) {
+			const float now = static_cast<float>(glutGet(GLUT_ELAPSED_TIME)) / 1000.0f;
+			gameStartTime = now - e.value;
+			m_inGameTime = e.value;
+		}
+		else if (e.kind == CombatEventKind::PlayerUpgradeLevels &&
+			static_cast<int>(e.targetId) == m_world.GetLocalPlayerId() && myTank) {
+			const std::uint32_t packed = static_cast<std::uint32_t>(e.value);
+			int levels[6];
+			for (int k = 0; k < 6; ++k)
+				levels[k] = static_cast<int>((packed >> (3 * k)) & 7u);
+			myTank->SetUpgradeLevels(levels);
+		}
 	}
 
 	m_effects.Update(gDeltaTime, m_world);

@@ -27,7 +27,7 @@
 
 // 현재 코드가 사용하는 통신 규약 버전
 // BASELINE의 전송 형식이 바뀌어 버전도 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 3;   // [11/30] READY 값 2(혼자 시작) 추가, BASELINE 1명 허용
+inline constexpr std::uint8_t PROTOCOL_VERSION = 4;   // [11/30] 혼자 시작·재접속(READY 2·3, 판 상태 4·5, 따라잡기 사건)
 
 enum MessageType : std::uint16_t
 {
@@ -122,7 +122,8 @@ public:
 inline constexpr std::uint8_t READY_CANCEL = 0;   // 준비 취소
 inline constexpr std::uint8_t READY_ON     = 1;   // 준비 완료 (2~3명 전원 준비 시 출격)
 inline constexpr std::uint8_t READY_SOLO   = 2;   // 혼자 시작: 보낸 사람 1명으로 바로 판을 연다
-inline constexpr std::uint8_t READY_MAX    = READY_SOLO;
+inline constexpr std::uint8_t READY_REJOIN = 3;   // [11/30] 재접속: 진행 중인 판의 내 탱크로 돌아간다
+inline constexpr std::uint8_t READY_MAX    = READY_REJOIN;
 
 struct MsgReady : public MsgGameEvent
 {
@@ -157,7 +158,9 @@ enum msgEnum_GameState : std::uint8_t
 	state_null,
 	state_gamestart,
 	state_gameover,
-	state_gameclear
+	state_gameclear,
+	state_rejoinable,		// [11/30] 서버→클라: 진행 중인 판에 재접속할 수 있음 (로비 '재접속' 버튼)
+	state_rejoin_closed		// [11/30] 서버→클라: 그 판이 끝나 재접속할 수 없음
 };
 
 class MsgGameStateChange : public MsgGameEvent

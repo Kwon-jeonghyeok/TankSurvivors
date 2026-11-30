@@ -80,6 +80,14 @@ public:
 	// [11/30] 로비로 복귀(ESC 메뉴): 진행 중인 판의 InGame 참가자를 로비로 돌린다. 판 참가자 목록에는 남는다(탱크 유지)
 	bool DetachFromRound(int clientId);
 
+	// ---- [11/30] 재접속 (판이 끝날 때까지 자리 유지, 닉네임으로 확인) ----
+	// 판 진행 중 연결이 끊긴 참가자의 자리를 남긴다. true 면 탱크를 지우지 말고 입력만 비운다
+	bool DetachOnDisconnect(int clientId);
+	bool IsRejoinable(int clientId) const;                  // 판 참가자인데 지금 로비에 있음 (로비로 복귀·재접속 HELLO)
+	std::vector<int> GetRejoinableClientIds() const;
+	bool BeginRejoin(int clientId, std::uint32_t baselineId);   // 재접속 BASELINE 전송 직전
+	bool OnRejoinAck(int clientId, std::uint32_t baselineId);   // 그 ACK 이면 InGame 으로 (true)
+
 	// 단절·퇴장 통지를 먼저 처리해 Closing으로 전환하고 이후 게임 요청을 차단한다.
 	// true면 메인이 채널 정리를 요청한다. 중복 통지에는 다시 요청하지 않는다.
 	bool BeginClosing(int clientId);
@@ -95,4 +103,12 @@ private:
 	bool					m_roundStarted = false;	// [11/30] 전원 ACK 로 판이 시작됨 (이후 퇴장은 BASELINE 취소가 아님)	// 이번 판 참가자 목록이 있을 때만 유효
 
 	int						m_nextPlayerId = 1;	// 다음에 발급할 플레이어 ID
+
+	// [11/30] 연결이 끊긴 판 참가자의 자리 (같은 닉네임으로 HELLO 하면 같은 playerId 로 돌려준다)
+	struct DetachedSeat
+	{
+		int         playerId = 0;
+		std::string nickname;
+	};
+	std::vector<DetachedSeat> m_detachedSeats;
 };

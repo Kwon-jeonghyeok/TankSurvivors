@@ -42,7 +42,8 @@ private:
 	std::uint32_t m_udpIp = 0;
 	std::uint16_t m_udpPort = 0;
 
-	bool m_baselineAcked = false;	// 새 초기 월드를 보낼 때 false로 초기화
+	bool m_baselineAcked = false;
+	std::uint32_t m_rejoinBaselineId = 0;	// [11/30] 재접속용 BASELINE 을 보낸 뒤 ACK 대기 (0 = 없음)	// 새 초기 월드를 보낼 때 false로 초기화
 
 	// Closing에서 각 채널의 정리 완료 통지를 기다린다.
 	bool m_tcpCleanupPending = false;

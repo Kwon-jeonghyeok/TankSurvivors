@@ -36,9 +36,41 @@ HelloResult SessionManager::HandleHello(int clientId, std::uint8_t version, cons
     if (nickname.empty())
         return HelloResult::InvalidName;
 
+    // [11/30] 진행 중인 판에 같은 닉네임이 이미 접속해 있으면 거절 (남의 자리로 들어가지 않게)
+    if (m_roundStarted)
+    {
+        for (int roundClientId : m_roundClientIds)
+        {
+            auto other = m_sessions.find(roundClientId);
+            if (other != m_sessions.end() && other->first != clientId &&
+                other->second.m_playerName == nickname)
+                return HelloResult::InvalidName;
+        }
+    }
+
+    // [11/30] 재접속: 끊긴 자리와 닉네임이 같으면 인원 검사 없이 같은 playerId 로 판 참가자에 다시 넣는다
+    for (auto seat = m_detachedSeats.begin(); seat != m_detachedSeats.end(); ++seat)
+    {
+        if (seat->nickname != nickname)
+            continue;
+        std::uint64_t rejoinToken = 0;
+        if (!TryGenerateToken(rejoinToken))
+            return HelloResult::InternalError;
+        session.m_identity.playerId = seat->playerId;
+        session.m_identity.token = rejoinToken;
+        session.m_hasIdentity = true;
+        session.m_playerName = nickname;
+        session.m_state = SessionState::Lobby;
+        session.m_ready = false;
+        session.m_rejoinBaselineId = 0;
+        m_roundClientIds.push_back(clientId);
+        m_detachedSeats.erase(seat);
+        return HelloResult::Accepted;
+    }
+
     // 인원 초과 검사
     constexpr int MAX_PLAYERS = 3;
-    int participantCount = 0;
+    int participantCount = static_cast<int>(m_detachedSeats.size());   // [11/30] 끊긴 자리도 판이 끝날 때까지 차지
 
     for (const auto& entry : m_sessions)
     {
@@ -474,6 +506,9 @@ void SessionManager::ReturnToLobby()
     m_roundClientIds.clear();
     m_baselineId = 0;
     m_roundStarted = false;                             // [11/30]
+    m_detachedSeats.clear();                            // [11/30] 판이 끝나면 재접속 자리도 사라진다
+    for (auto& entry : m_sessions)
+        entry.second.m_rejoinBaselineId = 0;
 }
 
 // [11/30] 로비로 복귀: InGame → Lobby. 판 참가자 목록(m_roundClientIds)에는 남겨 두어 판이 끝날 때까지 탱크를 유지한다
@@ -491,6 +526,70 @@ bool SessionManager::DetachFromRound(int clientId)
     session.m_state = SessionState::Lobby;
     session.m_ready = false;
     session.m_baselineAcked = false;
+    session.m_rejoinBaselineId = 0;
+    return true;
+}
+
+// =============================================================================
+// [11/30] 재접속
+// =============================================================================
+bool SessionManager::DetachOnDisconnect(int clientId)
+{
+    if (!m_roundStarted)
+        return false;
+    auto pos = std::find(m_roundClientIds.begin(), m_roundClientIds.end(), clientId);
+    if (pos == m_roundClientIds.end())
+        return false;
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end() || !it->second.m_hasIdentity ||
+        (it->second.m_state != SessionState::InGame && it->second.m_state != SessionState::Lobby))
+        return false;
+
+    m_detachedSeats.push_back({ it->second.m_identity.playerId, it->second.m_playerName });
+    m_roundClientIds.erase(pos);                        // 연결된 참가자 목록에서만 뺀다 (탱크·자리는 유지)
+    return true;
+}
+
+bool SessionManager::IsRejoinable(int clientId) const
+{
+    if (!m_roundStarted ||
+        std::find(m_roundClientIds.begin(), m_roundClientIds.end(), clientId) == m_roundClientIds.end())
+        return false;
+    auto it = m_sessions.find(clientId);
+    return it != m_sessions.end() && it->second.m_state == SessionState::Lobby;
+}
+
+std::vector<int> SessionManager::GetRejoinableClientIds() const
+{
+    std::vector<int> out;
+    for (int clientId : m_roundClientIds)
+        if (IsRejoinable(clientId))
+            out.push_back(clientId);
+    return out;
+}
+
+bool SessionManager::BeginRejoin(int clientId, std::uint32_t baselineId)
+{
+    if (!IsRejoinable(clientId))
+        return false;
+    Session& session = m_sessions.at(clientId);
+    if (!session.m_udpBound)
+        return false;
+    session.m_rejoinBaselineId = baselineId;
+    session.m_baselineAcked = false;
+    return true;
+}
+
+bool SessionManager::OnRejoinAck(int clientId, std::uint32_t baselineId)
+{
+    if (!IsRejoinable(clientId))
+        return false;
+    Session& session = m_sessions.at(clientId);
+    if (session.m_rejoinBaselineId == 0 || session.m_rejoinBaselineId != baselineId)
+        return false;
+    session.m_rejoinBaselineId = 0;
+    session.m_baselineAcked = true;
+    session.m_state = SessionState::InGame;
     return true;
 }
 

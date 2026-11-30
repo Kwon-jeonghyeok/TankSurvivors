@@ -90,6 +90,7 @@ void ClientNet::ProcessTcpEvents()
 			if (ev.msgType == msg_Welcome) {
 				if (DecodeWelcome(ev.data, ev.len, m_playerId, m_token)) {
 					m_hasWelcome = true;
+					m_rejoinAvailable = false;               // [11/30] 재접속 가능이면 서버가 WELCOME 뒤에 알려 준다
 					m_lastPoseSeq = 0;                       // 새 접속: 서버 seq 다시 처음부터
 					if (m_world) {
 						m_world->Clear();
@@ -171,10 +172,19 @@ void ClientNet::ProcessTcpEvents()
 
 				switch (stateChange->m_Desc)
 				{
+				case state_rejoinable:          // [11/30] 로비에 '재접속' 버튼
+					m_rejoinAvailable = true;
+					net::Log("ClientNet", "GAME_STATE_CHANGE: 재접속 가능");
+					break;
+				case state_rejoin_closed:       // [11/30] 그 판이 끝남
+					m_rejoinAvailable = false;
+					net::Log("ClientNet", "GAME_STATE_CHANGE: 재접속 종료 (판이 끝남)");
+					break;
 				case state_gamestart:
 					if (!m_gameRunning && m_world && m_world->HasRound() && m_gameStartHandler)
 					{
 						m_gameRunning = true;
+						m_rejoinAvailable = false;  // [11/30]
 						net::Log("ClientNet", "GAME_STATE_CHANGE: game start received");
 						m_gameStartHandler();
 					}
@@ -232,6 +242,7 @@ void ClientNet::ProcessTcpEvents()
 			m_gameRunning = false;
 			m_hasWelcome = false;
 			m_udpBound = false;
+			m_rejoinAvailable = false;              // [11/30]
 			net::Log("ClientNet", "서버와 연결 끊김");
 			break;
 		}
@@ -586,6 +597,16 @@ bool ClientNet::LeaveRound()
 	char frame[TCP_MAX_FRAME];
 	const int n = BuildTcpFrame(MSG_LEAVE, nullptr, 0, frame, sizeof(frame));
 	return n > 0 && SendRaw(frame, n);
+}
+
+// [11/30] 재접속: 서버가 지금 월드로 BASELINE 을 보내 주면 기존 흐름(ACK → 시작 통지)으로 판에 들어간다
+bool ClientNet::SendRejoin()
+{
+	if (!m_connected || !m_hasWelcome || !m_udpBound || !m_rejoinAvailable)
+		return false;
+	MsgReady message{};
+	message.ready = READY_REJOIN;
+	return SendFrame(msg_Ready, &message);
 }
 
 // [11/30] 혼자 플레이: 로비를 거치지 않고 서버에 1인 판을 요청 (UDP 연결이 끝난 뒤에만 서버가 받아 준다)
