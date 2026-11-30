@@ -113,6 +113,7 @@ int GameServer::Run()
 		}
 
 		FlushPendingSends();                // [11/27] 지난 틱에 큐가 가득 차 못 넣은 송신부터 (순서 유지)
+		CheckPingTimeouts();                // [11/30] 응답 없는 연결 정리 (→ NET_DISCONNECTED → 판 참가자면 탱크 유지·재접속 대기)
 
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
 		NetEvent ev;
@@ -123,12 +124,14 @@ int GameServer::Run()
 			switch (ev.type)
 			{
 			case NET_CONNECTED:
+				m_lastRecvMs[ev.clientId] = NetNowMs();   // [11/30] PING 시간 초과 기준
 				m_sessionManager.AddSession(ev.clientId);
 				net::Log("GameServer", "id %d 접속 (%s:%d)", ev.clientId, ev.addr, ev.port);
 				m_lastClientId = ev.clientId;
 				break;
 
 			case NET_RECEIVED:
+				m_lastRecvMs[ev.clientId] = NetNowMs();   // [11/30] 어떤 TCP 메시지든 살아 있다는 뜻
 				HandleTcpPacket(ev);
 				break;
 			
@@ -168,6 +171,8 @@ int GameServer::Run()
 					net::Log("GameServer", "Round cleared: all participants disconnected");
 				}
 
+				m_lastRecvMs.erase(ev.clientId);        // [11/30]
+				m_timeoutKicked.erase(ev.clientId);
 				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
 				if (m_lastClientId == ev.clientId)
 					m_lastClientId = 0;
@@ -739,7 +744,8 @@ void GameServer::SendToClient(TcpChannel& ch, int clientId, const char* data, in
 		return;
 	}
 	req.len = len;
-	memcpy(req.data, data, req.len);
+	if (len > 0 && data != nullptr)                 // [11/30] len 0 = 닫기 요청만
+		memcpy(req.data, data, req.len);
 	req.closeAfterSend = closeAfterSend;
 
 	// [11/27] 큐가 가득 차도 버리지 않는다: TCP 는 사건·결과 통지가 하나라도 빠지면 클라 상태가 어긋난다.
@@ -787,6 +793,10 @@ void GameServer::HandleTcpPacket(NetEvent& ev)
 	{
 	case MSG_LEAVE:
 		HandleLeaveRound(ev.clientId);      // [11/30]
+		break;
+
+	case msg_Ping:                          // [11/30] 단절 감지
+		HandlePing(ev);
 		break;
 
 	case msg_Hello:
@@ -840,6 +850,33 @@ void GameServer::HandleLeaveRound(int clientId)
 	net::Log("GameServer", "로비로 복귀: clientId=%d playerId=%d (탱크 유지)", clientId, playerId);
 	BroadcastLobbyState();
 	SendStateChange(clientId, state_rejoinable);    // 로비에 '재접속' 버튼
+}
+
+// =============================================================================
+// [11/30] 단절 감지: PING → PONG, PING_TIMEOUT_MS 동안 조용한 연결은 서버가 끊는다
+//   (케이블이 빠지거나 클라가 멈추면 FIN 이 오지 않아 TCP 만으로는 끊김을 모른다)
+// =============================================================================
+void GameServer::HandlePing(NetEvent& ev)
+{
+	if (ev.len != PING_PAYLOAD_LEN)
+		return;
+	char frame[TCP_MAX_FRAME];
+	const int n = BuildTcpFrame(msg_Pong, ev.data, ev.len, frame, sizeof(frame));
+	if (n > 0)
+		SendToClient(m_tcpChannel, ev.clientId, frame, n);
+}
+
+void GameServer::CheckPingTimeouts()
+{
+	const double now = NetNowMs();
+	for (const auto& [clientId, lastMs] : m_lastRecvMs)
+	{
+		if (now - lastMs < PING_TIMEOUT_MS || m_timeoutKicked[clientId])
+			continue;
+		m_timeoutKicked[clientId] = true;
+		net::Log("GameServer", "PING 시간 초과: clientId=%d (%.1f초 동안 응답 없음) → 연결 끊기", clientId, (now - lastMs) / 1000.0);
+		SendToClient(m_tcpChannel, clientId, nullptr, 0, true);   // 보낼 것 없이 닫기 요청 (TCP 스레드가 소켓 정리 → NET_DISCONNECTED)
+	}
 }
 
 // [11/30] GAME_STATE_CHANGE 1개를 한 사람에게

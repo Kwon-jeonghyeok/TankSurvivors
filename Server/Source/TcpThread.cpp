@@ -342,6 +342,14 @@ void TcpNetwork::DrainSendRequests()
 
 void TcpNetwork::QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 {
+	// [11/30] 본문 없는 닫기 요청 = 즉시 끊기 (PING 시간 초과: 상대가 멈춰 밀린 데이터가 영영 안 빠질 수 있음)
+	if (req->len == 0 && req->closeAfterSend)
+	{
+		printf("[TCP 서버] id %d 응답 없음 → 즉시 연결 종료\n", ptr->id);
+		ptr->closing = true;
+		return;
+	}
+
 	// 이미 보낸 앞부분은 버리고 남은 데이터를 앞으로 당긴다
 	if (ptr->sendbytes > 0)
 	{

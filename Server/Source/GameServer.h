@@ -2,6 +2,7 @@
 
 #include <conio.h>
 #include <deque>
+#include <map>
 
 #include "Net/WinsockContext.h"
 #include "Net/NetError.h"
@@ -60,6 +61,12 @@ private:
 
 	// ---- [11/30] 재접속 ----
 	void TryRejoin(int clientId);                   // READY_REJOIN: 지금 월드로 BASELINE 을 그 사람에게만
+
+	// ---- [11/30] 단절 감지 (PING 시간 초과) ----
+	void HandlePing(NetEvent& ev);                  // PING → 같은 본문으로 PONG
+	void CheckPingTimeouts();                       // TCP 로 PING_TIMEOUT_MS 동안 아무것도 안 온 연결을 끊는다
+	std::map<int, double> m_lastRecvMs;             // clientId → 마지막으로 TCP 를 받은 시각 (NetNowMs)
+	std::map<int, bool>   m_timeoutKicked;          // 이미 끊기 요청을 보낸 연결 (중복 요청 방지)
 	void SendWorldBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId);   // 현재 월드의 탱크로 BASELINE 작성·전송
 	void SendStateChange(int clientId, msgEnum_GameState desc);                             // GAME_STATE_CHANGE 1개
 	void SendEventFrames(const std::vector<CombatEvent>& events, const std::vector<int>& clientIds);   // 사건을 프레임 크기에 맞춰 묶어 전송

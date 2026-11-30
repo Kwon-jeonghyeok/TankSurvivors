@@ -649,6 +649,17 @@ void ClientApp::Timer()
 {
 	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
 
+	// [11/30] 전투·로비 중 연결이 끊기면(서버 종료·PING 시간 초과) 메인의 작전 준비 화면으로
+	if (!m_net.IsConnected() && (m_currentScene == SceneState::Play || m_currentScene == SceneState::Lobby)) {
+		m_currentScene = SceneState::Title;
+		m_titlePage = UiTitlePage::Start;
+		m_notice = m_net.LostByTimeout() ? UiNotice::TimedOut : UiNotice::Disconnected;
+		m_menuOpen = false;
+		m_input.Clear();
+		m_effects.Clear();
+		SetMouseLocked(false);
+	}
+
 	// [11/30] 혼자 플레이 요청 대기: WELCOME·UDP 연결이 끝나면 1인 판을 요청 (연결이 끊기면 취소)
 	if (m_soloPending && m_currentScene == SceneState::Title) {
 		if (!m_net.IsConnected()) {

@@ -336,6 +336,7 @@ namespace
 		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
 		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
 		case UiNotice::SoloStarting: return L"혼자 플레이를 준비하고 있어요... (서버 1인 판)";
+		case UiNotice::TimedOut:     return L"서버 응답이 없어 연결을 끊었습니다. 다시 실행해 같은 닉네임으로 재접속할 수 있어요.";
 		case UiNotice::LeftRound:    return L"진행 중인 판에서 나왔어요. 탱크는 판이 끝날 때까지 그 자리에 남아요.";
 		default: return L"";
 		}

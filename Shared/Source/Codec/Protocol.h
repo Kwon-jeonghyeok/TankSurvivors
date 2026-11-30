@@ -118,6 +118,13 @@ public:
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
 };
 
+// [11/30] 단절 감지 (계획서: PING 1초, 시간 초과 시 끊음)
+//   클라가 TCP 로 PING(본문 4바이트 = 보낸 시각 ms)을 1초마다, 서버는 같은 본문으로 PONG 응답 → 클라가 왕복 시간 측정
+//   서로 PING_TIMEOUT_MS 동안 TCP 로 아무것도 못 받으면 연결이 끊긴 것으로 보고 정리한다 (재접속 흐름으로 이어짐)
+inline constexpr int PING_INTERVAL_MS = 1000;
+inline constexpr int PING_TIMEOUT_MS  = 5000;
+inline constexpr int PING_PAYLOAD_LEN = 4;
+
 // [11/30] READY 값: 로비 준비 토글에 더해 '혼자 플레이'(서버 1인 판 바로 시작)
 inline constexpr std::uint8_t READY_CANCEL = 0;   // 준비 취소
 inline constexpr std::uint8_t READY_ON     = 1;   // 준비 완료 (2~3명 전원 준비 시 출격)

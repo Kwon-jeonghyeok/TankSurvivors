@@ -69,6 +69,42 @@ void ClientNet::Process(std::uint8_t inputBits)
 	ProcessUdpPackets();    // ② UDP: POSE (프레임당 최신 1개만 ClientWorld 로)
 	UpdateUdpBind();        // ③ ACK 가 올 때까지 UDP_BIND 재전송
 	SendInput(inputBits);   // ④ INPUT 30Hz
+	UpdatePing();           // ⑤ [11/30] PING 1초마다 + 시간 초과 검사
+}
+
+// [11/30] 단절 감지: 1초마다 PING(본문 = 보낸 시각). 서버에서 TCP 가 PING_TIMEOUT_MS 동안 안 오면 끊긴 것으로 본다
+void ClientNet::UpdatePing()
+{
+	if (!m_connected)
+		return;
+	const double now = NetNowMs();
+	if (now - m_lastRecvMs > PING_TIMEOUT_MS) {
+		m_lostByTimeout = true;
+		MarkDisconnected("PING 시간 초과 (서버 응답 없음)");
+		m_tcp.stop.Request();              // 소켓 정리 (스레드는 Stop 에서 기다린다)
+		m_udp.stop.Request();
+		return;
+	}
+	if (now - m_lastPingMs >= PING_INTERVAL_MS) {
+		const std::uint32_t sentMs = static_cast<std::uint32_t>(now);
+		char payload[PING_PAYLOAD_LEN];
+		std::memcpy(payload, &sentMs, sizeof(sentMs));   // 서버는 그대로 돌려주기만 하므로 바이트 순서 무관
+		char frame[TCP_MAX_FRAME];
+		const int n = BuildTcpFrame(msg_Ping, payload, PING_PAYLOAD_LEN, frame, sizeof(frame));
+		if (n > 0) SendRaw(frame, n);
+		m_lastPingMs = now;
+	}
+}
+
+void ClientNet::MarkDisconnected(const char* reason)
+{
+	if (m_world) m_world->Clear();
+	m_connected = false;
+	m_gameRunning = false;
+	m_hasWelcome = false;
+	m_udpBound = false;
+	m_rejoinAvailable = false;
+	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
 }
 
 void ClientNet::ProcessTcpEvents()
@@ -80,9 +116,21 @@ void ClientNet::ProcessTcpEvents()
 		switch (ev.type) {
 		case NET_CONNECTED:
 			m_connected = true;
+			m_lostByTimeout = false;            // [11/30]
+			m_lastRecvMs = NetNowMs();
+			m_lastPingMs = 0.0;
 			net::Log("ClientNet", "서버 접속됨 (%s:%d)", ev.addr, ev.port);
 			break;
 		case NET_RECEIVED:
+			m_lastRecvMs = NetNowMs();          // [11/30] 어떤 TCP 메시지든 서버가 살아 있다는 뜻
+			if (ev.msgType == msg_Pong) {       // [11/30] 왕복 시간
+				if (ev.len == PING_PAYLOAD_LEN) {
+					std::uint32_t sentMs = 0;
+					std::memcpy(&sentMs, ev.data, sizeof(sentMs));
+					m_rttMs = static_cast<double>(static_cast<std::uint32_t>(m_lastRecvMs) - sentMs);
+				}
+				break;
+			}
 			if (ev.msgType == MSG_SHUTDOWN) {
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
@@ -237,13 +285,8 @@ void ClientNet::ProcessTcpEvents()
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
-			if (m_world) m_world->Clear();
-			m_connected = false;
-			m_gameRunning = false;
-			m_hasWelcome = false;
-			m_udpBound = false;
-			m_rejoinAvailable = false;              // [11/30]
-			net::Log("ClientNet", "서버와 연결 끊김");
+			if (m_connected)
+				MarkDisconnected("TCP 연결 종료");   // [11/30] 정리 내용은 시간 초과와 같음
 			break;
 		}
 	}
