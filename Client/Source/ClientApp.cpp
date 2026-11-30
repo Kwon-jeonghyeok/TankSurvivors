@@ -523,7 +523,7 @@ void ClientApp::KeyResult(unsigned char key)
 	if (key == ' ') {
 		ReturnFromResult();
 	}
-	if (key == 'q') {
+	if (key == 'q' || key == 'Q') {
 		glutLeaveMainLoop();
 	}
 }
