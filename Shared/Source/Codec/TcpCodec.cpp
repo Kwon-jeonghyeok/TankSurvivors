@@ -42,7 +42,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 			MsgReady* pDataDerived = static_cast<MsgReady*>(pData);
 			std::uint16_t m_Size = 1;
 
-			if (pDataDerived->ready > 1)
+			if (pDataDerived->ready > READY_MAX)      // [11/30] 2 = È¥ÀÚ ½ÃÀÛ
 				return 0;
 
 			resultStr.resize(m_Size);
@@ -60,7 +60,7 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 				return 0;
 
 			int nPlayer = pDataDerived->m_playerCount;
-			if (nPlayer < 2 || nPlayer > BASELINE_MAX_PLAYERS)
+			if (nPlayer < 1 || nPlayer > BASELINE_MAX_PLAYERS)   // [11/30] È¥ÀÚ ÇÃ·¹ÀÌ 1¸í Çã¿ë
 				return 0;
 
 			//baselineId + terrainSeed + startServerTick + playerCount : 13byte
@@ -298,7 +298,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 
 			std::memcpy(&(downCastMain->ready), &InputStr[0], 1);
 
-			if (downCastMain->ready > 1)
+			if (downCastMain->ready > READY_MAX)      // [11/30]
 				return false;
 
 			return true;
@@ -309,7 +309,7 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			std::uint8_t playerCount;
 			std::memcpy(&playerCount, &InputStr[BASELINE_HEADER_SIZE - 1], 1);
 
-			if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS)
+			if (playerCount < 1 || playerCount > BASELINE_MAX_PLAYERS)   // [11/30]
 				return false;
 
 			pOutput = new MsgBaseline();

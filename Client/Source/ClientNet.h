@@ -34,6 +34,7 @@ public:
 	bool SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type);				// [11/18] 업그레이드 선택지 (msg_UpgradeSelect, TCP), 판정은 서버
 	bool SendHello(const char* nickname);                               // [11/15] 로비 입장 요청 (기존 t 시험 키)
 	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소 (기존 r 시험 키)
+	bool SendSoloStart();                                               // [11/30] 혼자 플레이: 서버에 1인 판 시작 요청 (READY_SOLO)
 	bool HasWelcome() const { return m_hasWelcome; }
 	bool IsUdpBound() const { return m_udpBound; }
 	int  GetPlayerId() const { return m_playerId; }

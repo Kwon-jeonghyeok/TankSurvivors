@@ -9,9 +9,6 @@ struct Model;
 struct Vertex;
 struct Face;
 
-class LocalMonster;
-class Ice;
-class Bullet;
 class Tank;
 
 void read_newline(char* str);
@@ -37,9 +34,6 @@ void SetProjMatMain(); // set projection matrix for main screen
 
 void CreateTank();
 Tank* CreateTankObject(bool ownsCamera);   // 탱크 모델 4개를 읽어 새 Tank 생성 (ownsCamera: 내 탱크만 true)
-void CreateMonster(glm::vec3 initLoc, bool isThrown);
-void CreateBoss();
-void CreateStage(glm::vec3 initLoc);
 
 
 
@@ -69,10 +63,4 @@ void RemoveDestroyed(std::vector<T*>& myVec) {
     }
 }
 
-bool AllAssembled();
-
 void ResetGame();
-
-// 몬스터 스폰 관리 함수
-void ManageMonsterSpawning();
-glm::vec3 GetRandomSpawnPos();

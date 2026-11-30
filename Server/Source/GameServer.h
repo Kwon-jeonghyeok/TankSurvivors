@@ -51,6 +51,8 @@ private:
 	void HandleHelloMessage(NetEvent& ev);
 	void HandleReadyMessage(NetEvent& ev);
 	void TryBeginBaseline();
+	void TryBeginSolo(int clientId);                // [11/30] 혼자 플레이 (READY_SOLO)
+	void SendBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId);   // [11/30] 참가자 확정 뒤 월드 준비·BASELINE 전송 (로비·혼자 공통)
 	void HandleBaselineAckMessage(NetEvent& ev);
 	void HandleActionRequestMessage(NetEvent& ev);	// [11/15] 클릭 발사 요청 → ServerWorld::TryFire
 	void HandleUpgradeSelectMessage(NetEvent& ev);

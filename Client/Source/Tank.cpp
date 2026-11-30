@@ -13,10 +13,6 @@
 #include "MyUtils.h"
 #include "MyExtern.h"
 #include "MyStruct.h"
-#include "LocalMonster.h"
-#include "Bullet.h"
-#include "Stage.h"
-#include "LocalBoss.h"
 #include "Game/GameTypes.h"
 
 Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera) {
@@ -31,10 +27,6 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->mid->SetChild(this->top); // mid -> top
     this->top->SetChild(this->barrel); // top -> barrel
 
-    this->isFront = false, this->isBack = false;
-    this->isLeft = false, this->isRight = false;
-    this->isJumping = false, this->isOnGround = true;
-
     this->center = glm::vec3(0, 0, 0);
     this->frontVec = glm::vec3(0, 0, 1);
     this->transMat = glm::mat4(1.0);
@@ -44,32 +36,8 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->viewRotSpeed = 8.0f;
     this->viewRotateMat = glm::mat4(1.0);
 
-    // init speed and acceleration (translation)
-    this->maxSpeed = 0.5f;
-    this->acceleration = 1.0f; // per frame
-    this->deceleration = 1.0f; // per frame
-    this->currentSpeed = 0.0f;
-
-    // init speed and radians (rotation)
-    this->rRadians = 0.15f;
-    this->rVelocity = this->currentSpeed / this->rRadians;
-
-    this->yVelocity = 0.0f;
-    this->jumpForce = 20.0f;
-    this->gravity = -1.0f;
-
     this->barrelLen = 1.36f;                 // [11/24] 새 포신 모델 끝 (13.58 × 0.1)
 
-    this->nearest = nullptr;
-    this->atk = 10.0f;
-    this->hp = 100.0f;
-    this->isDestroyed = false;
-
-    this->width = gTankSize_width;
-    this->depth = gTankSize_depth;
-
-    this->isFrozen = false;
-    
     this->isStared = false;
 
     this->ownsCamera = ownsCamera;
@@ -104,22 +72,8 @@ Tank::~Tank() {
     }
 }
 
-void Tank::SetIsFront(bool value) { this->isFront = value; }
-void Tank::SetIsBack(bool value) { this->isBack = value; }
-void Tank::SetIsLeft(bool value) { this->isLeft = value; }
-void Tank::SetIsRight(bool value) { this->isRight = value; }
-void Tank::SetIsJumping(bool value) { this->isJumping = value; }
-
 void Tank::Update() {
     float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-    if (gAssembleTime) {
-        this->atk = currTime - boss_time;
-    }
-    if (!this->netControlled && this->center.y < -30.0f) {   // [네트워크] 낙하 리스폰은 서버가 판단
-        Respawn();
-    }
-    // find & update nearest monster
-    this->nearest = NearestMonster();
 
     if (this->netControlled) {
         SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
@@ -152,23 +106,10 @@ void Tank::Update() {
             this->barrel->SetColor();
         }
     }
-    else if (this->isFrozen) {
-        if (currTime - this->frozenTime > 3.0f) {
-            this->isFrozen = false;
-            this->bottom->SetColor();
-            this->mid->SetColor();
-            this->top->SetColor();
-            this->barrel->SetColor();
-        }
-        else {
-            this->transMat = glm::mat4(1.0);
-            this->rotateMat = glm::mat4(1.0);
-        }
-    }
     else {
-        // update matrix
-        SetTransMat();
-        SetRotateMat();
+        // [11/30] 서버 위치를 받기 전: 제자리 (키보드 로컬 이동 삭제)
+        this->transMat = glm::mat4(1.0);
+        this->rotateMat = glm::mat4(1.0);
     }
 
     SetViewRotMat();
@@ -225,99 +166,7 @@ void Tank::ApplyRecoil(float currTime) {
     this->recoilApplied = kick;
 }
 
-void Tank::SetTransMat() {
-    float targetSpeed = 0.0f;
-    glm::vec3 transVec = glm::vec3(0, 0, 0);
-    glm::vec3 jumpVec = glm::vec3(0, 0, 0);
 
-    // go forward => target speed : plus max speed
-    if (isFront && !isBack) targetSpeed = this->maxSpeed;
-    // go backward => target speed : minus max speed
-    else if (!isFront && isBack) targetSpeed = -1.0f * this->maxSpeed;
-    // standing => target speed : 0
-    else targetSpeed = 0.0f;
-
-    // acceleration or deceleration
-    if (this->currentSpeed < targetSpeed) {
-        // acceleration
-        this->currentSpeed += this->acceleration * gDeltaTime;
-        if (targetSpeed < this->currentSpeed) {
-            this->currentSpeed = targetSpeed;
-        }
-    }
-    else if (targetSpeed < this->currentSpeed) {
-        // deceleration
-        this->currentSpeed -= (targetSpeed == 0.0f) ? this->deceleration * gDeltaTime : this->acceleration * gDeltaTime;
-        if (this->currentSpeed < targetSpeed) {
-            this->currentSpeed = targetSpeed;
-        }
-    }
-
-    // current speed : nearly 0 => 0 (standing)
-    if (glm::abs(this->currentSpeed) < 0.001f) {
-        this->currentSpeed = 0.0f;
-        transVec = glm::vec3(0, 0, 0);
-    }
-    else {
-        glm::vec3 frontVector = glm::normalize(this->frontVec);
-        transVec = this->currentSpeed * frontVector;
-
-        float currentFootY = this->center.y;
-        float nextX = this->center.x + transVec.x;
-        if (CheckCollision(nextX, this->center.z, currentFootY, this->width, this->depth)) {
-            transVec.x = 0.0f; // 충돌 있으면 이동 적용 x
-        }
-        else if (myStage && CollisionWithStage(nextX, this->center.z)) {
-            transVec.x = 0.0f;
-        }
-        float nextZ = this->center.z + transVec.z;
-        if (CheckCollision(this->center.x, nextZ, currentFootY, this->width, this->depth)) {
-            transVec.z = 0.0f; // 충돌 있으면 이동 적용 x
-        }
-        else if (myStage && CollisionWithStage(this->center.x, nextZ)) {
-            transVec.z = 0.0f;
-        }
-    }
-
-    if (isJumping) {
-        if (isOnGround) {
-            this->isOnGround = false;
-            this->yVelocity = this->jumpForce;
-        }
-    }
-    this->yVelocity += this->gravity;
-    float nextY = this->center.y + (this->yVelocity * gDeltaTime);
-    if (nextY <= GetTerrainHeight(this->center.x, this->center.z)) {
-        nextY = GetTerrainHeight(this->center.x, this->center.z);
-        this->isOnGround = true;
-        this->isJumping = false;
-        this->yVelocity = 0.0f;
-    }
-    float deltaY = nextY - this->center.y;
-    jumpVec = glm::vec3(0, deltaY, 0);
-    glm::vec3 move = transVec + jumpVec;
-    this->transMat = glm::translate(glm::mat4(1.0), move);
-}
-
-void Tank::SetRotateMat() {
-    // isLeft == isRight => not rotating
-    if (this->isLeft == this->isRight) {
-        this->rotateMat = glm::mat4(1.0);
-    }
-    // rotating
-    else {
-        if (this->isLeft) {
-            this->rVelocity = this->currentSpeed / this->rRadians;
-        }
-        if (this->isRight) {
-            this->rVelocity = -1.0f * this->currentSpeed / this->rRadians;
-        }
-        glm::mat4 t1 = glm::translate(glm::mat4(1.0), -1.0f * this->center);
-        glm::mat4 r = glm::rotate(glm::mat4(1.0), (float)glm::radians(this->rVelocity), glm::vec3(0, 1, 0));
-        glm::mat4 t2 = glm::translate(glm::mat4(1.0), this->center);
-        this->rotateMat = t2 * r * t1;
-    }
-}
 
 void Tank::SetNetTarget(const glm::vec3& pos, float yawDeg) {
     this->netPos = pos;
@@ -350,23 +199,8 @@ void Tank::SetViewRotMat() {
         targetVec.y = 0.0f;
         targetVec.z = this->aimPoint.z - this->center.z;
     }
-    else if (this->nearest == nullptr) {
-        if (myBoss == nullptr) {
-            targetVec = this->frontVec;
-        }
-        else {
-            glm::vec3 bc = myBoss->GetCenter();
-            targetVec.x = bc.x - this->center.x;
-            targetVec.y = 0.0f;
-            targetVec.z = bc.z - this->center.z;
-        }
-    }
     else {
-        glm::vec3 nc = this->nearest->GetCenter();
-
-        targetVec.x = nc.x - this->center.x;
-        targetVec.y = 0.0f;
-        targetVec.z = nc.z - this->center.z;
+        targetVec = this->frontVec;          // [11/30] 조준할 서버 몬스터가 없으면 차체 앞 방향
     }
     float len = 
         (targetVec.x * targetVec.x) +
@@ -430,44 +264,11 @@ void Tank::DrawAllPart(std::string str) {
 glm::vec3 Tank::GetCenter() {
     return this->center;
 }
-LocalMonster* Tank::GetNearest() {
-    return nearest;
-}
 glm::mat4 Tank::GetModelMat() {
     return this->modelMat;
 }
 
-void Tank::attack() {
-    // 가장 가까운 기본 몬스터가 없고 보스 생성 시간이 안되었으면
-    if (this->nearest == nullptr && !gAssembleTime) return;
-    // GetBulletInitLoc() : 현재 위치에서 포탄이 생성될 위치 (포구 바로 앞)
-    glm::vec3 location = GetBulletInitLoc();
-    Model* bulletModel = new Model;
-    read_obj_file("bullet.obj", bulletModel);
-    Bullet* newBullet = new Bullet(bulletModel, this->nearest, location, this->atk);
-    myBullets.push_back(newBullet);
-}
 
-LocalMonster* Tank::NearestMonster() {
-    LocalMonster* nearest = nullptr;
-    float minDis = (float)1e9;
-    for (int i = 0; i < myMonsters.size(); i++) {
-        // tc: tank center, mc: monster center
-        glm::vec3 tc = this->center;
-        glm::vec3 mc = myMonsters[i]->GetCenter();
-        // 크기만 비교하므로 루트를 씌우지 x
-        float currDis =
-            (tc.x - mc.x) * (tc.x - mc.x) +
-            (tc.y - mc.y) * (tc.y - mc.y) +
-            (tc.z - mc.z) * (tc.z - mc.z);
-        if (currDis < minDis) {
-            minDis = currDis;
-            nearest = myMonsters[i];
-        }
-    }
-    // 가장 가까운 몬스터 반환, 몬스터가 없다면 null 반환
-    return nearest;
-}
 
 glm::vec3 Tank::GetBulletInitLoc() {
     glm::vec3 loc = glm::vec3(0, 0, 0);
@@ -478,68 +279,9 @@ glm::vec3 Tank::GetBulletInitLoc() {
     return loc;
 }
 
-void Tank::TakeDamage(float attack) {
-    if (this->hp - attack <= 0.0f) {
-        this->hp = 0.0f;
-        this->isDestroyed = true;
-    }
-    else {
-        this->hp -= attack;
-    }
-    std::cout << this->hp << " ";
-}
 
-void Tank::Respawn() {
-    // update frontVec, center
-    this->center = glm::vec3(0, 0, 0);
-    this->frontVec = glm::vec3(0, 0, 1);
-    this->transMat = glm::mat4(1.0);
-    this->rotateMat = glm::mat4(1.0);
-    this->modelMat = glm::mat4(1.0);
-    this->viewRotateMat = glm::mat4(1.0);
-    this->viewPoint = this->frontVec;
 
-    this->currentSpeed = 0.0f;
-    this->yVelocity = 0.0f;
-    this->isJumping = false;
-    this->isOnGround = true;
 
-    this->bottom->ResetModelMat();
-    this->mid->ResetModelMat();
-    this->top->ResetModelMat();
-    this->barrel->ResetModelMat();
-}
-
-bool Tank::CollisionWithStage(float x, float z) {
-    glm::vec3 stageCenter = myStage->GetCenter();
-    float stageSize = myStage->GetSize();
-    float halfStageSize = stageSize / 2.0f;
-
-    // 스테이지의 경계 계산
-    float minX = stageCenter.x - halfStageSize;
-    float maxX = stageCenter.x + halfStageSize;
-    float minZ = stageCenter.z - halfStageSize;
-    float maxZ = stageCenter.z + halfStageSize;
-
-    float boundary = 1.0f;
-    // 탱크의 다음 위치(x, z)가 스테이지 경계 밖에 있는지 확인
-    if (x - boundary < minX || x + boundary > maxX ||
-        z - boundary < minZ || z + boundary > maxZ) {
-        return true; // 경계 밖임 (충돌)
-    }
-
-    return false; // 경계 안임 (충돌 아님)
-}
-
-void Tank::Frozen() {
-    this->isFrozen = true;
-    this->frozenTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-
-    this->bottom->SetFrozenColor();
-    this->mid->SetFrozenColor();
-    this->top->SetFrozenColor();
-    this->barrel->SetFrozenColor();
-}
 
 void Tank::StarEffect(bool apply){
     this->isStared = apply;

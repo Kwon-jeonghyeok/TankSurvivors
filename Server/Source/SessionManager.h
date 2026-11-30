@@ -66,6 +66,9 @@ public:
 	// 시작 조건을 만족하면 이번 판 참가자와 초기 상태 ID를 고정한다.
 	// 반환값은 초기 월드를 받을 clientId 목록이다. 시작할 수 없으면 빈 목록이다.
 	std::vector<int> BeginBaseline(std::uint32_t baselineId);
+	// [11/30] 혼자 플레이: 진행 중인 판이 없고 이 세션이 로비·UDP 연결 완료면 이 1명만으로 참가자를 확정한다.
+	//   다른 로비 인원은 그대로 로비에 남는다. 시작할 수 없으면 빈 목록
+	std::vector<int> BeginSoloBaseline(int clientId, std::uint32_t baselineId);
 
 	// 이번 초기 상태에 대한 ACK만 집계한다. 전원이 InGame으로 전환된 순간에만 true.
 	bool OnBaselineAck(int clientId, std::uint32_t baselineId);

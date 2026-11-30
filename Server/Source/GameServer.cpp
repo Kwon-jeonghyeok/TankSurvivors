@@ -1001,7 +1001,14 @@ void GameServer::HandleReadyMessage(NetEvent& ev)
 		return;
 	}
 
-	const bool ready = (readyMessage->ready == 1);
+	// [11/30] 혼자 플레이: 로비를 거치지 않고 이 1명으로 바로 판을 연다
+	if (readyMessage->ready == READY_SOLO)
+	{
+		TryBeginSolo(ev.clientId);
+		return;
+	}
+
+	const bool ready = (readyMessage->ready == READY_ON);
 
 	if (!m_sessionManager.SetReady(ev.clientId, ready))
 	{
@@ -1033,6 +1040,26 @@ void GameServer::TryBeginBaseline()
 	if (clientIds.empty())
 		return;
 
+	SendBaseline(clientIds, baselineId);
+}
+
+// [11/30] 혼자 플레이: 진행 중인 판이 없으면 요청한 1명으로 참가자를 확정하고 같은 BASELINE 절차를 밟는다
+void GameServer::TryBeginSolo(int clientId)
+{
+	const std::uint32_t baselineId = m_nextBaselineId++;
+	std::vector<int> clientIds = m_sessionManager.BeginSoloBaseline(clientId, baselineId);
+	if (clientIds.empty())
+	{
+		net::Log("GameServer", "혼자 시작 거절: clientId=%d (진행 중인 판 또는 UDP 미연결)", clientId);
+		return;
+	}
+	net::Log("GameServer", "혼자 시작: clientId=%d", clientId);
+	BroadcastLobbyState();
+	SendBaseline(clientIds, baselineId);
+}
+
+void GameServer::SendBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId)
+{
 	// TCP 연결을 구분하는 clientId에서 월드가 사용할 playerId를 조회.
 	std::vector<PlayerId> playerIds;
 	playerIds.reserve(clientIds.size());
@@ -1056,7 +1083,7 @@ void GameServer::TryBeginBaseline()
 
 	// 월드의 플레이어 수가 BASELINE 규약에서 허용하는 범위인지 확인.
 	const auto& tanks = m_world.GetTanks();
-	if (tanks.size() < 2 || tanks.size() > BASELINE_MAX_PLAYERS)
+	if (tanks.size() < 1 || tanks.size() > BASELINE_MAX_PLAYERS)   // [11/30] 혼자 플레이 1명 허용
 	{
 		net::Log("GameServer",
 			"BASELINE 참가 인원 오류: %zu명", tanks.size());

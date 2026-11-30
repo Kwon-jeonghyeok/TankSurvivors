@@ -33,6 +33,7 @@ enum class UiNotice
 	NeedNickname,       // 닉네임이 비어 있음
 	Disconnected,       // 로비에서 연결이 끊김 (인원 초과·버전 불일치·서버 종료)
 	UdpNotReady,        // 로비: UDP 연결 전이라 준비할 수 없음
+	SoloStarting,       // [11/30] 혼자 플레이: 서버 접속·UDP 연결 후 1인 판 요청 중
 };
 
 // ---- 결과 화면 (클리어·실패 공통) ----

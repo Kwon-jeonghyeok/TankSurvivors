@@ -123,7 +123,7 @@ void ClientNet::ProcessTcpEvents()
 				}
 
 				const auto playerCount = static_cast<std::uint8_t>(ev.data[playerCountOffset]);
-				if (playerCount < 2 || playerCount > BASELINE_MAX_PLAYERS ||
+				if (playerCount < 1 || playerCount > BASELINE_MAX_PLAYERS ||   // [11/30] 혼자 플레이 1명
 					ev.len != headerSize + playerRecordSize * playerCount) {
 					net::Log("ClientNet", "Invalid BASELINE payload: length=%d playerCount=%u",
 						ev.len, static_cast<unsigned int>(playerCount));
@@ -575,7 +575,17 @@ bool ClientNet::SendReady(bool ready)
 	if (!m_connected || !m_hasWelcome)
 		return false;
 	MsgReady message{};
-	message.ready = ready ? 1 : 0;
+	message.ready = ready ? READY_ON : READY_CANCEL;
+	return SendFrame(msg_Ready, &message);
+}
+
+// [11/30] 혼자 플레이: 로비를 거치지 않고 서버에 1인 판을 요청 (UDP 연결이 끝난 뒤에만 서버가 받아 준다)
+bool ClientNet::SendSoloStart()
+{
+	if (!m_connected || !m_hasWelcome || !m_udpBound)
+		return false;
+	MsgReady message{};
+	message.ready = READY_SOLO;
 	return SendFrame(msg_Ready, &message);
 }
 

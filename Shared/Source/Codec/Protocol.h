@@ -27,7 +27,7 @@
 
 // 현재 코드가 사용하는 통신 규약 버전
 // BASELINE의 전송 형식이 바뀌어 버전도 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 2;
+inline constexpr std::uint8_t PROTOCOL_VERSION = 3;   // [11/30] READY 값 2(혼자 시작) 추가, BASELINE 1명 허용
 
 enum MessageType : std::uint16_t
 {
@@ -118,9 +118,15 @@ public:
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
 };
 
+// [11/30] READY 값: 로비 준비 토글에 더해 '혼자 플레이'(서버 1인 판 바로 시작)
+inline constexpr std::uint8_t READY_CANCEL = 0;   // 준비 취소
+inline constexpr std::uint8_t READY_ON     = 1;   // 준비 완료 (2~3명 전원 준비 시 출격)
+inline constexpr std::uint8_t READY_SOLO   = 2;   // 혼자 시작: 보낸 사람 1명으로 바로 판을 연다
+inline constexpr std::uint8_t READY_MAX    = READY_SOLO;
+
 struct MsgReady : public MsgGameEvent
 {
-	std::uint8_t ready = 0; // 0 = 준비 취소, 1 = 준비 완료
+	std::uint8_t ready = 0; // READY_CANCEL / READY_ON / READY_SOLO
 };
 // 월드 초기 상태
 inline constexpr int BASELINE_MAX_PLAYERS = 3;

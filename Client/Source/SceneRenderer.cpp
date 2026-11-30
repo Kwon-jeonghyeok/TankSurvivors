@@ -17,11 +17,6 @@
 #include "MyUtils.h"
 #include "Tank.h"
 #include "CameraMain.h"
-#include "Bullet.h"
-#include "LocalMonster.h"
-#include "LocalBoss.h"
-#include "Stage.h"
-#include "Ice.h"
 #include "Monster.h"
 #include <iostream>
 
@@ -179,17 +174,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), "main");
 	}
 	lap(1);                                  // 탱크
-	if (!myBullets.empty()) {
-		for (auto r : myBullets) {
-			r->Draw("main");
-		}
-	}
-	if (!world.HasRound()) {               // 혼자 시작: 로컬 몬스터
-		for (auto r : myMonsters) {
-			r->Draw("main");
-		}
-	}
-	for (const auto& entry : world.GetMonsters()) {   // 판 진행 중: 서버 몬스터
+	for (const auto& entry : world.GetMonsters()) {   // 서버 몬스터 ([11/30] 로컬 몬스터·포탄 삭제)
 		entry.second.Draw("main");
 	}
 	lap(2);                                  // 몬스터
@@ -219,18 +204,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 				boss->GetRenderYaw(), boss->GetSize(), "main");
 		}
 	}
-	if (!world.HasRound() && myBoss)
-		myBoss->Draw("main");
-	if (myStage) {
-		myStage->DrawStage("main");
-	}
-	if (!myIces.empty()) {
-		for (auto r : myIces) {
-			r->Draw("main");
-		}
-	}
-
-	lap(5);                                  // 보스·스테이지·얼음
+	lap(5);                                  // 보스
 
 	// 2. 스카이박스 렌더링
 	glDepthFunc(GL_LEQUAL);

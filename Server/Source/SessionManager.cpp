@@ -311,6 +311,29 @@ std::vector<int> SessionManager::BeginBaseline(
     return clientIds;
 }
 
+// [11/30] 혼자 플레이: 보낸 사람 1명으로 판을 연다 (로비 최소 인원 2명 규칙과 별도)
+std::vector<int> SessionManager::BeginSoloBaseline(int clientId, std::uint32_t baselineId)
+{
+    if (!m_roundClientIds.empty())
+        return {};                                      // 이미 판 준비·진행 중
+    for (const auto& [id, s] : m_sessions)
+        if (s.m_state == SessionState::InGame)
+            return {};
+
+    auto it = m_sessions.find(clientId);
+    if (it == m_sessions.end())
+        return {};
+    Session& session = it->second;
+    if (session.m_state != SessionState::Lobby || !session.m_hasIdentity || !session.m_udpBound)
+        return {};
+
+    session.m_ready = true;
+    session.m_baselineAcked = false;
+    m_baselineId = baselineId;
+    m_roundClientIds = { clientId };
+    return m_roundClientIds;
+}
+
 std::vector<RoundUdpTarget> SessionManager::GetRoundUdpTargets() const
 {
     std::vector<RoundUdpTarget> targets;
