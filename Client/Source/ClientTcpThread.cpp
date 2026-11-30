@@ -77,7 +77,12 @@ void ClientTcpNetwork::PushEvent(NetEventType type, const char* data, int len, u
 		memcpy(ev.data, data, len);
 		ev.len = len;
 	}
-	if (!ch->recvQueue.Push(ev))
+	// [11/30] 단절은 별도 보관함, 접속은 버리지 않음 (수신 프레임만 큐가 가득 차면 버려짐)
+	if (type == NET_DISCONNECTED)
+		ch->closeBox.Push(ev);
+	else if (type == NET_CONNECTED)
+		ch->recvQueue.PushForce(ev);
+	else if (!ch->recvQueue.Push(ev))
 		net::Log("TCP 클라", "수신 큐가 가득 참: 사건 버림");
 }
 

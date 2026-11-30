@@ -3,6 +3,7 @@
 #include "StopSignal.h"
 #include "LatestMailbox.h"
 #include <queue>
+#include <vector>
 #include <cstdint>
 #include <atomic>
 
@@ -69,6 +70,22 @@ public:
 		return ok;
 	}
 
+	// [11/30] 용량과 상관없이 넣기: 빠지면 안 되는 사건(접속 통지)용. 소켓 수만큼만 생기므로 무한히 늘지 않는다
+	void PushForce(const T& item)
+	{
+		EnterCriticalSection(&cs);
+		q.push(item);
+		LeaveCriticalSection(&cs);
+	}
+
+	bool Empty()
+	{
+		EnterCriticalSection(&cs);
+		bool empty = q.empty();
+		LeaveCriticalSection(&cs);
+		return empty;
+	}
+
 	// 꺼내기: 비어 있으면 false (기다리지 않음)
 	bool TryPop(T& out)
 	{
@@ -88,12 +105,47 @@ private:
 	size_t           capacity;
 };
 
+// ---- [11/30] 단절 통지 보관함 (계획서: 단절 통지는 유실되지 않도록 별도로 보관) ----------
+//   예전: NET_DISCONNECTED 도 수신 큐(256개)에 넣어서, 큐가 가득 차면 버려졌다
+//         → 메인이 단절을 모름 → 세션·월드의 플레이어가 정리되지 않음
+//   지금: 용량 제한 없는 별도 보관함. 연결 하나당 한 번만 생기므로 접속 수 이상으로 늘지 않는다
+//   메인은 매 틱 이것을 일반 수신 사건보다 먼저 꺼낸다 (서버) / 수신 큐를 다 읽은 뒤 처리한다 (클라)
+class NetCloseBox
+{
+public:
+	NetCloseBox() { InitializeCriticalSection(&cs); }
+	~NetCloseBox() { DeleteCriticalSection(&cs); }
+	NetCloseBox(const NetCloseBox&) = delete;
+	NetCloseBox& operator=(const NetCloseBox&) = delete;
+
+	void Push(const NetEvent& ev)
+	{
+		EnterCriticalSection(&cs);
+		items.push_back(ev);
+		LeaveCriticalSection(&cs);
+	}
+
+	// 쌓인 통지를 out 뒤에 모두 옮긴다 (보관함은 비워짐)
+	void TakeAll(std::vector<NetEvent>& out)
+	{
+		EnterCriticalSection(&cs);
+		out.insert(out.end(), items.begin(), items.end());
+		items.clear();
+		LeaveCriticalSection(&cs);
+	}
+
+private:
+	CRITICAL_SECTION      cs;
+	std::vector<NetEvent> items;
+};
+
 // ---- 메인과 TCP 스레드가 공유하는 것 전부 (CreateThread 인자로 주소 전달) ------------
 struct TcpChannel
 {
 	StopSignal               stop;        // 종료 신호
-	NetQueue<NetEvent>       recvQueue;   // TCP 스레드 → 메인
+	NetQueue<NetEvent>       recvQueue;   // TCP 스레드 → 메인 (접속 통지·수신 프레임)
 	NetQueue<NetSendRequest> sendQueue;   // 메인 → TCP 스레드
+	NetCloseBox              closeBox;    // [11/30] TCP 스레드 → 메인: 단절 통지 (NET_DISCONNECTED) 전용, 유실 없음
 
 	// [11/30] 느린 수신자 시험: true 면 TCP 스레드가 recv 를 멈춘다 (상대의 미전송 데이터가 쌓여 상한 초과 → 끊김 확인)
 	std::atomic<bool>        testPauseRecv{ false };

@@ -153,8 +153,7 @@ int TcpNetwork::Run()
 				ev.clientId = ptr->id;
 				strcpy(ev.addr, ptr->addr);
 				ev.port = ptr->port;
-				if (!ch->recvQueue.Push(ev))
-					printf("[TCP 서버] 수신 큐가 가득 참: 접속 이벤트 버림 (id %d)\n", ptr->id);
+				ch->recvQueue.PushForce(ev);    // [11/30] 접속 통지는 버리지 않는다 (이 연결의 메시지보다 앞에 있어야 해서 같은 큐에)
 			}
 			if (--nready <= 0)
 				continue;
@@ -300,7 +299,7 @@ void TcpNetwork::RemoveSocketInfo(int nIndex)
 	ev.clientId = ptr->id;
 	strcpy(ev.addr, ptr->addr);
 	ev.port = ptr->port;
-	ch->recvQueue.Push(ev);
+	ch->closeBox.Push(ev);           // [11/30] 단절 통지는 별도 보관함 (예전: 수신 큐가 가득 차면 버려짐)
 
 	delete ptr;
 

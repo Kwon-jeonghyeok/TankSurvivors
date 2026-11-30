@@ -1,6 +1,7 @@
 #pragma once
 #include "Net/NetInterface.h"   // NetChannels (winsock2.h 를 windows.h 보다 먼저)
 #include <cstdint>
+#include <vector>
 #include <functional>
 #include <utility>
 #include "Game/GameTypes.h"
@@ -91,4 +92,6 @@ private:
 
 	std::function<void()> m_gameStartHandler;
 	std::function<void(msgEnum_GameState)> m_gameEndHandler;
+
+	std::vector<NetEvent> m_pendingClose;        // [11/30] 보관함에서 꺼낸 단절 통지 (수신 큐를 다 읽은 뒤 처리)
 };

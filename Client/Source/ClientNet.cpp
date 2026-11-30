@@ -24,6 +24,7 @@ constexpr int       BIND_MAX_TRIES = 25;      // 200ms × 25 = 5초 동안 ACK 가 �
 
 bool ClientNet::Start(const char* serverIp, int port)
 {
+	m_pendingClose.clear();                 // [11/30] 이전 연결의 단절 통지가 남지 않게
 	// UDP 먼저: TCP 로 WELCOME(토큰)을 받자마자 UDP 로 BIND 를 보낼 수 있게
 	m_hUdpThread = StartClientUdp(&m_udp, serverIp, port);
 	if (m_hUdpThread == NULL) {
@@ -317,6 +318,17 @@ void ClientNet::ProcessTcpEvents()
 				MarkDisconnected("TCP 연결 종료");   // [11/30] 정리 내용은 시간 초과와 같음
 			break;
 		}
+	}
+
+	// [11/30] 단절 통지 (별도 보관함, 유실 없음)
+	//   서버가 끊기 직전에 보낸 안내(종료·거절 사유·결과)를 먼저 읽도록 수신 큐가 빈 뒤에 처리한다
+	//   보관함을 먼저 꺼내고 큐를 확인: TCP 스레드는 마지막 프레임 → 단절 순서로 넣으므로,
+	//   단절을 꺼냈다면 그 앞의 프레임은 이미 큐에 있다 (비어 있지 않으면 다음 프레임으로 미룸)
+	m_tcp.closeBox.TakeAll(m_pendingClose);
+	if (!m_pendingClose.empty() && m_tcp.recvQueue.Empty()) {
+		m_pendingClose.clear();
+		if (m_connected)
+			MarkDisconnected("TCP 연결 종료");
 	}
 
 }

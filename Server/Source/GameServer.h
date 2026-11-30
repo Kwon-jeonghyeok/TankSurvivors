@@ -67,6 +67,11 @@ private:
 	void CheckPingTimeouts();                       // TCP 로 PING_TIMEOUT_MS 동안 아무것도 안 온 연결을 끊는다
 	std::map<int, double> m_lastRecvMs;             // clientId → 마지막으로 TCP 를 받은 시각 (NetNowMs)
 	std::map<int, bool>   m_timeoutKicked;          // 이미 끊기 요청을 보낸 연결 (중복 요청 방지)
+
+	// ---- [11/30] 단절 통지 (별도 보관함 → 일반 수신보다 먼저) ----
+	void ProcessDisconnects();                      // 보관함의 단절 통지를 모두 처리
+	void HandleDisconnect(const NetEvent& ev);      // 세션·월드 정리 (예전 NET_DISCONNECTED case 본문)
+	std::map<int, double> m_closedClientIds;        // 정리한 clientId → 시각. 큐에 남은 그 연결의 사건은 버린다 (id 는 다시 쓰이지 않음)
 	void SendWorldBaseline(const std::vector<int>& clientIds, std::uint32_t baselineId);   // 현재 월드의 탱크로 BASELINE 작성·전송
 	void SendStateChange(int clientId, msgEnum_GameState desc);                             // GAME_STATE_CHANGE 1개
 	void SendEventFrames(const std::vector<CombatEvent>& events, const std::vector<int>& clientIds);   // 사건을 프레임 크기에 맞춰 묶어 전송

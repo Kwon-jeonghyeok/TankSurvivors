@@ -125,12 +125,17 @@ int GameServer::Run()
 		FlushPendingSends();                // [11/27] 지난 틱에 큐가 가득 차 못 넣은 송신부터 (순서 유지)
 		CheckPingTimeouts();                // [11/30] 응답 없는 연결 정리 (→ NET_DISCONNECTED → 판 참가자면 탱크 유지·재접속 대기)
 
+		// ---- (2-0) [11/30] 단절 통지 먼저 (별도 보관함, 유실 없음. 계획서: 일반 요청보다 먼저 처리) ----
+		ProcessDisconnects();
+
 		// ---- (2) TCP 스레드가 보낸 사건 처리 (한 틱에 최대 64개) ----
 		NetEvent ev;
 		int count = 0;
 		while (count < 64 && m_tcpChannel.recvQueue.TryPop(ev))
 		{
 			count++;
+			if (m_closedClientIds.count(ev.clientId))   // [11/30] 이미 단절을 처리한 연결의 남은 사건 (접속 통지 포함) → 버림
+				continue;
 			switch (ev.type)
 			{
 			case NET_CONNECTED:
@@ -145,52 +150,9 @@ int GameServer::Run()
 				HandleTcpPacket(ev);
 				break;
 			
-			case NET_DISCONNECTED:
-			{
-				const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
-				// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
-				const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
-				int playerId = 0;
-				const bool hasPlayer = m_sessionManager.TryGetPlayerId(ev.clientId, playerId);
-				// [11/30] 진행 중인 판의 참가자: 판이 끝날 때까지 탱크·자리 유지 (같은 닉네임으로 재접속 가능)
-				if (!m_roundEnded && m_sessionManager.DetachOnDisconnect(ev.clientId))
-				{
-					if (hasPlayer)
-						m_world.ResetInput(playerId);
-					net::Log("GameServer", "판 참가자 연결 끊김: clientId=%d playerId=%d (탱크 유지, 재접속 대기)", ev.clientId, playerId);
-				}
-				else if (hasPlayer)
-					m_world.RemovePlayer(playerId, m_serverTick);
-
-				m_sessionManager.BeginClosing(ev.clientId);
-				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
-				m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
-
-				if (baselineCancelled)
-				{
-					m_roundEnded = true;
-					m_world.Reset();
-					net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
-				}
-				// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
-				else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
-				{
-					m_roundEnded = true;
-					m_world.Reset();
-					m_sessionManager.ReturnToLobby();
-					net::Log("GameServer", "Round cleared: all participants disconnected");
-				}
-
-				m_lastRecvMs.erase(ev.clientId);        // [11/30]
-				m_timeoutKicked.erase(ev.clientId);
-				net::Log("GameServer", "id %d 연결 종료", ev.clientId);
-				if (m_lastClientId == ev.clientId)
-					m_lastClientId = 0;
-				BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
-				// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
-				TryBeginBaseline();
+			case NET_DISCONNECTED:              // [11/30] 이제 closeBox 로 오지만, 혹시 큐로 와도 같은 처리
+				HandleDisconnect(ev);
 				break;
-			}
 			}
 		}
 
@@ -874,6 +836,86 @@ void GameServer::HandlePing(NetEvent& ev)
 	const int n = BuildTcpFrame(msg_Pong, ev.data, ev.len, frame, sizeof(frame));
 	if (n > 0)
 		SendToClient(m_tcpChannel, ev.clientId, frame, n);
+}
+
+// =============================================================================
+// [11/30] 단절 통지 (계획서: 단절 통지는 유실되지 않도록 별도로 보관, 일반 요청보다 먼저 처리)
+//   TCP 스레드가 소켓을 정리하고 closeBox 에 넣는다 (수신 큐가 가득 차도 빠지지 않음)
+//   메인은 매 틱 수신 큐보다 먼저 꺼내 세션·월드를 정리하고, 큐에 남은 그 연결의 사건은 버린다
+//   (끊기기 직전의 LEAVE·READY 등이 버려질 수 있지만, 끊김 자체가 '로비로 복귀/퇴장'과 같은 처리라 결과가 같다)
+// =============================================================================
+void GameServer::ProcessDisconnects()
+{
+	std::vector<NetEvent> closed;
+	m_tcpChannel.closeBox.TakeAll(closed);
+	for (const NetEvent& ev : closed)
+		HandleDisconnect(ev);
+
+	// 정리 기록은 10초 뒤 지운다 (그때까지 큐에 남은 그 연결의 사건은 다 꺼내졌다: 틱당 64개)
+	const double now = NetNowMs();
+	for (auto it = m_closedClientIds.begin(); it != m_closedClientIds.end();) {
+		if (now - it->second > 10000.0) it = m_closedClientIds.erase(it);
+		else ++it;
+	}
+}
+
+void GameServer::HandleDisconnect(const NetEvent& ev)
+{
+	if (m_closedClientIds.count(ev.clientId))
+		return;                                  // 같은 연결의 단절을 두 번 처리하지 않음
+	m_closedClientIds[ev.clientId] = NetNowMs();
+
+	SessionState state{};
+	if (!m_sessionManager.TryGetState(ev.clientId, state)) {
+		// 접속 통지가 아직 큐 뒤쪽에 있던 연결 (세션이 없음) → 접속 통지도 위에서 버려진다
+		m_lastRecvMs.erase(ev.clientId);
+		m_timeoutKicked.erase(ev.clientId);
+		net::Log("GameServer", "id %d 연결 종료 (세션 생성 전)", ev.clientId);
+		return;
+	}
+
+	const bool hadRoundParticipants = m_sessionManager.HasRoundParticipants();
+	// 세션을 지우기 전에 ACK 대기 중의 참가자 이탈인지 확인한다.
+	const bool baselineCancelled = m_sessionManager.CancelBaselineOnDisconnect(ev.clientId);
+	int playerId = 0;
+	const bool hasPlayer = m_sessionManager.TryGetPlayerId(ev.clientId, playerId);
+	// [11/30] 진행 중인 판의 참가자: 판이 끝날 때까지 탱크·자리 유지 (같은 닉네임으로 재접속 가능)
+	if (!m_roundEnded && m_sessionManager.DetachOnDisconnect(ev.clientId))
+	{
+		if (hasPlayer)
+			m_world.ResetInput(playerId);
+		net::Log("GameServer", "판 참가자 연결 끊김: clientId=%d playerId=%d (탱크 유지, 재접속 대기)", ev.clientId, playerId);
+	}
+	else if (hasPlayer)
+		m_world.RemovePlayer(playerId, m_serverTick);
+
+	m_sessionManager.BeginClosing(ev.clientId);
+	m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Tcp);
+	m_sessionManager.OnChannelCleaned(ev.clientId, SessionChannel::Udp);
+
+	if (baselineCancelled)
+	{
+		m_roundEnded = true;
+		m_world.Reset();
+		net::Log("GameServer", "BASELINE cancelled: participant disconnected (clientId=%d)", ev.clientId);
+	}
+	// 마지막 참가자가 나가면 UpdateGame이 조기 반환하므로 여기서 판 정보를 정리한다.
+	else if (hadRoundParticipants && !m_sessionManager.HasRoundParticipants())
+	{
+		m_roundEnded = true;
+		m_world.Reset();
+		m_sessionManager.ReturnToLobby();
+		net::Log("GameServer", "Round cleared: all participants disconnected");
+	}
+
+	m_lastRecvMs.erase(ev.clientId);        // [11/30]
+	m_timeoutKicked.erase(ev.clientId);
+	net::Log("GameServer", "id %d 연결 종료", ev.clientId);
+	if (m_lastClientId == ev.clientId)
+		m_lastClientId = 0;
+	BroadcastLobbyState();              // [11/15] 남은 참가자에게 목록 갱신
+	// 미준비자의 퇴장으로 남은 인원이 전원 READY가 될 수 있으므로 항상 시작 조건을 다시 확인한다.
+	TryBeginBaseline();
 }
 
 void GameServer::CheckPingTimeouts()
