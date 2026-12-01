@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <random>
@@ -640,22 +641,47 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 }
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
-static void WaitAndCloseThread(HANDLE& h, const char* name)
+static bool WaitAndCloseThread(HANDLE& h, const char* name)
 {
-	if (h == NULL) return;                                  // 시작된 적 없음
+	if (h == NULL)
+		return true; // 시작되지 않았거나 이미 정리된 스레드
+
 	DWORD result = WaitForSingleObject(h, 3000);
-	if (result == WAIT_OBJECT_0)
+	if (result == WAIT_TIMEOUT)
 	{
-		DWORD exitCode = 0;
-		GetExitCodeThread(h, &exitCode);
-		net::Log("GameServer", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
+		net::Log("GameServer", "%s 스레드 종료 지연: 종료될 때까지 추가 대기", name);
+		result = WaitForSingleObject(h, INFINITE);
 	}
+
+	if (result == WAIT_FAILED)
+	{
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 종료 대기 실패: %lu", name, error);
+		return false; // 종료를 확인하지 못했으므로 핸들을 유지한다.
+	}
+	if (result != WAIT_OBJECT_0)
+	{
+		net::Log("GameServer", "%s 스레드 대기 결과 오류: %lu", name, result);
+		return false;
+	}
+
+	DWORD exitCode = 0;
+	if (GetExitCodeThread(h, &exitCode))
+		net::Log("GameServer", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
 	else
 	{
-		net::Log("GameServer", "%s 스레드 종료 대기 시간 초과", name);
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 종료는 확인됐으나 종료 코드 조회 실패: %lu", name, error);
 	}
-	CloseHandle(h);
+
+	if (!CloseHandle(h))
+	{
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 핸들 정리 실패: %lu", name, error);
+		return false;
+	}
 	h = NULL;
+	return true;
 }
 
 bool GameServer::StartThreads()
@@ -701,8 +727,15 @@ void GameServer::StopThreads()
 	m_udpChannel.stop.Request();
 	m_tcpChannel.stop.Request();
 
-	WaitAndCloseThread(m_hUdpThread, "UDP");   // UDP 는 바로 끝남 (남은 송신은 버림)
-	WaitAndCloseThread(m_hTcpThread, "TCP");   // TCP 는 SHUTDOWN 전송·FIN 정리 후 끝남
+	const bool udpStopped = WaitAndCloseThread(m_hUdpThread, "UDP");   // UDP 소켓 정리 후 종료
+	const bool tcpStopped = WaitAndCloseThread(m_hTcpThread, "TCP");   // 종료 알림 송신·FIN 정리 후 종료
+	if (!udpStopped || !tcpStopped)
+	{
+		// 그대로 반환하면 소유 객체와 Channels가 파괴될 수 있다.
+		// 정리 실패 시에는 스택 해제를 거치지 않고 프로세스를 비정상 종료한다.
+		net::Log("GameServer", "통신 스레드 종료 정리 실패: 정상 종료를 중단함");
+		std::abort();
+	}
 }
 
 

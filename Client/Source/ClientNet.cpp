@@ -1,4 +1,5 @@
 #include <cstring>
+#include <cstdlib>
 #include <memory>
 #include <gl/glm/glm.hpp>
 
@@ -40,13 +41,47 @@ bool ClientNet::Start(const char* serverIp, int port)
 	return true;
 }
 // 스레드 1개의 종료를 기다리고 핸들을 닫는다
-static void WaitAndCloseThread(void*& h, const char* name)
+static bool WaitAndCloseThread(void*& h, const char* name)
 {
-	if (h == NULL) return;
-	if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0)
-		net::Log("ClientNet", "%s 스레드 종료 대기 시간 초과", name);
-	CloseHandle(h);
+	if (h == NULL)
+		return true; // 시작되지 않았거나 이미 정리된 스레드
+
+	DWORD result = WaitForSingleObject(h, 3000);
+	if (result == WAIT_TIMEOUT)
+	{
+		net::Log("ClientNet", "%s 스레드 종료 지연: 종료될 때까지 추가 대기", name);
+		result = WaitForSingleObject(h, INFINITE);
+	}
+
+	if (result == WAIT_FAILED)
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 종료 대기 실패: %lu", name, error);
+		return false; // 종료를 확인하지 못했으므로 핸들을 유지한다.
+	}
+	if (result != WAIT_OBJECT_0)
+	{
+		net::Log("ClientNet", "%s 스레드 대기 결과 오류: %lu", name, result);
+		return false;
+	}
+
+	DWORD exitCode = 0;
+	if (GetExitCodeThread(h, &exitCode))
+		net::Log("ClientNet", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
+	else
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 종료는 확인됐으나 종료 코드 조회 실패: %lu", name, error);
+	}
+
+	if (!CloseHandle(h))
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 핸들 정리 실패: %lu", name, error);
+		return false;
+	}
 	h = NULL;
+	return true;
 }
 
 void ClientNet::Stop()
@@ -57,8 +92,15 @@ void ClientNet::Stop()
 	m_udp.stop.Request();
 	m_tcp.stop.Request();
 
-	WaitAndCloseThread(m_hUdpThread, "UDP");
-	WaitAndCloseThread(m_hTcpThread, "TCP");
+	const bool udpStopped = WaitAndCloseThread(m_hUdpThread, "UDP");
+	const bool tcpStopped = WaitAndCloseThread(m_hTcpThread, "TCP");
+	if (!udpStopped || !tcpStopped)
+	{
+		// 그대로 반환하면 소유 객체와 Channels가 파괴될 수 있다.
+		// 정리 실패 시에는 스택 해제를 거치지 않고 프로세스를 비정상 종료한다.
+		net::Log("ClientNet", "통신 스레드 종료 정리 실패: 정상 종료를 중단함");
+		std::abort();
+	}
 	m_connected = false;
 	m_gameRunning = false;
 }
