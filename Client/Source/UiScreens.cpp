@@ -334,6 +334,11 @@ namespace
 		case UiNotice::NotConnected: return L"서버에 연결되지 않았습니다.";
 		case UiNotice::NeedNickname: return L"닉네임을 먼저 입력해 주세요.";
 		case UiNotice::DuplicateName: return L"이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.";
+		case UiNotice::VersionMismatch: return L"서버와 버전이 다릅니다. 같은 버전으로 실행해 주세요.";
+		case UiNotice::LobbyFull: return L"로비 정원이 가득 차 있어 접속을 종료했습니다.";
+		case UiNotice::InvalidName: return L"잘못된 닉네임으로 접속이 거절됐습니다.";
+		case UiNotice::InvalidSession: return L"접속 상태가 올바르지 않아 종료했습니다.";
+		case UiNotice::ServerError: return L"서버 오류로 로비 입장을 처리하지 못했습니다.";
 		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
 		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
 		case UiNotice::SoloStarting: return L"혼자 플레이를 준비하고 있어요... (서버 1인 판)";

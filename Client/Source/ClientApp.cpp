@@ -680,12 +680,33 @@ void ClientApp::Timer()
 	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
 
 	MsgErrorCode helloError = MsgErrorCode::None;
-	if (m_net.TakeHelloError(helloError) && helloError == MsgErrorCode::DuplicateName)
+	if (m_net.TakeHelloError(helloError))
 	{
 		m_soloPending = false;
 		m_currentScene = SceneState::Title;
 		m_titlePage = UiTitlePage::Start;
-		m_notice = UiNotice::DuplicateName;
+		switch (helloError)
+		{
+		case MsgErrorCode::DuplicateName:
+			m_notice = UiNotice::DuplicateName;
+			break;
+		case MsgErrorCode::VersionMismatch:
+			m_notice = UiNotice::VersionMismatch;
+			break;
+		case MsgErrorCode::LobbyFull:
+			m_notice = UiNotice::LobbyFull;
+			break;
+		case MsgErrorCode::InvalidName:
+			m_notice = UiNotice::InvalidName;
+			break;
+		case MsgErrorCode::InvalidSession:
+			m_notice = UiNotice::InvalidSession;
+			break;
+		case MsgErrorCode::InternalError:
+		default:
+			m_notice = UiNotice::ServerError;
+			break;
+		}
 	}
 
 	// [11/30] 전투·로비 중 연결이 끊기면(서버 종료·PING 시간 초과) 메인의 작전 준비 화면으로

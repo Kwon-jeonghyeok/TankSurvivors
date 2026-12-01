@@ -173,7 +173,7 @@ void ClientNet::MarkDisconnected(const char* reason)
 	m_gameRunning = false;
 	m_hasWelcome = false;
 	m_helloPending = false;
-	m_helloError = MsgErrorCode::None;
+	// ERROR 직후 단절돼도 UI가 읽을 때까지 거절 사유는 유지한다.
 	m_udpBound = false;
 	m_rejoinAvailable = false;
 	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
@@ -187,6 +187,7 @@ void ClientNet::ProcessTcpEvents()
 		count++;
 		switch (ev.type) {
 		case NET_CONNECTED:
+			m_helloError = MsgErrorCode::None;
 			m_connected = true;
 			m_lostByTimeout = false;            // [11/30]
 			m_lastRecvMs = NetNowMs();
@@ -223,7 +224,8 @@ void ClientNet::ProcessTcpEvents()
 
 				m_helloPending = false;
 				m_helloError = error->code;
-				net::Log("ClientNet", "닉네임 중복: 다른 이름으로 다시 입장해 주세요.");
+				net::Log("ClientNet", "HELLO 거절: error=%u",
+				static_cast<unsigned int>(error->code));
 				break;
 			}
 			if (ev.msgType == msg_Welcome) {

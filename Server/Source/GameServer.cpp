@@ -1136,38 +1136,54 @@ void GameServer::HandleHelloMessage(NetEvent& ev)
 
 	if (result != HelloResult::Accepted)
 	{
-		if (result == HelloResult::DuplicateName)
+		MsgError error;
+		switch (result)
 		{
-			net::Log("GameServer", "닉네임 중복으로 로비 입장 거절: clientId=%d, name=%s",
-				ev.clientId, nickname.c_str());
-
-			MsgError error;
+		case HelloResult::DuplicateName:
 			error.code = MsgErrorCode::DuplicateName;
-			char payload[ERROR_PAYLOAD_SIZE];
-			const int payloadLen = TcpCodecEncode(&error, msg_Error, payload);
-			char frame[TCP_MAX_FRAME];
-			const int frameLen = BuildTcpFrame(msg_Error, payload, payloadLen, frame, sizeof(frame));
-			if (payloadLen > 0 && frameLen > 0)
-				SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
-			return; // 이름을 바꿔 HELLO를 다시 보낼 수 있도록 연결을 유지한다.
+			break;
+		case HelloResult::VersionMismatch:
+			error.code = MsgErrorCode::VersionMismatch;
+			break;
+		case HelloResult::LobbyFull:
+			error.code = MsgErrorCode::LobbyFull;
+			break;
+		case HelloResult::InvalidName:
+			error.code = MsgErrorCode::InvalidName;
+			break;
+		case HelloResult::InvalidSession:
+			error.code = MsgErrorCode::InvalidSession;
+			break;
+		case HelloResult::InternalError:
+		default:
+			error.code = MsgErrorCode::InternalError;
+			break;
+		}
+
+		const bool closeAfterSend = error.code != MsgErrorCode::DuplicateName;
+		net::Log("GameServer", "로비 입장 거절: clientId=%d name=%s error=%u close=%s",
+			ev.clientId, nickname.c_str(), static_cast<unsigned int>(error.code),
+			closeAfterSend ? "true" : "false");
+
+		char payload[ERROR_PAYLOAD_SIZE];
+		const int payloadLen = TcpCodecEncode(&error, msg_Error, payload);
+		char frame[TCP_MAX_FRAME];
+		const int frameLen = BuildTcpFrame(msg_Error, payload, payloadLen, frame, sizeof(frame));
+		if (payloadLen > 0 && frameLen > 0)
+		{
+			if (closeAfterSend)
+				m_sessionManager.BeginClosing(ev.clientId);
+			SendToClient(m_tcpChannel, ev.clientId, frame, frameLen, closeAfterSend);
 		}
 		else
 		{
-			net::Log("GameServer",
-				"로비 입장 거절: clientId=%d", ev.clientId);
+			net::Log("GameServer", "ERROR 메시지 생성 실패: clientId=%d", ev.clientId);
+			if (closeAfterSend)
+			{
+				m_sessionManager.BeginClosing(ev.clientId);
+				SendToClient(m_tcpChannel, ev.clientId, nullptr, 0, true);
+			}
 		}
-
-		// TODO: 거절 사유를 담은 ERROR 응답으로 교체
-		char frame[TCP_MAX_FRAME];
-		int n = BuildTcpFrame(
-			MSG_SHUTDOWN, nullptr, 0, frame, sizeof(frame));
-
-		if (n > 0)
-		{
-			m_sessionManager.BeginClosing(ev.clientId);
-			SendToClient(m_tcpChannel, ev.clientId, frame, n, true);
-		}
-
 		return;
 	}
 
