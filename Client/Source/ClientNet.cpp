@@ -107,8 +107,8 @@ void ClientNet::Stop()
 
 void ClientNet::Process(std::uint8_t inputBits)
 {
-	ProcessTcpEvents();     // ① TCP: 접속·WELCOME·BIND_ACK·BASELINE·종료
-	ProcessUdpPackets();    // ② UDP: POSE (프레임당 최신 1개만 ClientWorld 로)
+	ProcessTcpEvents();     // ① TCP: 접속·WELCOME·BASELINE·종료
+	ProcessUdpPackets();    // ② UDP: BIND_ACK·상태 패킷 (POSE는 프레임당 최신 1개만 ClientWorld로)
 	UpdateUdpBind();        // ③ ACK 가 올 때까지 UDP_BIND 재전송
 	SendInput(inputBits);   // ④ INPUT 30Hz
 	UpdatePing();           // ⑤ [11/30] PING 1초마다 + 시간 초과 검사
@@ -246,12 +246,6 @@ void ClientNet::ProcessTcpEvents()
 				else {
 					net::Log("ClientNet", "WELCOME 형식 오류 (%d바이트)", ev.len);
 				}
-				break;
-			}
-			if (ev.msgType == msg_UdpBindAck) {
-				if (!m_udpBound)
-					net::Log("ClientNet", "UDP_BIND_ACK: UDP 연결 확인 (BIND %d회)", m_bindTries);
-				m_udpBound = true;                 // 재전송 중 중복 ACK 는 무시
 				break;
 			}
 			if (ev.msgType == msg_Baseline) {
@@ -432,6 +426,23 @@ void ClientNet::ProcessUdpPackets()
 		// ① 내 token 이 아니면 버림. 이전 판 여부는 ClientWorld에서 시작 틱으로 검사한다.
 		if (uev.token != m_token || m_token == 0)
 			continue;
+
+		// 서버 주소는 UDP 스레드에서, 현재 연결의 토큰은 위에서 확인했다.
+		// 게임 시작 전에도 ACK를 처리해 양방향 UDP 연결을 확인한다.
+		if (uev.type == msg_UdpBindAck)
+		{
+			if (!m_connected || !m_hasWelcome || m_bindTries == 0)
+				continue;
+			if (uev.len != 0)
+			{
+				net::Log("ClientNet", "UDP_BIND_ACK 본문 길이 오류: len=%d", uev.len);
+				continue;
+			}
+			if (!m_udpBound)
+				net::Log("ClientNet", "UDP_BIND_ACK: 양방향 UDP 연결 확인 (BIND %d회)", m_bindTries);
+			m_udpBound = true;
+			continue; // 중복 ACK는 연결 상태를 유지한다.
+		}
 
 		if (uev.type == msg_PlayerPose) {
 			// ② 늦게 온 POSE 버림

@@ -999,7 +999,7 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	const uint32_t ip = uev.from.sin_addr.s_addr;    // 네트워크 순서 그대로 (세션 저장값과 비교)
 	const uint16_t port = uev.from.sin_port;
 
-	// (1) UDP_BIND: 이 주소를 token 주인의 세션에 등록하고 TCP 로 ACK
+	// (1) UDP_BIND: 검증된 주소를 등록하고 같은 UDP 경로로 ACK
 	if (uev.type == msg_UdpBind)
 	{
 		SessionIdentity id;
@@ -1021,9 +1021,13 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 		net::Log("GameServer", "UDP_BIND 확인: clientId=%d playerId=%d ← %s:%d",
 			clientId, id.playerId, addr, ntohs(port));
 
-		char frame[TCP_MAX_FRAME];
-		int n = BuildTcpFrame(msg_UdpBindAck, nullptr, 0, frame, sizeof(frame));
-		if (n > 0) SendToClient(m_tcpChannel, clientId, frame, n);
+		// 중복 BIND에도 다시 응답해 ACK 유실을 클라이언트의 재전송으로 복구한다.
+		UdpSendRequest req{};
+		req.to = uev.from;
+		req.len = BuildUdpPacket(msg_UdpBindAck, uev.seq, id.token,
+			nullptr, 0, req.data, sizeof(req.data));
+		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			net::Log("GameServer", "UDP_BIND_ACK 송신 요청 실패: clientId=%d", clientId);
 		return;
 	}
 

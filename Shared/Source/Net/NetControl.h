@@ -6,7 +6,7 @@
 // 연결 제어·위치 메시지 본문 (모두 네트워크 바이트 순서, ByteWriter/ByteReader 사용)
 //   WELCOME     (TCP) : [u32 playerId][u64 token]  12바이트
 //   UDP_BIND    (UDP) : [u32 playerId]              4바이트 (token 은 UDP 헤더에 있음)
-//   UDP_BIND_ACK(TCP) : 본문 없음
+//   UDP_BIND_ACK(UDP) : 본문 없음 (BIND의 seq·token을 UDP 헤더에 담아 응답)
 //   INPUT       (UDP) : [u8 keyBits]                1바이트 (seq 는 UDP 헤더에 있음)
 //   POSE        (UDP 서버→클라, msg_PlayerPose)
 //                     : [u32 serverTick][u8 count]
