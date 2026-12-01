@@ -49,10 +49,13 @@ public:
 	unsigned GetTestDropped() const { return m_udp.testDropped.load(); }
 	bool IsTestPauseRecv() const { return m_tcp.testPauseRecv.load(); }
 	bool HasWelcome() const { return m_hasWelcome; }
+	bool TakeHelloError(MsgErrorCode& outCode); // 미처리 HELLO 오류를 한 번 꺼낸다.
 	bool IsUdpBound() const { return m_udpBound; }
 	int  GetPlayerId() const { return m_playerId; }
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
+	// BASELINE 데이터 적용 후 메인 스레드에서 호출한다. GPU 준비까지 마친 뒤 ACK를 보낸다.
+	void SetBaselineAppliedHandler(std::function<void()> handler);
 	void SetGameStartHandler(std::function<void()> handler);
 	void SetGameEndHandler(std::function<void(msgEnum_GameState)> handler);
 
@@ -78,6 +81,8 @@ private:
 	std::uint32_t m_udpSeq = 0;                  // 보낼 때마다 1씩 증가
 	std::uint64_t m_token = 0;                   // WELCOME 으로 받은 토큰
 	int           m_playerId = 0;                // WELCOME 으로 받은 플레이어 ID
+	bool          m_helloPending = false;       // HELLO 응답 대기 중 중복 송신 방지
+	MsgErrorCode  m_helloError = MsgErrorCode::None;
 	bool          m_hasWelcome = false;          // WELCOME 받음 → BIND 시작
 	bool          m_udpBound = false;            // UDP_BIND_ACK 받음 → UDP 사용 가능
 	bool          m_rejoinAvailable = false;     // [11/30] 진행 중인 판에 재접속 가능 (로비 '재접속' 버튼)
@@ -90,6 +95,7 @@ private:
 	double m_lastInputTick = 0.0;               // 마지막 INPUT 송신 시각 ([11/17] NetNowMs)
 	std::uint32_t m_lastPoseSeq = 0;             // 마지막으로 받은 POSE 의 UDP 헤더 seq
 
+	std::function<void()> m_baselineAppliedHandler;
 	std::function<void()> m_gameStartHandler;
 	std::function<void(msgEnum_GameState)> m_gameEndHandler;
 

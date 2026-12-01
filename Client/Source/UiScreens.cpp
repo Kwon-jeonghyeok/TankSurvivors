@@ -333,6 +333,7 @@ namespace
 		{
 		case UiNotice::NotConnected: return L"서버에 연결되지 않았습니다.";
 		case UiNotice::NeedNickname: return L"닉네임을 먼저 입력해 주세요.";
+		case UiNotice::DuplicateName: return L"이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.";
 		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
 		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
 		case UiNotice::SoloStarting: return L"혼자 플레이를 준비하고 있어요... (서버 1인 판)";

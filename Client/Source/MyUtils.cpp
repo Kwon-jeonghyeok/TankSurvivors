@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
-#include <random>
 #include <algorithm> 
 #include <gl/glew.h>
 #include <gl/freeglut.h>
@@ -17,7 +16,6 @@
 #include <gl/glm/ext.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 #include "MyUtils.h"
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "Tank.h"
 
@@ -292,13 +290,13 @@ char* filetobuf(const char* file)
 	buf[length] = 0; // Null terminator
 	return buf; // Return the buffer
 }
-void make_vertexShaders()
+GLuint make_vertexShaders()
 {
 	GLchar* vertexSource;
 	//--- 버텍스 세이더 읽어 저장하고 컴파일 하기
 	//--- filetobuf: 사용자정의 함수로 텍스트를 읽어서 문자열에 저장하는 함수
 	vertexSource = filetobuf("vertex.glsl");
-	vertexShader = glCreateShader(GL_VERTEX_SHADER);
+	const GLuint vertexShader = glCreateShader(GL_VERTEX_SHADER);
 	glShaderSource(vertexShader, 1, &vertexSource, NULL);
 	glCompileShader(vertexShader);
 	free(vertexSource);                     // [11/30] filetobuf 의 malloc (glShaderSource 가 복사해 가므로 바로 해제)
@@ -309,15 +307,17 @@ void make_vertexShaders()
 	{
 		glGetShaderInfoLog(vertexShader, 512, NULL, errorLog);
 		std::cerr << "ERROR: vertex shader 컴파일 실패\n" << errorLog << std::endl;
-		return;
+		glDeleteShader(vertexShader);
+		return 0;
 	}
+	return vertexShader;
 }
-void make_fragmentShaders()
+GLuint make_fragmentShaders()
 {
 	GLchar* fragmentSource;
 	//--- 프래그먼트 세이더 읽어 저장하고 컴파일하기
 	fragmentSource = filetobuf("fragment.glsl"); // 프래그세이더 읽어오기
-	fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
+	const GLuint fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
 	glShaderSource(fragmentShader, 1, &fragmentSource, NULL);
 	glCompileShader(fragmentShader);
 	free(fragmentSource);                   // [11/30]
@@ -328,10 +328,12 @@ void make_fragmentShaders()
 	{
 		glGetShaderInfoLog(fragmentShader, 512, NULL, errorLog);
 		std::cerr << "ERROR: frag_shader 컴파일 실패\n" << errorLog << std::endl;
-		return;
+		glDeleteShader(fragmentShader);
+		return 0;
 	}
+	return fragmentShader;
 }
-GLuint make_shaderProgram()
+GLuint make_shaderProgram(GLuint vertexShader, GLuint fragmentShader)
 {
 	GLint result;
 	GLchar errorLog[512] = {};              // [11/30] 예전 NULL 포인터: 링크 실패 때 로그를 쓰다 프로그램이 죽었다
@@ -343,10 +345,12 @@ GLuint make_shaderProgram()
 	glDeleteShader(vertexShader); //--- 세이더 객체를 세이더 프로그램에 링크했음으로, 세이더 객체 자체는 삭제 가능
 	glDeleteShader(fragmentShader);
 	glGetProgramiv(shaderID, GL_LINK_STATUS, &result); // ---세이더가 잘 연결되었는지 체크하기
-	if (!result) {
+	if (!result)
+	{
 		glGetProgramInfoLog(shaderID, 512, NULL, errorLog);
 		std::cerr << "ERROR: shader program 연결 실패\n" << errorLog << std::endl;
-		return false;
+		glDeleteProgram(shaderID);
+		return 0;
 	}
 	glUseProgram(shaderID); //--- 만들어진 세이더 프로그램 사용하기
 	//--- 여러 개의 세이더프로그램 만들 수 있고, 그 중 한개의 프로그램을 사용하려면
@@ -355,15 +359,8 @@ GLuint make_shaderProgram()
 	return shaderID;
 }
 
-void SetProjMatMain() {
-	float fovy = glm::radians(60.0f);
-	float aspect = (float)SCR_WIDTH / (float)SCR_HEIGHT;
-	float zNear = 0.1f;
-	float zFar = 1000.0f;
-	gProjMat = glm::perspective(fovy, aspect, zNear, zFar);
-}
-
-Tank* CreateTankObject(bool ownsCamera) {
+std::unique_ptr<Tank> CreateTankObject(GLuint shaderProgram)
+{
 	// Tank constructor param
 	Model* bottomModel = new Model;
 	read_obj_file("tank_bottom.obj", bottomModel);
@@ -377,12 +374,9 @@ Tank* CreateTankObject(bool ownsCamera) {
 	Model* barrelModel = new Model;
 	read_obj_file("tank_barrel.obj", barrelModel);
 
-	return new Tank(bottomModel, midModel, topModel, barrelModel, ownsCamera);
+	return std::make_unique<Tank>(bottomModel, midModel, topModel, barrelModel, shaderProgram);
 }
 
-void CreateTank() {
-	myTank = CreateTankObject(true);         // 내 탱크: 메인 카메라를 만든다
-}
 
 
 // --- 유틸리티 함수들 ---
@@ -451,305 +445,4 @@ GLuint CreateShaderProgram(const char* vsFile, const char* fsFile) {
 	GLuint program = glCreateProgram(); glAttachShader(program, vs); glAttachShader(program, fs); glLinkProgram(program);
 	glDeleteShader(vs); glDeleteShader(fs);
 	return program;
-}
-static const float kCubeVertices[] = {   // [11/17] 지형 메시 합치기에서도 쓰려고 함수 밖으로 (내용 그대로)
-		// Pos                 // Normal           // TexCoords
-		-0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 0.0f, 0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 0.0f, 0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 1.0f,
-		0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  1.0f, 1.0f, -0.5f,  0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 1.0f, -0.5f, -0.5f, -0.5f,  0.0f,  0.0f, -1.0f,  0.0f, 0.0f,
-		-0.5f, -0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   0.0f, 0.0f, 0.5f, -0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   1.0f, 0.0f, 0.5f,  0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   1.0f, 1.0f,
-		0.5f,  0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   1.0f, 1.0f, -0.5f,  0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   0.0f, 1.0f, -0.5f, -0.5f,  0.5f,  0.0f,  0.0f, 1.0f,   0.0f, 0.0f,
-		-0.5f,  0.5f,  0.5f, -1.0f,  0.0f,  0.0f,  1.0f, 0.0f, -0.5f,  0.5f, -0.5f, -1.0f,  0.0f,  0.0f,  1.0f, 1.0f, -0.5f, -0.5f, -0.5f, -1.0f,  0.0f,  0.0f,  0.0f, 1.0f,
-		-0.5f, -0.5f, -0.5f, -1.0f,  0.0f,  0.0f,  0.0f, 1.0f, -0.5f, -0.5f,  0.5f, -1.0f,  0.0f,  0.0f,  0.0f, 0.0f, -0.5f,  0.5f,  0.5f, -1.0f,  0.0f,  0.0f,  1.0f, 0.0f,
-		 0.5f,  0.5f,  0.5f,  1.0f,  0.0f,  0.0f,  1.0f, 0.0f, 0.5f,  0.5f, -0.5f,  1.0f,  0.0f,  0.0f,  1.0f, 1.0f, 0.5f, -0.5f, -0.5f,  1.0f,  0.0f,  0.0f,  0.0f, 1.0f,
-		 0.5f, -0.5f, -0.5f,  1.0f,  0.0f,  0.0f,  0.0f, 1.0f, 0.5f, -0.5f,  0.5f,  1.0f,  0.0f,  0.0f,  0.0f, 0.0f, 0.5f,  0.5f,  0.5f,  1.0f,  0.0f,  0.0f,  1.0f, 0.0f,
-		-0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f,  0.0f, 1.0f, 0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f,  1.0f, 1.0f, 0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f,  1.0f, 0.0f,
-		 0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f,  1.0f, 0.0f, -0.5f, -0.5f,  0.5f,  0.0f, -1.0f,  0.0f,  0.0f, 0.0f, -0.5f, -0.5f, -0.5f,  0.0f, -1.0f,  0.0f,  0.0f, 1.0f,
-		-0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 1.0f, 0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 1.0f, 0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 0.0f,
-		 0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  1.0f, 0.0f, -0.5f,  0.5f,  0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 0.0f, -0.5f,  0.5f, -0.5f,  0.0f,  1.0f,  0.0f,  0.0f, 1.0f
-	};
-
-void SetupObjects() {
-	glGenVertexArrays(1, &cubeVAO); glGenBuffers(1, &cubeVBO);
-	glBindVertexArray(cubeVAO); glBindBuffer(GL_ARRAY_BUFFER, cubeVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(kCubeVertices), kCubeVertices, GL_STATIC_DRAW);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0); glEnableVertexAttribArray(0);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float))); glEnableVertexAttribArray(1);
-	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float))); glEnableVertexAttribArray(2);
-
-	float skyboxVertices[] = { /* 스카이박스 36개 정점 (생략) */
-		-1.0f,  1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f, 1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f,
-		-1.0f, -1.0f,  1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
-		 1.0f, -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f, -1.0f,
-		-1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f, -1.0f,  1.0f, -1.0f, -1.0f,  1.0f,
-		-1.0f,  1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f, -1.0f, -1.0f,  1.0f, -1.0f,
-		-1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, -1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f
-	};
-	glGenVertexArrays(1, &skyboxVAO); glGenBuffers(1, &skyboxVBO);
-	glBindVertexArray(skyboxVAO); glBindBuffer(GL_ARRAY_BUFFER, skyboxVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(skyboxVertices), skyboxVertices, GL_STATIC_DRAW);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0); glEnableVertexAttribArray(0);
-}
-// --- 렌더링 최적화 (Greedy Meshing - Row Merging) ---
-void BuildRenderList() {
-	renderList.clear();
-
-	// 1. 바닥 (Layer 0) - 전체를 덮는 거대한 판 하나
-	RenderChunk base;
-	base.x = 0.0f; base.z = 0.0f;
-	base.w = (float)MAP_SIZE; base.d = (float)MAP_SIZE;
-	base.height = 0;
-	renderList.push_back(base);
-
-	// 2. 높이가 있는 블록들 병합
-	// Z축(세로) 한 줄씩 스캔하며, X축(가로)으로 연속된 같은 높이 블록을 합침
-	for (int z = 0; z < MAP_SIZE; ++z) {
-		int startX = 0;
-		while (startX < MAP_SIZE) {
-			int h = mapHeight[startX][z];
-
-			if (h > 0) { // 높이가 0보다 큰 경우만 처리 (0은 이미 base로 그림)
-				int endX = startX + 1;
-				// 같은 높이가 얼마나 연속되는지 확인
-				while (endX < MAP_SIZE && mapHeight[endX][z] == h) {
-					endX++;
-				}
-
-				// 병합된 덩어리 생성
-				float width = (float)(endX - startX);
-				float depth = 1.0f; // 한 줄씩 하므로 깊이는 1
-
-				// 월드 좌표 중심 계산
-				// 맵의 시작점: -MAP_SIZE/2. 
-				// 현재 블록 시작: startX. 길이: width.
-				// 중심 X = -MAP_SIZE/2 + startX + width/2
-				float worldX = (-MAP_SIZE / 2.0f) + startX + (width / 2.0f);
-				float worldZ = (-MAP_SIZE / 2.0f) + z + 0.5f;
-
-				RenderChunk chunk;
-				chunk.x = worldX * BLOCK_SIZE;
-				chunk.z = worldZ * BLOCK_SIZE;
-				chunk.w = width;
-				chunk.d = depth;
-				chunk.height = h;
-				renderList.push_back(chunk);
-
-				startX = endX; // 다음 처리 위치로 점프
-			}
-			else {
-				startX++;
-			}
-		}
-	}
-	std::cout << "Map optimized! Render chunks: " << renderList.size() << std::endl;
-	BuildTerrainMesh();                     // [11/17] 덩어리들을 큰 메시 하나로 합침
-}
-
-// =============================================================================
-// [11/17] 지형 메시 합치기
-//   예전: renderList 의 덩어리(약 3만 개)마다 행렬·UV 를 올리고 glDrawArrays 를 한 번씩 → 매 프레임 그리기 명령 3만 번
-//         (측정: 지형 그리기만 최대 46ms → 화면이 30fps 아래로 떨어지고 끊김)
-//   지금: 맵을 만들 때 덩어리마다 정육면체 정점을 미리 옮기고 키워(모델 행렬·uvScale 을 정점에 미리 적용)
-//         VBO 하나에 담아 두고, 매 프레임 glDrawArrays 한 번으로 그린다. 모양·텍스처는 예전과 같음
-//   - 정육면체의 아랫면(y=-1, 땅 밑이라 보이지 않음)은 넣지 않아 정점 수를 줄임 (덩어리당 30개)
-//   - 판마다 새 지형이면 이전 버퍼를 지우고 다시 만든다
-// =============================================================================
-GLuint  terrainVAO = 0, terrainVBO = 0;
-GLsizei terrainVertexCount = 0;
-
-void BuildTerrainMesh() {
-	if (terrainVBO) { glDeleteBuffers(1, &terrainVBO); terrainVBO = 0; }
-	if (terrainVAO) { glDeleteVertexArrays(1, &terrainVAO); terrainVAO = 0; }
-	terrainVertexCount = 0;
-
-	constexpr int FLOATS = 8;                       // 위치3 + 노말3 + UV2 (kCubeVertices 와 같은 배치)
-	constexpr int CUBE_VERTS = 36;
-	std::vector<float> data;
-	data.reserve(renderList.size() * 30 * FLOATS);
-
-	for (const auto& chunk : renderList) {
-		// DrawPlay 의 예전 모델 행렬과 같은 값
-		const float h = (float)chunk.height;
-		const float totalH = h + 1.0f;
-		const float centerY = (h / 2.0f) - 0.5f;
-		const float sx = chunk.w * BLOCK_SIZE, sy = totalH, sz = chunk.d * BLOCK_SIZE;
-		const float uvx = chunk.w * 0.5f, uvy = chunk.d * 0.5f;    // 예전 uvScale
-
-		for (int v = 0; v < CUBE_VERTS; ++v) {
-			const float* c = &kCubeVertices[v * FLOATS];
-			if (c[4] < -0.5f) continue;                // 아랫면 (노말 y = -1) 은 넣지 않음
-			data.push_back(chunk.x + c[0] * sx);
-			data.push_back(centerY + c[1] * sy);
-			data.push_back(chunk.z + c[2] * sz);
-			data.push_back(c[3]); data.push_back(c[4]); data.push_back(c[5]);   // 축 방향 노말은 늘려도 방향 그대로
-			data.push_back(c[6] * uvx);
-			data.push_back(c[7] * uvy);
-		}
-	}
-
-	glGenVertexArrays(1, &terrainVAO); glGenBuffers(1, &terrainVBO);
-	glBindVertexArray(terrainVAO); glBindBuffer(GL_ARRAY_BUFFER, terrainVBO);
-	glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(float), data.data(), GL_STATIC_DRAW);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)0); glEnableVertexAttribArray(0);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)(3 * sizeof(float))); glEnableVertexAttribArray(1);
-	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, FLOATS * sizeof(float), (void*)(6 * sizeof(float))); glEnableVertexAttribArray(2);
-	glBindVertexArray(0);
-
-	terrainVertexCount = (GLsizei)(data.size() / FLOATS);
-	std::cout << "Terrain mesh: " << terrainVertexCount << " vertices (1 draw call)" << std::endl;
-}
-void InitMap(std::uint32_t seed) {
-	for (auto& row : mapHeight) {
-		std::fill_n(row, MAP_SIZE, 0);
-	}
-
-	// Keep the RNG calls and terrain calculations in sync with Terrain::Generate().
-	std::mt19937 random(seed);
-	constexpr int MOUNTAIN_COUNT = 60;
-
-	for (int mountain = 0; mountain < MOUNTAIN_COUNT; ++mountain) {
-		const int centerX = static_cast<int>(random() % MAP_SIZE);
-		const int centerZ = static_cast<int>(random() % MAP_SIZE);
-		const int maxHeight = 3 + static_cast<int>(random() % 6);
-		const float baseRadius = 40.0f + static_cast<float>(random() % 60);
-
-		for (int height = 1; height <= maxHeight; ++height) {
-			const float radius = baseRadius *
-				(1.0f - static_cast<float>(height - 1) /
-					static_cast<float>(maxHeight + 1));
-
-			const int layerX = centerX + static_cast<int>(random() % 10) - 5;
-			const int layerZ = centerZ + static_cast<int>(random() % 10) - 5;
-			const int range = static_cast<int>(radius) + 2;
-
-			for (int x = layerX - range; x <= layerX + range; ++x) {
-				for (int z = layerZ - range; z <= layerZ + range; ++z) {
-					if (x < 0 || x >= MAP_SIZE || z < 0 || z >= MAP_SIZE)
-						continue;
-
-					const float dx = static_cast<float>(x - layerX);
-					const float dz = static_cast<float>(z - layerZ);
-					const float distance = std::sqrt(dx * dx + dz * dz);
-
-					if (distance < radius) {
-						int& cellHeight = mapHeight[x][z];
-						if (cellHeight < height)
-							cellHeight = height;
-					}
-				}
-			}
-		}
-	}
-
-	BuildRenderList();
-}
-bool IsValidIndex(int x, int z) {
-	return (x >= 0 && x < MAP_SIZE && z >= 0 && z < MAP_SIZE);
-}
-float GetTerrainHeight(float x, float z) {
-	int gridX = (int)floor(x / BLOCK_SIZE) + MAP_SIZE / 2;
-	int gridZ = (int)floor(z / BLOCK_SIZE) + MAP_SIZE / 2;
-	if (IsValidIndex(gridX, gridZ)) {
-		return (float)mapHeight[gridX][gridZ] * 1.0f;
-	}
-	return -100.0f;
-}
-void Init() {
-	glewExperimental = GL_TRUE; glewInit(); glEnable(GL_DEPTH_TEST);
-	mainShader = CreateShaderProgram("light_tex_vs.glsl", "light_tex_fs.glsl");
-	skyboxShader = CreateShaderProgram("skybox_vs.glsl", "skybox_fs.glsl");
-	SetupObjects();
-	grassTexture = LoadBitmapTexture("grass.bmp");
-	boxTexture = LoadBitmapTexture("box.bmp");
-	titleTexture = LoadBitmapTexture("start_image.bmp");
-	failTexture = LoadBitmapTexture("death_image.bmp");
-	clearTexture = LoadBitmapTexture("clear_image.bmp");
-	lobbyTexture = LoadBitmapTexture("lobby_image.bmp");   // [11/27]
-	uIconTexture = LoadBitmapTexture("upgrade_icons.bmp");
-
-
-
-	GLuint textureID; glGenTextures(1, &textureID); glBindTexture(GL_TEXTURE_CUBE_MAP, textureID);
-	GLubyte data[3] = { 135, 206, 235 };
-	for (int i = 0; i < 6; i++) glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, data);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-	skyboxTexture = textureID;
-
-	float centerHeight = GetTerrainHeight(0.0f, 0.0f);
-
-	// 중앙 높이보다 2.0f만큼 위에서 시작 (안전하게 착지하도록)
-	//objectPos = glm::vec3(0.0f, centerHeight + 2.0f, 0.0f);
-	//cameraTarget = objectPos;
-
-	std::cout << "Spawned at Center Height: " << centerHeight << std::endl;
-
-	//for (int i = 0; i < 256; i++) keyState[i] = false;
-}
-
-// [11/30] 창을 닫을 때 (GL 컨텍스트가 살아 있을 때) 게임 전역 자원 해제
-//   내 탱크(부품 GPU 버퍼 + 모델 정점)·카메라, 지형·큐브·하늘 버퍼, 텍스처, 셰이더
-void ReleaseGameResources() {
-	if (myTank) { delete myTank; myTank = nullptr; }
-	if (myMainCamera) { delete myMainCamera; myMainCamera = nullptr; }
-
-	GLuint vaos[] = { terrainVAO, cubeVAO, skyboxVAO };
-	glDeleteVertexArrays(3, vaos);          // 0 은 무시된다
-	GLuint vbos[] = { terrainVBO, cubeVBO, skyboxVBO };
-	glDeleteBuffers(3, vbos);
-	terrainVAO = terrainVBO = cubeVAO = cubeVBO = skyboxVAO = skyboxVBO = 0;
-	terrainVertexCount = 0;
-
-	GLuint textures[] = { grassTexture, boxTexture, skyboxTexture, titleTexture, failTexture,
-		clearTexture, lobbyTexture, uIconTexture };
-	glDeleteTextures(static_cast<GLsizei>(sizeof(textures) / sizeof(textures[0])), textures);
-	grassTexture = boxTexture = skyboxTexture = titleTexture = failTexture = 0;
-	clearTexture = lobbyTexture = uIconTexture = 0;
-
-	if (mainShader) glDeleteProgram(mainShader);
-	if (skyboxShader) glDeleteProgram(skyboxShader);
-	if (shaderProgramID) glDeleteProgram(shaderProgramID);
-	mainShader = skyboxShader = shaderProgramID = 0;
-
-	renderList.clear();
-	renderList.shrink_to_fit();
-}
-
-void ResetGame() {
-	// 1. 기존 객체 메모리 해제
-	// 탱크 & 카메라
-	if (myTank) { delete myTank; myTank = nullptr; }
-	if (myMainCamera) { delete myMainCamera; myMainCamera = nullptr; }
-
-	// [11/30] 로컬 몬스터·포탄·보스·스테이지·얼음은 삭제 (모두 서버 판에서 ClientWorld 가 관리)
-
-	// 2. 필수 객체 재생성
-	CreateTank();
-
-	std::cout << "Game Reset Complete" << std::endl;
-}
-
-bool CheckCollision(float targetX, float targetZ, float footY, float size_w, float size_d) {
-	// 충돌 박스 크기 (플레이어 크기의 절반보다 살짝 작게 설정하여 끼임 방지)
-	// playerSize가 0.8이므로 반경은 0.4지만, 0.3 정도로 여유를 둠
-
-	// 검사할 4개의 모서리 좌표
-	float corners[4][2] = {
-		{ targetX - size_w / 2.0f * 0.8f, targetZ - size_d / 2.0f * 0.8f }, // 왼쪽 위
-		{ targetX + size_w / 2.0f * 0.8f, targetZ - size_d / 2.0f * 0.8f }, // 오른쪽 위
-		{ targetX - size_w / 2.0f * 0.8f, targetZ + size_d / 2.0f * 0.8f }, // 왼쪽 아래
-		{ targetX + size_w / 2.0f * 0.8f, targetZ + size_d / 2.0f * 0.8f }  // 오른쪽 아래
-	};
-
-	// 4개 모서리 중 하나라도 높은 벽에 닿으면 충돌로 간주
-	for (int i = 0; i < 4; ++i) {
-		float h = GetTerrainHeight(corners[i][0], corners[i][1]);
-		// 등반 허용 높이 (0.1f) - 이보다 높으면 벽으로 인식
-		if (h > footY + 0.1f) {
-			return true; // 충돌
-		}
-	}
-	return false; // 안전함
 }

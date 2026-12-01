@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <random>
@@ -640,22 +641,47 @@ void GameServer::EndRound(msgEnum_GameState result, const std::vector<RoundUdpTa
 }
 
 // 6장: 스레드 1개의 종료를 기다리고 핸들을 닫는다 (이 파일 안에서만 사용)
-static void WaitAndCloseThread(HANDLE& h, const char* name)
+static bool WaitAndCloseThread(HANDLE& h, const char* name)
 {
-	if (h == NULL) return;                                  // 시작된 적 없음
+	if (h == NULL)
+		return true; // 시작되지 않았거나 이미 정리된 스레드
+
 	DWORD result = WaitForSingleObject(h, 3000);
-	if (result == WAIT_OBJECT_0)
+	if (result == WAIT_TIMEOUT)
 	{
-		DWORD exitCode = 0;
-		GetExitCodeThread(h, &exitCode);
-		net::Log("GameServer", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
+		net::Log("GameServer", "%s 스레드 종료 지연: 종료될 때까지 추가 대기", name);
+		result = WaitForSingleObject(h, INFINITE);
 	}
+
+	if (result == WAIT_FAILED)
+	{
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 종료 대기 실패: %lu", name, error);
+		return false; // 종료를 확인하지 못했으므로 핸들을 유지한다.
+	}
+	if (result != WAIT_OBJECT_0)
+	{
+		net::Log("GameServer", "%s 스레드 대기 결과 오류: %lu", name, result);
+		return false;
+	}
+
+	DWORD exitCode = 0;
+	if (GetExitCodeThread(h, &exitCode))
+		net::Log("GameServer", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
 	else
 	{
-		net::Log("GameServer", "%s 스레드 종료 대기 시간 초과", name);
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 종료는 확인됐으나 종료 코드 조회 실패: %lu", name, error);
 	}
-	CloseHandle(h);
+
+	if (!CloseHandle(h))
+	{
+		const DWORD error = GetLastError();
+		net::Log("GameServer", "%s 스레드 핸들 정리 실패: %lu", name, error);
+		return false;
+	}
 	h = NULL;
+	return true;
 }
 
 bool GameServer::StartThreads()
@@ -701,8 +727,15 @@ void GameServer::StopThreads()
 	m_udpChannel.stop.Request();
 	m_tcpChannel.stop.Request();
 
-	WaitAndCloseThread(m_hUdpThread, "UDP");   // UDP 는 바로 끝남 (남은 송신은 버림)
-	WaitAndCloseThread(m_hTcpThread, "TCP");   // TCP 는 SHUTDOWN 전송·FIN 정리 후 끝남
+	const bool udpStopped = WaitAndCloseThread(m_hUdpThread, "UDP");   // UDP 소켓 정리 후 종료
+	const bool tcpStopped = WaitAndCloseThread(m_hTcpThread, "TCP");   // 종료 알림 송신·FIN 정리 후 종료
+	if (!udpStopped || !tcpStopped)
+	{
+		// 그대로 반환하면 소유 객체와 Channels가 파괴될 수 있다.
+		// 정리 실패 시에는 스택 해제를 거치지 않고 프로세스를 비정상 종료한다.
+		net::Log("GameServer", "통신 스레드 종료 정리 실패: 정상 종료를 중단함");
+		std::abort();
+	}
 }
 
 
@@ -966,7 +999,7 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 	const uint32_t ip = uev.from.sin_addr.s_addr;    // 네트워크 순서 그대로 (세션 저장값과 비교)
 	const uint16_t port = uev.from.sin_port;
 
-	// (1) UDP_BIND: 이 주소를 token 주인의 세션에 등록하고 TCP 로 ACK
+	// (1) UDP_BIND: 검증된 주소를 등록하고 같은 UDP 경로로 ACK
 	if (uev.type == msg_UdpBind)
 	{
 		SessionIdentity id;
@@ -988,9 +1021,13 @@ void GameServer::HandleUdpPacket(const UdpEvent& uev)
 		net::Log("GameServer", "UDP_BIND 확인: clientId=%d playerId=%d ← %s:%d",
 			clientId, id.playerId, addr, ntohs(port));
 
-		char frame[TCP_MAX_FRAME];
-		int n = BuildTcpFrame(msg_UdpBindAck, nullptr, 0, frame, sizeof(frame));
-		if (n > 0) SendToClient(m_tcpChannel, clientId, frame, n);
+		// 중복 BIND에도 다시 응답해 ACK 유실을 클라이언트의 재전송으로 복구한다.
+		UdpSendRequest req{};
+		req.to = uev.from;
+		req.len = BuildUdpPacket(msg_UdpBindAck, uev.seq, id.token,
+			nullptr, 0, req.data, sizeof(req.data));
+		if (req.len < 0 || !m_udpChannel.sendQueue.Push(req))
+			net::Log("GameServer", "UDP_BIND_ACK 송신 요청 실패: clientId=%d", clientId);
 		return;
 	}
 
@@ -1099,8 +1136,26 @@ void GameServer::HandleHelloMessage(NetEvent& ev)
 
 	if (result != HelloResult::Accepted)
 	{
-		net::Log("GameServer",
-			"로비 입장 거절: clientId=%d", ev.clientId);
+		if (result == HelloResult::DuplicateName)
+		{
+			net::Log("GameServer", "닉네임 중복으로 로비 입장 거절: clientId=%d, name=%s",
+				ev.clientId, nickname.c_str());
+
+			MsgError error;
+			error.code = MsgErrorCode::DuplicateName;
+			char payload[ERROR_PAYLOAD_SIZE];
+			const int payloadLen = TcpCodecEncode(&error, msg_Error, payload);
+			char frame[TCP_MAX_FRAME];
+			const int frameLen = BuildTcpFrame(msg_Error, payload, payloadLen, frame, sizeof(frame));
+			if (payloadLen > 0 && frameLen > 0)
+				SendToClient(m_tcpChannel, ev.clientId, frame, frameLen);
+			return; // 이름을 바꿔 HELLO를 다시 보낼 수 있도록 연결을 유지한다.
+		}
+		else
+		{
+			net::Log("GameServer",
+				"로비 입장 거절: clientId=%d", ev.clientId);
+		}
 
 		// TODO: 거절 사유를 담은 ERROR 응답으로 교체
 		char frame[TCP_MAX_FRAME];

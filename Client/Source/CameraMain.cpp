@@ -1,55 +1,50 @@
-#include <iostream>
-#include <vector>
-#include <gl/glew.h>
-#include <gl/freeglut.h>
-#include <gl/freeglut_ext.h>
-#include <gl/glm/glm.hpp>
-#include <gl/glm/ext.hpp>
+﻿#include "CameraMain.h"
+
+#include <algorithm>
+#include <cmath>
 #include <gl/glm/gtc/matrix_transform.hpp>
-#include "MyUtils.h"
-#include "MyExtern.h"
-#include "MyStruct.h"
-#include "CameraMain.h"
-#include "Tank.h"
 
-CameraMain::CameraMain(glm::vec3 &c, glm::vec3 &v) { // c : center, v : view point
-	this->camera_d = gTankSize_depth * 10.0f;
-	this->camera_h = gTankSize_height * 25.0f;
-
-	this->at = c;
-	this->eye.x = this->at.x + camera_d * cos(glm::radians(pitch)) * sin(glm::radians(yaw));
-	this->eye.y = this->at.y + camera_h * sin(glm::radians(pitch));
-	this->eye.z = this->at.z + camera_d * cos(glm::radians(pitch)) * cos(glm::radians(yaw));
-	this->up = glm::vec3(0, 1, 0);
-	this->modelMat = glm::mat4(1.0);
+CameraMain::CameraMain(const glm::vec3& center)
+    : m_at(center)
+{
+    UpdateEyeAndView();
 }
 
-CameraMain::~CameraMain() {
-
+void CameraMain::UpdateVectors(const glm::vec3& target)
+{
+    m_at = target;
+    UpdateEyeAndView();
 }
 
-void CameraMain::SetModelMat(glm::mat4 &m) {
-	this->modelMat = m;
+void CameraMain::Rotate(float xOffset, float yOffset)
+{
+    // 기존 회전 방향과 pitch 범위를 유지한다. 위치는 다음 갱신에서 계산한다.
+    m_yaw -= xOffset;
+    m_pitch = std::clamp(m_pitch - yOffset, 5.0f, 89.0f);
 }
 
-void CameraMain::ChangeViewMat() const {
-	gViewMat = glm::lookAt(this->eye, this->at, this->up);
+void CameraMain::SetAngles(float yawDeg, float pitchDeg)
+{
+    m_yaw = yawDeg;
+    m_pitch = std::clamp(pitchDeg, 5.0f, 89.0f);
+    UpdateEyeAndView();
 }
 
-void CameraMain::UpdateVectors() {
-	// update at vector
-	//glm::vec4 vector = glm::vec4(this->at, 1); // order : 3 -> 4
-	//vector = this->modelMat * vector;
-	//this->at = glm::vec3(vector); // order : 4 -> 3
-	glm::vec3 c = myTank->GetCenter();
-	this->at = glm::vec3(c.x, c.y, c.z);
+void CameraMain::SetPerspective(int width, int height)
+{
+    if (width <= 0 || height <= 0)
+        return;
 
-	// update eye vector
-	this->eye.x = this->at.x + camera_d * cos(glm::radians(pitch)) * sin(glm::radians(yaw));
-	this->eye.y = this->at.y + camera_h * sin(glm::radians(pitch));
-	this->eye.z = this->at.z + camera_d * cos(glm::radians(pitch)) * cos(glm::radians(yaw));
+    m_projectionMatrix = glm::perspective(glm::radians(60.0f),
+        static_cast<float>(width) / static_cast<float>(height), 0.1f, 1000.0f);
 }
 
-glm::vec3 CameraMain::GetEye() const {
-	return this->eye;
+void CameraMain::UpdateEyeAndView()
+{
+    const float yawRad = glm::radians(m_yaw);
+    const float pitchRad = glm::radians(m_pitch);
+    m_eye.x = m_at.x + m_distance * std::cos(pitchRad) * std::sin(yawRad);
+    m_eye.y = m_at.y + m_height * std::sin(pitchRad);
+    m_eye.z = m_at.z + m_distance * std::cos(pitchRad) * std::cos(yawRad);
+    m_viewMatrix = glm::lookAt(m_eye, m_at, m_up);
 }

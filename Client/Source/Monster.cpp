@@ -7,7 +7,6 @@
 #include "Monster.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
-#include "MyExtern.h"
 
 // =============================================================================
 // [11/17] 몬스터 메시 공유
@@ -24,6 +23,7 @@ namespace
     struct SharedMonsterMesh
     {
         bool    tried = false;
+        GLuint  shaderProgram = 0; // 조회 위치 캐시용. 프로그램은 SceneRenderer가 소유한다.
         GLuint  vao = 0, positionVbo = 0, normalVbo = 0, ebo = 0;
         GLsizei indexCount = 0;
         std::vector<MaterialRange> materials;      // [11/24] monster_*.materials.json 부품별 색
@@ -42,39 +42,45 @@ namespace
 
     SharedMonsterMesh g_monsterMeshes[MONSTER_MESH_COUNT];   // [11/30] 함수 밖으로: 종료 때 ReleaseMonsterMeshes 가 지운다
 
-    const SharedMonsterMesh& GetSharedMonsterMesh(std::uint8_t type)
+    const SharedMonsterMesh& GetSharedMonsterMesh(std::uint8_t type, GLuint shaderProgramID = 0)
     {
         SharedMonsterMesh* meshes = g_monsterMeshes;
         const int slot = (type < MONSTER_MESH_COUNT) ? type : 0;   // 모르는 종류는 근접 모델로
         SharedMonsterMesh& mesh = meshes[slot];
-        if (mesh.tried)
-            return mesh;
-        mesh.tried = true;
+        if (!mesh.tried)
+        {
+            mesh.tried = true;
 
-        Model model{};
-        read_obj_file(MONSTER_MESH_FILES[slot], &model);
-        if (!model.normals || model.normal_count == 0) {
-            std::cerr << "ERROR: Monster model normals are not loaded!\n";
-        }
-        else {
-            InitBuffers(mesh.vao, mesh.positionVbo, mesh.normalVbo, mesh.ebo,
-                model.vertices, model.normals, model.faces,
-                model.vertex_count, model.face_count, model.normal_count);
-            mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
-            LoadMaterialRanges(MONSTER_MESH_FILES[slot], mesh.indexCount, mesh.materials);   // [11/24]
-        }
-        if (model.vertices) free(model.vertices);     // GPU 에 올렸으니 CPU 쪽 정점은 필요 없음
-        if (model.normals)  free(model.normals);
-        if (model.faces)    free(model.faces);
+            Model model{};
+            read_obj_file(MONSTER_MESH_FILES[slot], &model);
+            if (!model.normals || model.normal_count == 0) {
+                std::cerr << "ERROR: Monster model normals are not loaded!\n";
+            }
+            else {
+                InitBuffers(mesh.vao, mesh.positionVbo, mesh.normalVbo, mesh.ebo,
+                    model.vertices, model.normals, model.faces,
+                    model.vertex_count, model.face_count, model.normal_count);
+                mesh.indexCount = static_cast<GLsizei>(model.face_count * 3);
+                LoadMaterialRanges(MONSTER_MESH_FILES[slot], mesh.indexCount, mesh.materials);   // [11/24]
+            }
+            if (model.vertices) free(model.vertices);     // GPU 에 올렸으니 CPU 쪽 정점은 필요 없음
+            if (model.normals)  free(model.normals);
+            if (model.faces)    free(model.faces);
 
-        mesh.lightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
-        mesh.lightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
-        mesh.modelLoc = glGetUniformLocation(shaderProgramID, "model");
-        mesh.viewLoc = glGetUniformLocation(shaderProgramID, "view");
-        mesh.projLoc = glGetUniformLocation(shaderProgramID, "projection");
-        mesh.viewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-        mesh.objColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
-        mesh.alphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+        }
+
+        if (shaderProgramID != 0 && mesh.shaderProgram != shaderProgramID)
+        {
+            mesh.lightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
+            mesh.lightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
+            mesh.modelLoc = glGetUniformLocation(shaderProgramID, "model");
+            mesh.viewLoc = glGetUniformLocation(shaderProgramID, "view");
+            mesh.projLoc = glGetUniformLocation(shaderProgramID, "projection");
+            mesh.viewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
+            mesh.objColorLoc = glGetUniformLocation(shaderProgramID, "objectColor");
+            mesh.alphaLoc = glGetUniformLocation(shaderProgramID, "alpha");
+            mesh.shaderProgram = shaderProgramID;
+        }
         return mesh;
     }
 }
@@ -114,14 +120,6 @@ void Monster::UseMeshForType()
     m_vao = mesh.vao;
     m_indexCount = mesh.indexCount;
     m_materials = &mesh.materials;
-    uLightPosLoc = mesh.lightPosLoc;
-    uLightColorLoc = mesh.lightColorLoc;
-    uModelLoc = mesh.modelLoc;
-    uViewLoc = mesh.viewLoc;
-    uProjLoc = mesh.projLoc;
-    uViewPosLoc = mesh.viewPosLoc;
-    uObjColorLoc = mesh.objColorLoc;
-    uAlphaLoc = mesh.alphaLoc;
 }
 
 Monster::~Monster()
@@ -152,10 +150,13 @@ void Monster::SetColor()
     }
 }
 
-void Monster::Draw(std::string camera) const
+void Monster::Draw(GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
     if (m_indexCount == 0)
         return;
+
+    const SharedMonsterMesh& mesh = GetSharedMonsterMesh(m_type, shaderProgramID);
 
     const glm::mat4 modelMat =
         glm::translate(glm::mat4{ 1.0f }, m_renderPos) *
@@ -165,30 +166,28 @@ void Monster::Draw(std::string camera) const
     glUseProgram(shaderProgramID);
     glBindVertexArray(m_vao);
 
-    glUniform3fv(uLightPosLoc, 1, glm::value_ptr(lightPos));
-    glUniform3fv(uLightColorLoc, 1, glm::value_ptr(lightColor));
+    glUniform3fv(mesh.lightPosLoc, 1, glm::value_ptr(lightPos));
+    glUniform3fv(mesh.lightColorLoc, 1, glm::value_ptr(lightColor));
 
-    glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, glm::value_ptr(modelMat));
-    glUniformMatrix4fv(uViewLoc, 1, GL_FALSE, glm::value_ptr(gViewMat));
-    glUniformMatrix4fv(uProjLoc, 1, GL_FALSE, glm::value_ptr(gProjMat));
+    glUniformMatrix4fv(mesh.modelLoc, 1, GL_FALSE, glm::value_ptr(modelMat));
+    glUniformMatrix4fv(mesh.viewLoc, 1, GL_FALSE, glm::value_ptr(camera.GetViewMatrix()));
+    glUniformMatrix4fv(mesh.projLoc, 1, GL_FALSE, glm::value_ptr(camera.GetProjectionMatrix()));
 
-    glm::vec3 cameraPos{ 0.0f };
-    if (camera == "main" && myMainCamera)
-        cameraPos = myMainCamera->GetEye();
+    const glm::vec3& cameraPos = camera.GetEye();
 
-    glUniform3fv(uViewPosLoc, 1, glm::value_ptr(cameraPos));
+    glUniform3fv(mesh.viewPosLoc, 1, glm::value_ptr(cameraPos));
     // [11/15] 맞은 직후 잠깐 빨간색
     const glm::vec3 hitColor{ 1.0f, 0.15f, 0.15f };
     const bool dashWarning = m_dashPhase == DashPhase::Windup || m_dashPhase == DashPhase::Dashing;
     const bool flashing = !dashWarning && m_flashUntilMs != 0 && m_nowMs < m_flashUntilMs;
-    glUniform1f(uAlphaLoc, uAlpha);
+    glUniform1f(mesh.alphaLoc, uAlpha);
 
     // [11/24] 평소에는 모델 재질색. 피격(빨강)·돌진 경고(주황)는 알아보기 쉽게 몬스터 전체를 한 색으로
     if (!flashing && !dashWarning && m_materials && !m_materials->empty()) {
-        DrawMaterialRanges(*m_materials, uObjColorLoc);
+        DrawMaterialRanges(*m_materials, mesh.objColorLoc);
     }
     else {
-        glUniform3fv(uObjColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
+        glUniform3fv(mesh.objColorLoc, 1, glm::value_ptr(flashing ? hitColor : uColor));
         glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
     }
     glBindVertexArray(0);

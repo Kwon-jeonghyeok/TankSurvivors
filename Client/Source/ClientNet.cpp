@@ -1,4 +1,5 @@
 #include <cstring>
+#include <cstdlib>
 #include <memory>
 #include <gl/glm/glm.hpp>
 
@@ -15,7 +16,6 @@
 #include "Net/UdpPacket.h"
 #include "Net/NetControl.h"
 #include "Codec/Protocol.h"
-#include "MyUtils.h"          // InitMap (BASELINE 지형 생성)
 #include "ClientWorld.h"
 
 constexpr double INPUT_INTERVAL_MS = GAME_TICK_MS;   // [11/17] 서버 틱과 같게 (GameTypes.h GAME_TICK_HZ)
@@ -41,13 +41,47 @@ bool ClientNet::Start(const char* serverIp, int port)
 	return true;
 }
 // 스레드 1개의 종료를 기다리고 핸들을 닫는다
-static void WaitAndCloseThread(void*& h, const char* name)
+static bool WaitAndCloseThread(void*& h, const char* name)
 {
-	if (h == NULL) return;
-	if (WaitForSingleObject(h, 3000) != WAIT_OBJECT_0)
-		net::Log("ClientNet", "%s 스레드 종료 대기 시간 초과", name);
-	CloseHandle(h);
+	if (h == NULL)
+		return true; // 시작되지 않았거나 이미 정리된 스레드
+
+	DWORD result = WaitForSingleObject(h, 3000);
+	if (result == WAIT_TIMEOUT)
+	{
+		net::Log("ClientNet", "%s 스레드 종료 지연: 종료될 때까지 추가 대기", name);
+		result = WaitForSingleObject(h, INFINITE);
+	}
+
+	if (result == WAIT_FAILED)
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 종료 대기 실패: %lu", name, error);
+		return false; // 종료를 확인하지 못했으므로 핸들을 유지한다.
+	}
+	if (result != WAIT_OBJECT_0)
+	{
+		net::Log("ClientNet", "%s 스레드 대기 결과 오류: %lu", name, result);
+		return false;
+	}
+
+	DWORD exitCode = 0;
+	if (GetExitCodeThread(h, &exitCode))
+		net::Log("ClientNet", "%s 스레드 종료 확인 (종료 코드 %lu)", name, exitCode);
+	else
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 종료는 확인됐으나 종료 코드 조회 실패: %lu", name, error);
+	}
+
+	if (!CloseHandle(h))
+	{
+		const DWORD error = GetLastError();
+		net::Log("ClientNet", "%s 스레드 핸들 정리 실패: %lu", name, error);
+		return false;
+	}
 	h = NULL;
+	return true;
 }
 
 void ClientNet::Stop()
@@ -58,16 +92,23 @@ void ClientNet::Stop()
 	m_udp.stop.Request();
 	m_tcp.stop.Request();
 
-	WaitAndCloseThread(m_hUdpThread, "UDP");
-	WaitAndCloseThread(m_hTcpThread, "TCP");
+	const bool udpStopped = WaitAndCloseThread(m_hUdpThread, "UDP");
+	const bool tcpStopped = WaitAndCloseThread(m_hTcpThread, "TCP");
+	if (!udpStopped || !tcpStopped)
+	{
+		// 그대로 반환하면 소유 객체와 Channels가 파괴될 수 있다.
+		// 정리 실패 시에는 스택 해제를 거치지 않고 프로세스를 비정상 종료한다.
+		net::Log("ClientNet", "통신 스레드 종료 정리 실패: 정상 종료를 중단함");
+		std::abort();
+	}
 	m_connected = false;
 	m_gameRunning = false;
 }
 
 void ClientNet::Process(std::uint8_t inputBits)
 {
-	ProcessTcpEvents();     // ① TCP: 접속·WELCOME·BIND_ACK·BASELINE·종료
-	ProcessUdpPackets();    // ② UDP: POSE (프레임당 최신 1개만 ClientWorld 로)
+	ProcessTcpEvents();     // ① TCP: 접속·WELCOME·BASELINE·종료
+	ProcessUdpPackets();    // ② UDP: BIND_ACK·상태 패킷 (POSE는 프레임당 최신 1개만 ClientWorld로)
 	UpdateUdpBind();        // ③ ACK 가 올 때까지 UDP_BIND 재전송
 	SendInput(inputBits);   // ④ INPUT 30Hz
 	UpdatePing();           // ⑤ [11/30] PING 1초마다 + 시간 초과 검사
@@ -131,6 +172,8 @@ void ClientNet::MarkDisconnected(const char* reason)
 	m_connected = false;
 	m_gameRunning = false;
 	m_hasWelcome = false;
+	m_helloPending = false;
+	m_helloError = MsgErrorCode::None;
 	m_udpBound = false;
 	m_rejoinAvailable = false;
 	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
@@ -164,9 +207,30 @@ void ClientNet::ProcessTcpEvents()
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
 			}
+			if (ev.msgType == msg_Error)
+			{
+				if (ev.len != ERROR_PAYLOAD_SIZE)
+				{
+					net::Log("ClientNet", "ERROR 본문 길이 오류: len=%d", ev.len);
+					break;
+				}
+				MsgGeneral* decoded = nullptr;
+				const bool decodedOk = TcpCodecTryDecode(msg_Error, ev.data, decoded);
+				std::unique_ptr<MsgGeneral> message(decoded);
+				const MsgError* error = dynamic_cast<const MsgError*>(message.get());
+				if (!decodedOk || error == nullptr || !m_helloPending || m_hasWelcome)
+					break;
+
+				m_helloPending = false;
+				m_helloError = error->code;
+				net::Log("ClientNet", "닉네임 중복: 다른 이름으로 다시 입장해 주세요.");
+				break;
+			}
 			if (ev.msgType == msg_Welcome) {
 				if (DecodeWelcome(ev.data, ev.len, m_playerId, m_token)) {
 					m_hasWelcome = true;
+					m_helloPending = false;
+					m_helloError = MsgErrorCode::None;
 					m_rejoinAvailable = false;               // [11/30] 재접속 가능이면 서버가 WELCOME 뒤에 알려 준다
 					m_lastPoseSeq = 0;                       // 새 접속: 서버 seq 다시 처음부터
 					if (m_world) {
@@ -182,12 +246,6 @@ void ClientNet::ProcessTcpEvents()
 				else {
 					net::Log("ClientNet", "WELCOME 형식 오류 (%d바이트)", ev.len);
 				}
-				break;
-			}
-			if (ev.msgType == msg_UdpBindAck) {
-				if (!m_udpBound)
-					net::Log("ClientNet", "UDP_BIND_ACK: UDP 연결 확인 (BIND %d회)", m_bindTries);
-				m_udpBound = true;                 // 재전송 중 중복 ACK 는 무시
 				break;
 			}
 			if (ev.msgType == msg_Baseline) {
@@ -217,12 +275,24 @@ void ClientNet::ProcessTcpEvents()
 					break;
 				}
 
-				InitMap(baseline->m_terrainSeed);
+				if (!m_world)
+				{
+					net::Log("ClientNet", "BASELINE ignored: no ClientWorld bound");
+					break;
+				}
+
+				if (!m_baselineAppliedHandler)
+				{
+					net::Log("ClientNet", "BASELINE ignored: no preparation handler registered");
+					break;
+				}
+
+				// 지형·참가자 데이터와 GPU 메시를 모두 준비한 뒤 ACK를 보낸다.
+				m_world->ApplyInitialState(*baseline);
+				m_baselineAppliedHandler();
 				net::Log("ClientNet", "BASELINE map generated: baselineId=%u terrainSeed=%u",
 					static_cast<unsigned int>(baseline->m_baselineId),
 					static_cast<unsigned int>(baseline->m_terrainSeed));
-				if (m_world)
-					m_world->ApplyInitialState(*baseline);          // 이번 판 플레이어 목록 확정
 
 				// 적용 완료 메시지 전송 (클라 -> 서버)
 				MsgBaselineAck ack{};
@@ -356,6 +426,23 @@ void ClientNet::ProcessUdpPackets()
 		// ① 내 token 이 아니면 버림. 이전 판 여부는 ClientWorld에서 시작 틱으로 검사한다.
 		if (uev.token != m_token || m_token == 0)
 			continue;
+
+		// 서버 주소는 UDP 스레드에서, 현재 연결의 토큰은 위에서 확인했다.
+		// 게임 시작 전에도 ACK를 처리해 양방향 UDP 연결을 확인한다.
+		if (uev.type == msg_UdpBindAck)
+		{
+			if (!m_connected || !m_hasWelcome || m_bindTries == 0)
+				continue;
+			if (uev.len != 0)
+			{
+				net::Log("ClientNet", "UDP_BIND_ACK 본문 길이 오류: len=%d", uev.len);
+				continue;
+			}
+			if (!m_udpBound)
+				net::Log("ClientNet", "UDP_BIND_ACK: 양방향 UDP 연결 확인 (BIND %d회)", m_bindTries);
+			m_udpBound = true;
+			continue; // 중복 ACK는 연결 상태를 유지한다.
+		}
 
 		if (uev.type == msg_PlayerPose) {
 			// ② 늦게 온 POSE 버림
@@ -621,6 +708,11 @@ bool ClientNet::SendUdp(unsigned short type, const void* payload, int len)
 	return true;
 }
 
+void ClientNet::SetBaselineAppliedHandler(std::function<void()> handler)
+{
+	m_baselineAppliedHandler = std::move(handler);
+}
+
 void ClientNet::SetGameStartHandler(std::function<void()> handler)
 {
 	m_gameStartHandler = std::move(handler);
@@ -650,9 +742,18 @@ bool ClientNet::RequestDash()
 }
 
 // [11/15] 로비 입장 요청 (닉네임 최대 15자 + '\0', 프로토콜 버전)
+bool ClientNet::TakeHelloError(MsgErrorCode& outCode)
+{
+	if (m_helloError == MsgErrorCode::None)
+		return false;
+	outCode = m_helloError;
+	m_helloError = MsgErrorCode::None;
+	return true;
+}
+
 bool ClientNet::SendHello(const char* nickname)
 {
-	if (!m_connected || nickname == nullptr)
+	if (!m_connected || m_hasWelcome || m_helloPending || nickname == nullptr)
 		return false;
 	MsgEnterLobby hello;
 	std::memset(hello.nickname, 0, sizeof(hello.nickname));
@@ -661,7 +762,11 @@ bool ClientNet::SendHello(const char* nickname)
 		len = sizeof(hello.nickname) - 1;
 	std::memcpy(hello.nickname, nickname, len);
 	hello.protocolVersion = PROTOCOL_VERSION;
-	return SendFrame(msg_Hello, &hello);
+	if (!SendFrame(msg_Hello, &hello))
+		return false;
+	m_helloPending = true;
+	m_helloError = MsgErrorCode::None;
+	return true;
 }
 
 bool ClientNet::SendReady(bool ready)

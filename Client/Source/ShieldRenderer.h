@@ -6,6 +6,8 @@
 #include <gl/glm/glm.hpp>
 #include "MyStruct.h"   // [11/24] MaterialRange
 
+class CameraMain;
+
 class ShieldRenderer
 {
 public:
@@ -14,7 +16,8 @@ public:
     ShieldRenderer& operator=(const ShieldRenderer&) = delete;
 
     bool Init(const char* modelPath);
-    void Draw(const glm::vec3& pos, float yawDeg, const std::string& camera) const;
+    void Draw(const glm::vec3& pos, float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
     void Release();
 
 private:

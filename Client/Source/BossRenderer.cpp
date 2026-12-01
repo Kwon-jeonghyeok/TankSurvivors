@@ -10,7 +10,6 @@
 #include <gl/glm/gtc/type_ptr.hpp>
 
 #include "CameraMain.h"
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 
@@ -68,7 +67,8 @@ bool BossRenderer::Init(const char* modelPath)
 }
 
 void BossRenderer::Draw(const glm::vec3& pos, float yawDeg, float size,
-    const std::string& camera) const
+    GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
     if (m_indexCount == 0 || !std::isfinite(size) || size <= 0.0f)
         return;
@@ -78,9 +78,7 @@ void BossRenderer::Draw(const glm::vec3& pos, float yawDeg, float size,
         glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *
         glm::scale(glm::mat4(1.0f), glm::vec3(size));
 
-    glm::vec3 cameraPos{ 0.0f };
-    if (camera == "main" && myMainCamera)
-        cameraPos = myMainCamera->GetEye();
+    const glm::vec3& cameraPos = camera.GetEye();
 
     glUseProgram(shaderProgramID);
     glBindVertexArray(m_vao);
@@ -88,9 +86,9 @@ void BossRenderer::Draw(const glm::vec3& pos, float yawDeg, float size,
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "model"),
         1, GL_FALSE, glm::value_ptr(model));
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "view"),
-        1, GL_FALSE, glm::value_ptr(gViewMat));
+        1, GL_FALSE, glm::value_ptr(camera.GetViewMatrix()));
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"),
-        1, GL_FALSE, glm::value_ptr(gProjMat));
+        1, GL_FALSE, glm::value_ptr(camera.GetProjectionMatrix()));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));

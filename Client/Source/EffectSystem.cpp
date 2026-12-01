@@ -12,7 +12,6 @@
 #include "CameraMain.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
-#include "MyExtern.h"
 #include "Tank.h"                // [11/20] 포구 위치·포신 반동·탱크 중심
 #include "Codec/Protocol.h"      // EntityType
 
@@ -409,7 +408,8 @@ void EffectSystem::Update(float dt, const ClientWorld& world)
 	}
 }
 
-void EffectSystem::Draw() const
+void EffectSystem::Draw(GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
 	// [11/24] 포탄: player_bullet 의 +Z 를 진행 방향으로 (yaw = 수평 방향, pitch = 위아래)
 	if (m_shellMesh.indexCount != 0) {
@@ -420,7 +420,7 @@ void EffectSystem::Draw() const
 				glm::rotate(glm::mat4(1.0f), yaw, glm::vec3(0.0f, 1.0f, 0.0f)) *
 				glm::rotate(glm::mat4(1.0f), pitch, glm::vec3(1.0f, 0.0f, 0.0f)) *
 				glm::scale(glm::mat4(1.0f), glm::vec3(SHELL_SCALE));
-			DrawMesh(m_shellMesh, m, glm::vec3(0.2f, 0.2f, 0.2f), 1.0f, true);   // 모델 재질색 (파일이 없으면 기존 회색)
+			DrawMesh(m_shellMesh, m, glm::vec3(0.2f, 0.2f, 0.2f), 1.0f, true, shaderProgramID, camera, lightPos, lightColor);   // 모델 재질색 (파일이 없으면 기존 회색)
 		}
 	}
 	// 파편: particle.obj 모양, 색은 사건별 색 그대로 (명중 주황·처치 노랑·피격 빨강 ...)
@@ -429,13 +429,14 @@ void EffectSystem::Draw() const
 			const float k = p.life / p.maxLife;                  // 1 → 0 으로 줄어들며 사라짐
 			const glm::mat4 m = glm::translate(glm::mat4(1.0f), p.pos) *
 				glm::scale(glm::mat4(1.0f), glm::vec3(PARTICLE_SIZE * p.scale * (0.4f + 0.6f * k)));
-			DrawMesh(m_particleMesh, m, p.color, k, false);
+			DrawMesh(m_particleMesh, m, p.color, k, false, shaderProgramID, camera, lightPos, lightColor);
 		}
 	}
 }
 
 void EffectSystem::DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha,
-	bool useMaterials) const
+	bool useMaterials, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
 	glUseProgram(shaderProgramID);
 	glBindVertexArray(mesh.vao);
@@ -443,12 +444,10 @@ void EffectSystem::DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const g
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));
 	glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "model"), 1, GL_FALSE, glm::value_ptr(modelMat));
-	glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "view"), 1, GL_FALSE, glm::value_ptr(gViewMat));
-	glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"), 1, GL_FALSE, glm::value_ptr(gProjMat));
+	glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "view"), 1, GL_FALSE, glm::value_ptr(camera.GetViewMatrix()));
+	glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"), 1, GL_FALSE, glm::value_ptr(camera.GetProjectionMatrix()));
 
-	glm::vec3 cameraPos(0.0f);
-	if (myMainCamera)
-		cameraPos = myMainCamera->GetEye();
+	const glm::vec3& cameraPos = camera.GetEye();
 	glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
 	glUniform1f(glGetUniformLocation(shaderProgramID, "alpha"), alpha);
 

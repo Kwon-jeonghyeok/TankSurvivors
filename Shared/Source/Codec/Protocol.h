@@ -27,7 +27,7 @@
 
 // 현재 코드가 사용하는 통신 규약 버전
 // BASELINE의 전송 형식이 바뀌어 버전도 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 4;   // [11/30] 혼자 시작·재접속(READY 2·3, 판 상태 4·5, 따라잡기 사건)
+inline constexpr std::uint8_t PROTOCOL_VERSION = 6;   // UDP_BIND_ACK를 UDP로 주고받아 양방향 연결 확인
 
 enum MessageType : std::uint16_t
 {
@@ -60,7 +60,7 @@ enum MessageType : std::uint16_t
 	// ---- 연결 제어 (권정혁, 11/6) ----
 	msg_Welcome,					//TCP 서버→클라: HELLO 승인, playerId·token 전달
 	msg_UdpBind,					//UDP 클라→서버: 이 UDP 주소가 token 의 주인임을 알림
-	msg_UdpBindAck,					//TCP 서버→클라: UDP_BIND 확인 (UDP 경로 열림)
+	msg_UdpBindAck,					//UDP 서버→클라: UDP_BIND 확인 (양방향 UDP 경로 확인)
 
 	// ---- 연결 제어 (이재민, 11/9, 11/10) ----
 	msg_Ready,						//TCP 클라->서버: session.m_ready 변경 (모든 플레이어가 준비완료되면 게임 시작)
@@ -69,7 +69,9 @@ enum MessageType : std::uint16_t
 
 	// ---- 전투 이벤트 (권정혁, 11/15) ----
 	msg_CombatEvent,				//TCP 서버->클라: 전투·생성·삭제 사건 묶음 [u8 count] + count(최대 14) × CombatEvent(34바이트). Codec/EventCodec.h
-	msg_LobbyState					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
+	msg_LobbyState,					//TCP 서버->클라: 로비 참가자 목록 [u8 count] + count(최대 3) × [u32 playerId][u8 ready][char16 nickname]. 입장·준비·퇴장 때마다
+
+	msg_Error                       // TCP 서버->클라: 요청 거절 사유 (1바이트)
 };
 //main에서 pull할 경우 충돌 발생 가능, 대비할 것.
 
@@ -116,6 +118,20 @@ public:
 	};
 	char nickname[16];				//16byte,	플레이어의 닉네임.
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
+};
+
+// HELLO 거절 후에도 TCP 연결을 유지해 닉네임을 바꿔 다시 요청할 수 있다.
+enum class MsgErrorCode : std::uint8_t
+{
+    None = 0,
+    DuplicateName = 1
+};
+
+inline constexpr int ERROR_PAYLOAD_SIZE = 1;
+
+struct MsgError : public MsgGameEvent
+{
+    MsgErrorCode code = MsgErrorCode::None;
 };
 
 // [11/30] 단절 감지 (계획서: PING 1초, 시간 초과 시 끊음)

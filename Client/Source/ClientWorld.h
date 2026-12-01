@@ -11,6 +11,7 @@
 #include "RangedBullet.h"
 #include "Shield.h"
 #include "Cage.h"
+#include "Terrain.h"
 #include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo
@@ -95,6 +96,7 @@ public:
 	void Interpolate();
 	void Clear();                                     // 연결 끊김·판 종료
 
+	const Terrain& GetTerrain() const { return m_terrain; }
 	bool HasRound() const { return m_baselineId != 0; }
 	const WorldPlayer* FindPlayer(int playerId) const;
 	const WorldPlayer* FindLocalPlayer() const { return FindPlayer(m_localPlayerId); }   // 나 (없으면 nullptr)
@@ -129,6 +131,7 @@ private:
 	bool IsCurrentRoundTick(std::uint32_t serverTick) const;
 	WorldPlayer* FindPlayerMutable(int playerId);
 
+	Terrain m_terrain; // 이번 판의 지형 데이터
 	int                      m_localPlayerId = 0;
 	std::uint32_t            m_roundStartTick = 0;  // BASELINE이 알려준 이번 판의 첫 틱
 	std::uint32_t            m_baselineId = 0;      // 0 = 아직 BASELINE 없음

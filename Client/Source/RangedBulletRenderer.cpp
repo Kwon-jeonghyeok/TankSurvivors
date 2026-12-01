@@ -9,7 +9,6 @@
 #include <gl/glm/gtc/type_ptr.hpp>
 
 #include "CameraMain.h"
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "MyUtils.h"
 
@@ -66,27 +65,31 @@ bool RangedBulletRenderer::Init(const char* modelPath)
     return true;
 }
 
-void RangedBulletRenderer::Draw(const glm::vec3& pos, const std::string& camera) const
+void RangedBulletRenderer::Draw(const glm::vec3& pos, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
     constexpr float BULLET_SCALE = 5.0f;
     // [11/24] 적 탄: 모델 재질색 (enemy_bullet.materials.json). 없으면 기존 하늘색
-    DrawImpl(pos, glm::vec3(0.2f, 0.7f, 1.0f), BULLET_SCALE, 0.0f, camera, true);
+    DrawImpl(pos, glm::vec3(0.2f, 0.7f, 1.0f), BULLET_SCALE, 0.0f, shaderProgramID, camera, lightPos, lightColor, true);
 }
 
 void RangedBulletRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale,
-    float yawDeg, const std::string& camera) const
+    float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
-    DrawImpl(pos, color, scale, yawDeg, camera, false);
+    DrawImpl(pos, color, scale, yawDeg, shaderProgramID, camera, lightPos, lightColor, false);
 }
 
 void RangedBulletRenderer::DrawWithMaterials(const glm::vec3& pos, const glm::vec3& fallbackColor, float scale,
-    float yawDeg, const std::string& camera) const
+    float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const
 {
-    DrawImpl(pos, fallbackColor, scale, yawDeg, camera, true);
+    DrawImpl(pos, fallbackColor, scale, yawDeg, shaderProgramID, camera, lightPos, lightColor, true);
 }
 
 void RangedBulletRenderer::DrawImpl(const glm::vec3& pos, const glm::vec3& color, float scale,
-    float yawDeg, const std::string& camera, bool useMaterials) const
+    float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor, bool useMaterials) const
 {
     if (m_indexCount == 0)
         return;
@@ -95,9 +98,7 @@ void RangedBulletRenderer::DrawImpl(const glm::vec3& pos, const glm::vec3& color
         glm::rotate(glm::mat4(1.0f), glm::radians(yawDeg), glm::vec3(0.0f, 1.0f, 0.0f)) *
         glm::scale(glm::mat4(1.0f), glm::vec3(scale));
 
-    glm::vec3 cameraPos{ 0.0f };
-    if (camera == "main" && myMainCamera)
-        cameraPos = myMainCamera->GetEye();
+    const glm::vec3& cameraPos = camera.GetEye();
 
     glUseProgram(shaderProgramID);
     glBindVertexArray(m_vao);
@@ -105,9 +106,9 @@ void RangedBulletRenderer::DrawImpl(const glm::vec3& pos, const glm::vec3& color
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "model"),
         1, GL_FALSE, glm::value_ptr(model));
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "view"),
-        1, GL_FALSE, glm::value_ptr(gViewMat));
+        1, GL_FALSE, glm::value_ptr(camera.GetViewMatrix()));
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"),
-        1, GL_FALSE, glm::value_ptr(gProjMat));
+        1, GL_FALSE, glm::value_ptr(camera.GetProjectionMatrix()));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "viewPos"), 1, glm::value_ptr(cameraPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightPos"), 1, glm::value_ptr(lightPos));
     glUniform3fv(glGetUniformLocation(shaderProgramID, "lightColor"), 1, glm::value_ptr(lightColor));

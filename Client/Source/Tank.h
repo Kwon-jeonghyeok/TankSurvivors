@@ -11,11 +11,13 @@
 class TankPart;
 struct Model;
 
+class CameraMain;
+
 class Tank
 {
 public:
 	// model : data(vertex, face, normal)
-	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera = true);
+	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, GLuint shaderProgram);
 	~Tank();
 	// update ([11/30] 키보드 로컬 이동 삭제: 위치·방향은 서버 값만 따른다)
 	void Update();
@@ -25,7 +27,8 @@ public:
 	void SetModelMat();
 	void SetRemaining();
 	// draw
-	void DrawAllPart(std::string str);
+	void DrawAllPart(const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor);
 	// pass center to Monsters
 	glm::vec3 GetCenter();
 	glm::mat4 GetModelMat();
@@ -78,7 +81,6 @@ private:
 
 	void SetNetTransMat();      // 현재 → 목표(netPos·netYaw) 차이로 transMat·rotateMat 계산
 
-	bool ownsCamera;            // true: 이 탱크가 메인 카메라를 만들고 움직임 (내 탱크)
 	bool netControlled;         // true: 서버 위치를 따라감 (SetNetTarget 이후)
 	bool netDead = false;       // [11/24] true: 서버 판에서 사망 (잔해색, 부활하면 false)
 	bool netFrozen = false;     // [11/24] true: 서버 판에서 빙결 중 (얼음색)

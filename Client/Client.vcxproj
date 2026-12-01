@@ -101,13 +101,14 @@
     <ClCompile Include="Source\ClientApp.cpp" />
     <ClCompile Include="Source\InputController.cpp" />
     <ClCompile Include="Source\Monster.cpp" />
-    <ClCompile Include="Source\MyExtern.cpp" />
     <ClCompile Include="Source\MyUtils.cpp" />
     <ClCompile Include="Source\RangedBullet.cpp" />
     <ClCompile Include="Source\RangedBulletRenderer.cpp" />
     <ClCompile Include="Source\SceneRenderer.cpp" />
     <ClCompile Include="Source\Shield.cpp" />
     <ClCompile Include="Source\ShieldRenderer.cpp" />
+    <ClCompile Include="Source\Terrain.cpp" />
+    <ClCompile Include="Source\TerrainRenderer.cpp" />
     <ClCompile Include="Source\Tank.cpp" />
     <ClCompile Include="Source\TankPart.cpp" />
     <ClCompile Include="Source\UserInterface.cpp" />
@@ -130,7 +131,6 @@
     <ClInclude Include="Source\ClientApp.h" />
     <ClInclude Include="Source\InputController.h" />
     <ClInclude Include="Source\Monster.h" />
-    <ClInclude Include="Source\MyExtern.h" />
     <ClInclude Include="Source\MyStruct.h" />
     <ClInclude Include="Source\MyUtils.h" />
     <ClInclude Include="Source\RangedBullet.h" />
@@ -139,6 +139,8 @@
     <ClInclude Include="Source\SnapshotBuffer.h" />
     <ClInclude Include="Source\RangedBulletRenderer.h" />
     <ClInclude Include="Source\SceneRenderer.h" />
+    <ClInclude Include="Source\Terrain.h" />
+    <ClInclude Include="Source\TerrainRenderer.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TankPart.h" />
     <ClInclude Include="Source\UserInterface.h" />

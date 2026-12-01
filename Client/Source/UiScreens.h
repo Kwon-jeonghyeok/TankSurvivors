@@ -39,6 +39,7 @@ enum class UiNotice
 	UdpNotReady,        // 로비: UDP 연결 전이라 준비할 수 없음
 	SoloStarting,       // [11/30] 혼자 플레이: 서버 접속·UDP 연결 후 1인 판 요청 중
 	LeftRound,          // [11/30] 전투 중 로비로 복귀함 (탱크는 판이 끝날 때까지 남음)
+	DuplicateName,      // 연결은 유지하고 닉네임을 바꿔 다시 HELLO 요청
 	TimedOut,           // [11/30] 서버 응답 없음 (PING 시간 초과) → 다시 실행해 같은 닉네임으로 재접속
 };
 

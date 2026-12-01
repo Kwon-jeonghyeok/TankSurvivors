@@ -14,6 +14,8 @@ struct MaterialRange;   // [11/24] MyStruct.h
 
 void ReleaseMonsterMeshes();   // [11/30] 몬스터 공유 메시 해제 (창 닫을 때)
 
+class CameraMain;
+
 class Monster
 {
 public:
@@ -39,7 +41,8 @@ public:
     void  Flash(std::uint64_t untilMs) { m_flashUntilMs = untilMs; }
     // [11/17] renderTick = 화면에 그릴 서버 시점 (ClientWorld 의 ServerClock), nowMs = 깜빡임 판단용 (GetTickCount64)
     void Interpolate(double renderTick, std::uint64_t nowMs);
-    void Draw(std::string camera) const;
+    void Draw(GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
 
 private:
     void SetColor();
@@ -56,15 +59,6 @@ private:
     GLuint m_vao = 0;                     // [11/17] 공유 메시의 VAO (이 몬스터가 지우지 않음)
     GLsizei m_indexCount = 0;
     const std::vector<MaterialRange>* m_materials = nullptr;   // [11/24] 공유 메시의 재질색 (이 몬스터가 지우지 않음)
-
-    GLint uModelLoc = -1;
-    GLint uViewLoc = -1;
-    GLint uProjLoc = -1;
-    GLint uLightPosLoc = -1;
-    GLint uLightColorLoc = -1;
-    GLint uViewPosLoc = -1;
-    GLint uObjColorLoc = -1;
-    GLint uAlphaLoc = -1;
 
     glm::vec3 uColor{ 1.0f, 1.0f, 0.0f };
     float uAlpha = 1.0f;

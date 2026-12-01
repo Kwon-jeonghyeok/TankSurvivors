@@ -7,6 +7,8 @@
 #include "MyStruct.h"   // [11/24] MaterialRange
 
 // boss.obj를 한 번 로드하고 전달받은 표시 상태로만 그린다.
+class CameraMain;
+
 class BossRenderer
 {
 public:
@@ -16,7 +18,8 @@ public:
 
     bool Init(const char* modelPath);
     void Draw(const glm::vec3& pos, float yawDeg, float size,
-        const std::string& camera) const;
+        GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
     // GL 컨텍스트가 살아 있을 때 SceneRenderer가 호출한다.
     void Release();
 

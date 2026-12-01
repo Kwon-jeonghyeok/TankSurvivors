@@ -5,7 +5,7 @@
 // InputController - 키 상태를 INPUT 비트로 모은다 (계획서: InputController)
 //   - 키보드 콜백이 OnKeyDown / OnKeyUp 으로 알려 주고,
 //     ClientNet 이 INPUT 을 보낼 때 BuildInput() 으로 현재 비트를 가져간다.
-//   - 게임 객체(myTank)는 건드리지 않는다. 로컬 탱크 조작은 ClientApp 이 따로 한다.
+//   - 게임 객체는 건드리지 않는다. 로컬 탱크 조작은 ClientApp 이 따로 한다.
 // =============================================================================
 class InputController
 {

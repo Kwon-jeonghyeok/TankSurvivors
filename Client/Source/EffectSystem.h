@@ -26,6 +26,8 @@ class Tank;
 //
 //   사용: ClientApp 이 매 프레임 ApplyEvents(사건) → Update(dt) → (그리기 때) Draw()
 // =============================================================================
+class CameraMain;
+
 class EffectSystem
 {
 public:
@@ -55,7 +57,8 @@ public:
 	void SpawnRainbow(const glm::vec3& pos, int count, float speed, float lifeSeconds, float scale);
 
 	void Update(float dt, const ClientWorld& world);
-	void Draw() const;
+	void Draw(GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
 
 	std::size_t GetShellCount() const { return m_shells.size(); }
 	std::size_t GetParticleCount() const { return m_particles.size(); }   // [11/17] 측정용
@@ -95,7 +98,9 @@ private:
 	static bool LoadMesh(const char* file, Mesh& mesh);
 	static void ReleaseMesh(Mesh& mesh);   // [11/30]
 	// useMaterials: true 면 모델 재질색, false 면 color 한 색
-	void DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha, bool useMaterials) const;
+	void DrawMesh(const Mesh& mesh, const glm::mat4& modelMat, const glm::vec3& color, float alpha,
+        bool useMaterials, GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
 
 	std::vector<Shell>    m_shells;
 	std::vector<Particle> m_particles;

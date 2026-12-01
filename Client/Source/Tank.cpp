@@ -10,17 +10,16 @@
 #include "Tank.h"
 #include "TankPart.h"
 #include "CameraMain.h"
-#include "MyUtils.h"
-#include "MyExtern.h"
 #include "MyStruct.h"
 #include "Game/GameTypes.h"
 
-Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, bool ownsCamera) {
+Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, GLuint shaderProgram)
+{
     // create tank part
-    this->bottom = new TankPart(bottomModel, "bottom");
-    this->mid = new TankPart(midModel, "mid");
-    this->top = new TankPart(topModel, "top");
-    this->barrel = new TankPart(barrelModel, "barrel");
+    this->bottom = new TankPart(bottomModel, "bottom", shaderProgram);
+    this->mid = new TankPart(midModel, "mid", shaderProgram);
+    this->top = new TankPart(topModel, "top", shaderProgram);
+    this->barrel = new TankPart(barrelModel, "barrel", shaderProgram);
 
     // connect tank part
     this->bottom->SetChild(this->mid); // bottom -> mid
@@ -40,7 +39,6 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
 
     this->isStared = false;
 
-    this->ownsCamera = ownsCamera;
     this->netControlled = false;
     this->netPos = this->center;
     this->netYaw = 0.0f;
@@ -49,9 +47,6 @@ Tank::Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelMo
     this->recoilStart = -1.0f;
     this->recoilApplied = 0.0f;
 
-    // setting camera (myExtern) - 내 탱크만. 다른 플레이어 탱크가 카메라를 덮어쓰지 않게
-    if (this->ownsCamera)
-        myMainCamera = new CameraMain(this->center, this->frontVec);
 }
 Tank::~Tank() {
     if (this->bottom) {
@@ -121,10 +116,7 @@ void Tank::Update() {
     glm::mat4 transformMat = this->transMat * this->rotateMat;
     this->bottom->SetModelMat(transformMat);
 
-    // update camera
     SetRemaining();
-    if (this->ownsCamera)                    // [네트워크] 다른 플레이어 탱크는 카메라를 건드리지 않음
-        myMainCamera->SetModelMat(transformMat);
 
     ApplyRecoil(currTime);                   // [11/15] 발사 반동 (포신만)
 }
@@ -256,9 +248,11 @@ void Tank::SetRemaining() {
     this->viewPoint = glm::normalize(glm::vec3(vector));
 }
 
-void Tank::DrawAllPart(std::string str) {
+void Tank::DrawAllPart(const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor)
+{
     // from bottom to barrel (recursion)
-    this->bottom->DrawPart(str);
+    this->bottom->DrawPart(camera, lightPos, lightColor);
 }
 
 glm::vec3 Tank::GetCenter() {

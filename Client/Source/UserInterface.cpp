@@ -1,6 +1,5 @@
 // UserInterface.cpp
 #include "UserInterface.h"
-#include "MyExtern.h"
 #include <cstdio>
 #include "Game/Progression.h"   // [11/17] GAME_MAX_LEVEL, GAME_LEVEL_XP_TOTAL
 #include "Game/RulesConfig.h"   // [11/20] 단계별 공격력·이동 속도 (스탯 패널)
@@ -195,16 +194,19 @@ void DrawInGameUI(float time, float currentHp, float maxHp,float boss_currentHp,
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_LIGHTING);
 
-    // 1. 좌측 상단: 타이머
-    if (time < boss_time) {
+    // 1. 서버에서 받은 보스 체력이 없거나 보스가 사망했으면 타이머를 표시한다.
+    const bool hasBoss = boss_currentHp > 0.0f && boss_maxHp > 0.0f;
+    if (!hasBoss)
+    {
         int min = (int)time / 60;
         int sec = (int)time % 60;
         char buf[100];
         sprintf_s(buf, "Time: %02d:%02d", min, sec);
         RenderText(20, scrHeight - 40, buf, GLUT_BITMAP_TIMES_ROMAN_24, glm::vec3(1, 1, 1));
     }
-    // 2. 3분 이후: 보스 HP바 (상단 중앙)
-    else {
+    // 2. 살아 있는 보스의 HP바를 표시한다.
+    else
+    {
         float barW = 600.0f;
         float barH = 30.0f;
         float barX = (scrWidth - barW) / 2.0f;
@@ -217,7 +219,7 @@ void DrawInGameUI(float time, float currentHp, float maxHp,float boss_currentHp,
         float bossRatio = boss_currentHp / boss_maxHp;
         if (bossRatio < 0) bossRatio = 0;
 
-        // 체력 (빨강) - 현재는 100%로 고정
+        // 서버에서 받은 현재 체력 비율 (빨강)
         DrawRect(barX, barY, barW * bossRatio, barH, glm::vec3(0.8f, 0.0f, 0.0f));
 
 

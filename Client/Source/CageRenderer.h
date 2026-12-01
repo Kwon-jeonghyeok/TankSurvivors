@@ -5,6 +5,8 @@
 #include <gl/glm/glm.hpp>
 
 // 모델을 한 번 로드하고 서버가 정한 중심·전체 크기로 고정된 감금 영역을 그린다.
+class CameraMain;
+
 class CageRenderer
 {
 public:
@@ -14,7 +16,8 @@ public:
 
     bool Init(const char* modelPath);
     void Draw(const glm::vec3& center, const glm::vec3& size,
-        const std::string& camera) const;
+        GLuint shaderProgramID, const CameraMain& camera,
+        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
     // GL 컨텍스트가 살아 있을 때 SceneRenderer가 호출한다.
     void Release();
 
