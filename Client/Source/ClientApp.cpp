@@ -214,7 +214,7 @@ void ClientApp::DrawTitle()
 	view.page = m_titlePage;
 	view.nickname = m_nickname;
 	view.caret = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
-	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
+	view.server = m_serverIp + ":" + std::to_string(m_serverPort);
 	view.connected = m_net.IsConnected();
 	view.notice = m_notice;
 	UiDrawTitle(titleTexture, view, SCR_WIDTH, SCR_HEIGHT);
@@ -251,7 +251,7 @@ void ClientApp::DrawLobby()
 	view.count = (std::min)(static_cast<int>(lobby.size()), GAME_MAX_PLAYERS);
 	view.welcomed = m_net.HasWelcome();
 	view.udpBound = m_net.IsUdpBound();
-	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
+	view.server = m_serverIp + ":" + std::to_string(m_serverPort);
 	view.notice = m_notice;
 	view.rejoin = m_net.CanRejoin();        // [11/30] 큰 버튼이 '재접속'
 	UiDrawLobby(lobbyTexture, view, SCR_WIDTH, SCR_HEIGHT);

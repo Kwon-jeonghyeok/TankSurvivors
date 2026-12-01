@@ -6,6 +6,7 @@
 #include <utility>
 #include "Game/GameTypes.h"
 #include "Codec/Protocol.h"
+#include <string>
 
 class ClientWorld;
 
@@ -22,7 +23,7 @@ public:
 	ClientNet& operator=(const ClientNet&) = delete;
 
 	void BindWorld(ClientWorld* world) { m_world = world; }   // Start 전에 한 번
-	bool Start(const char* serverIp, int port);              // UDP → TCP 스레드 시작
+	bool Start(std::string serverIp_str, int port);              // UDP → TCP 스레드 시작
 	void Stop();                                             // 두 스레드에 신호 → 종료 대기 → 핸들 정리
 
 	// Timer 에서 매 프레임 호출: 받은 TCP·UDP 사건 처리, BIND 재전송, INPUT 30Hz 송신

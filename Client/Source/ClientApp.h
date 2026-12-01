@@ -105,7 +105,7 @@ private:
 	ClientWorld     m_world;                    // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
 	InputController m_input;
 	ClientNet       m_net;
-	const char*     m_serverIp = "127.0.0.1";
+	std::string     m_serverIp = "127.0.0.1";
 	int             m_serverPort = 9000;
 
 	// [11/15] 입장 화면 입력

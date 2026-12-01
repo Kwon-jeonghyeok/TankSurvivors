@@ -22,8 +22,14 @@ constexpr double INPUT_INTERVAL_MS = GAME_TICK_MS;   // [11/17] 서버 틱과 같게 (
 constexpr ULONGLONG BIND_INTERVAL_MS = 200;   // 재전송 간격
 constexpr int       BIND_MAX_TRIES = 25;      // 200ms × 25 = 5초 동안 ACK 가 없으면 포기
 
-bool ClientNet::Start(const char* serverIp, int port)
+bool ClientNet::Start(std::string serverIp_str, int port)
 {
+	char serverIp[32];
+	if (serverIp_str.size()>32)	{
+		net::Log("ClientNet", "serverIp_str가 잘못됨: %lu", GetLastError());
+		return false;
+	}
+	strcpy_s(serverIp, serverIp_str.c_str());
 	m_pendingClose.clear();                 // [11/30] 이전 연결의 단절 통지가 남지 않게
 	// UDP 먼저: TCP 로 WELCOME(토큰)을 받자마자 UDP 로 BIND 를 보낼 수 있게
 	m_hUdpThread = StartClientUdp(&m_udp, serverIp, port);
