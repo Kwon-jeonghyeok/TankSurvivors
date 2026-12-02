@@ -9,6 +9,7 @@
 #include "Game/GameTypes.h"
 #include <vector>
 #include <string>
+#include <memory>
 #include <unordered_map>
 
 // =============================================================================
@@ -39,7 +40,7 @@ public:
 	ClientApp& operator=(const ClientApp&) = delete;
 
 	bool Init(int argc, char** argv);   // 창·GLEW·셰이더·게임 초기화, 콜백 등록
-	int  Run();                         // 통신 시작 → glutMainLoop → 통신 종료
+	int  Run();                         // glutMainLoop 실행 후 남은 통신 종료
 
 private:
 	// ---- GLUT 콜백 진입점 (static → 인스턴스로 전달) ----
@@ -67,6 +68,12 @@ private:
     // 어플리케이션이 공유 UI 자원의 수명을 관리한다.
     void InitGameResources();
     void ReleaseGameResources();
+
+	// 새 접속마다 통신 객체와 채널을 생성한다. 반환값은 스레드 시작 요청의 성공 여부다.
+	bool ConnectToServer(const std::string& serverIp, int port);
+	// 스레드 종료 확인 후 통신 객체와 판 상태를 정리하고 타이틀로 돌아간다.
+	void ReturnToTitle();
+	void ProcessTitleConsoleInput(); // 타이틀에서 서버 IP 콘솔 입력 (테스트 후 삭제 예정)
 
 	void StartPlay();
 	void EndPlay(msgEnum_GameState result); // 서버 결과를 받아 화면·입력·커서를 정리한다.
@@ -110,14 +117,17 @@ private:
 
 	ClientWorld     m_world;                    // 서버가 알려 준 이번 판 상태 (메인 스레드 전용)
 	InputController m_input;
-	ClientNet       m_net;
-	const char*     m_serverIp = "127.0.0.1";
+	std::unique_ptr<ClientNet> m_net;          // 접속할 때 생성하고 서버를 떠날 때 해제
+	std::string     m_serverIp = "127.0.0.1";
 	int             m_serverPort = 9000;
+	std::string     m_consoleIpInput;          // 콘솔 입력 중인 주소 (테스트 후 삭제 예정)
+	bool            m_consoleIpPrompted = false; // 입력 안내 출력 여부 (테스트 후 삭제 예정)
 
 	// [11/15] 입장 화면 입력
 	std::string     m_nickname = "Player";      // 타이틀에서 입력 (영문·숫자·_-, 최대 15자). 실행 인자 2번째로도 지정 가능
 	UiTitlePage     m_titlePage = UiTitlePage::Menu;   // [11/27] 메인: 메뉴 / 작전 준비 / 조작 안내
 	UiNotice        m_notice = UiNotice::None;         // [11/27] 메인·로비 화면 안내 (한글 문구는 UiScreens)
+	bool            m_lobbyPending = false;            // 접속·HELLO·UDP 확인 후 로비 진입 대기
 	bool            m_soloPending = false;             // [11/30] 혼자 플레이 요청 대기 (WELCOME·UDP 연결이 끝나면 READY_SOLO 송신)
 	bool            m_menuOpen = false;                // [11/30] 전투 중 ESC 메뉴가 열려 있음 (서버 판은 계속 진행)
 
