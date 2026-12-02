@@ -73,7 +73,6 @@ private:
 	bool ConnectToServer(const std::string& serverIp, int port);
 	// 스레드 종료 확인 후 통신 객체와 판 상태를 정리하고 타이틀로 돌아간다.
 	void ReturnToTitle();
-	void ProcessTitleConsoleInput(); // 타이틀에서 서버 IP 콘솔 입력 (테스트 후 삭제 예정)
 
 	void StartPlay();
 	void EndPlay(msgEnum_GameState result); // 서버 결과를 받아 화면·입력·커서를 정리한다.
@@ -87,7 +86,7 @@ private:
 	void DrawClear();
 	void DrawPlay();
 	bool HandleTestKeys(unsigned char key);     // [임시] t: HELLO, r: READY, p: ClientWorld 출력
-	void KeyTitle(unsigned char key);           // [11/27] 닉네임 입력만 (메뉴는 클릭)
+	void KeyTitle(unsigned char key);           // 서버 IP·닉네임 입력과 입력칸 선택
 	void ClickTitle(int buttonId);              // [11/27] 메인 화면 버튼
 	void JoinLobby();                           // [11/27] 로비 참가 (기존 Enter 동작)
 	void StartSolo();                           // [11/30] 혼자 플레이: 서버에 접속해 1인 판 요청 (클라 단독 게임은 삭제)
@@ -120,11 +119,11 @@ private:
 	std::unique_ptr<ClientNet> m_net;          // 접속할 때 생성하고 서버를 떠날 때 해제
 	std::string     m_serverIp = "127.0.0.1";
 	int             m_serverPort = 9000;
-	std::string     m_consoleIpInput;          // 콘솔 입력 중인 주소 (테스트 후 삭제 예정)
-	bool            m_consoleIpPrompted = false; // 입력 안내 출력 여부 (테스트 후 삭제 예정)
 
 	// [11/15] 입장 화면 입력
-	std::string     m_nickname = "Player";      // 타이틀에서 입력 (영문·숫자·_-, 최대 15자). 실행 인자 2번째로도 지정 가능
+	std::string     m_nickname = "Player";      // 타이틀에서 입력 (영문·숫자·_-, 최대 15자)
+	UiTitleInput    m_titleInput = UiTitleInput::ServerIp;
+	bool            m_titleSelectAll = true;           // 선택한 입력칸의 내용을 한 번에 바꿀 수 있다.
 	UiTitlePage     m_titlePage = UiTitlePage::Menu;   // [11/27] 메인: 메뉴 / 작전 준비 / 조작 안내
 	UiNotice        m_notice = UiNotice::None;         // [11/27] 메인·로비 화면 안내 (한글 문구는 UiScreens)
 	bool            m_lobbyPending = false;            // 접속·HELLO·UDP 확인 후 로비 진입 대기

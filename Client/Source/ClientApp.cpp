@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <cctype>
-#include <conio.h>              // 서버 IP 콘솔 입력 (테스트 후 삭제 예정)
 #include <ctime>
 #include <algorithm>
 #include <cmath>                // [11/17] std::sin (경험치구 둥둥)
@@ -117,6 +116,15 @@ int ClientApp::Run()
 
 bool ClientApp::ConnectToServer(const std::string& serverIp, int port)
 {
+    IN_ADDR address{};
+    if (inet_pton(AF_INET, serverIp.c_str(), &address) != 1)
+    {
+        m_notice = UiNotice::InvalidServerIp;
+        m_titleInput = UiTitleInput::ServerIp;
+        m_titleSelectAll = true;
+        return false;
+    }
+
     if (m_net)
     {
         if (m_net->IsConnected() || m_net->IsConnecting())
@@ -146,6 +154,7 @@ bool ClientApp::ConnectToServer(const std::string& serverIp, int port)
     {
         m_net->Stop();
         m_net.reset();
+        m_notice = UiNotice::NotConnected;
         return false;
     }
 
@@ -178,86 +187,13 @@ void ClientApp::ReturnToTitle()
     m_inGameTime = 0.0f;
     LvlUpUI_Init();
 
-    m_consoleIpInput.clear();
-    m_consoleIpPrompted = false;
+    m_titleInput = UiTitleInput::ServerIp;
+    m_titleSelectAll = true;
     m_titlePage = UiTitlePage::Menu;
     m_notice = UiNotice::None;
     SetMouseLocked(false);
 }
 
-
-// 콘솔 입력을 기다리면서도 GLUT의 화면 갱신을 계속한다 (테스트 후 삭제 예정).
-void ClientApp::ProcessTitleConsoleInput()
-{
-    if (m_currentScene != SceneState::Title || m_net || m_lobbyPending || m_soloPending)
-    {
-        if (m_consoleIpPrompted)
-            std::cout << '\n';
-        m_consoleIpInput.clear();
-        m_consoleIpPrompted = false;
-        return;
-    }
-
-    if (!m_consoleIpPrompted)
-    {
-        std::cout << "[테스트] 서버 IPv4 입력 (Enter: 현재 주소 "
-            << m_serverIp << " 유지): " << std::flush;
-        m_consoleIpPrompted = true;
-    }
-
-    for (int count = 0; count < 64 && _kbhit(); ++count)
-    {
-        const int key = _getch();
-        if (key == 0 || key == 224)
-        {
-            _getch(); // 방향키 등 확장 키의 나머지 코드는 사용하지 않는다.
-            continue;
-        }
-
-        if (key == '\r' || key == '\n')
-        {
-            std::cout << '\n';
-            const std::string serverIp = m_consoleIpInput.empty() ?
-                m_serverIp : m_consoleIpInput;
-            IN_ADDR address{};
-            if (inet_pton(AF_INET, serverIp.c_str(), &address) == 1)
-            {
-                m_serverIp = serverIp;
-                std::cout << "[테스트] 서버 주소 적용: " << m_serverIp << ':'
-                    << m_serverPort << ". 게임 창에서 로비 참가 또는 혼자 플레이를 누르세요.\n";
-            }
-            else
-            {
-                std::cout << "[테스트] IPv4 주소 형식이 올바르지 않습니다. 예: 127.0.0.1\n";
-            }
-
-            m_consoleIpInput.clear();
-            m_consoleIpPrompted = false;
-            return;
-        }
-
-        if (key == 8)
-        {
-            if (!m_consoleIpInput.empty())
-            {
-                m_consoleIpInput.pop_back();
-                std::cout << "\b \b" << std::flush;
-            }
-        }
-        else if (key == 27)
-        {
-            std::cout << '\n';
-            m_consoleIpInput.clear();
-            m_consoleIpPrompted = false;
-            return;
-        }
-        else if (key >= 32 && key <= 126 && m_consoleIpInput.size() < 64)
-        {
-            m_consoleIpInput.push_back(static_cast<char>(key));
-            std::cout << static_cast<char>(key) << std::flush;
-        }
-    }
-}
 
 // =============================================================================
 // GLUT 콜백 진입점
@@ -361,6 +297,10 @@ void ClientApp::DrawTitle()
 	UiTitleView view;
 	view.page = m_titlePage;
 	view.nickname = m_nickname;
+	view.serverIp = m_serverIp;
+	view.activeInput = m_titleInput;
+	view.selectAll = m_titleSelectAll;
+	view.busy = m_lobbyPending || m_soloPending;
 	view.caret = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
 	view.server = m_serverIp + ":" + std::to_string(m_serverPort);
 	view.connected = m_net && m_net->IsConnected();
@@ -537,31 +477,84 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 }
 
 // [11/27] 메인 화면: 메뉴 이동·로비 참가·혼자 플레이·종료는 모두 클릭 (ClickTitle).
-//   키보드는 작전 준비 화면의 닉네임 입력에만 쓴다 (기존 Enter·Space·Esc 단축키 제거)
+//   키보드는 작전 준비 화면의 서버 IP·닉네임 입력에 사용한다.
 void ClientApp::KeyTitle(unsigned char key)
 {
-	if (m_lobbyPending || m_soloPending)
-		return;
+    if (m_titlePage != UiTitlePage::Start || m_lobbyPending || m_soloPending)
+        return;
 
-	if (m_titlePage != UiTitlePage::Start)
-		return;
-	if (key == 8) {                         // Backspace
-		if (!m_nickname.empty()) m_nickname.pop_back();
-		return;
-	}
-	const bool allowed = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
-		(key >= '0' && key <= '9') || key == '_' || key == '-';
-	if (allowed && m_nickname.size() < 15) {
-		m_nickname.push_back(static_cast<char>(key));
-		if (m_notice == UiNotice::NeedNickname || m_notice == UiNotice::DuplicateName)
-			m_notice = UiNotice::None;
-	}
+    if (key == '\t')
+    {
+        m_titleInput = m_titleInput == UiTitleInput::ServerIp ?
+            UiTitleInput::Nickname : UiTitleInput::ServerIp;
+        m_titleSelectAll = true;
+        return;
+    }
+    if (key == 1) // Ctrl+A: 현재 입력칸 전체 선택
+    {
+        m_titleSelectAll = true;
+        return;
+    }
+
+    const bool editingIp = m_titleInput == UiTitleInput::ServerIp;
+    const bool erase = key == 8 || key == 127;
+    const bool digit = key >= '0' && key <= '9';
+    const bool allowed = editingIp ? (digit || key == '.') :
+        (digit || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
+            key == '_' || key == '-');
+    if (!erase && !allowed)
+        return;
+
+    // 연결이 남아 있는 타이틀에서 주소를 바꾸면 이전 서버 연결부터 정리한다.
+    if (editingIp && m_net)
+    {
+        const bool selectAll = m_titleSelectAll;
+        ReturnToTitle();
+        m_titlePage = UiTitlePage::Start;
+        m_titleSelectAll = selectAll;
+    }
+
+    std::string& input = editingIp ? m_serverIp : m_nickname;
+    if (m_titleSelectAll)
+        input.clear();
+
+    if (erase)
+    {
+        if (!input.empty())
+            input.pop_back();
+    }
+    else if (input.size() < 15)
+    {
+        input.push_back(static_cast<char>(key));
+    }
+    m_titleSelectAll = false;
+
+    if (m_notice == UiNotice::InvalidServerIp || m_notice == UiNotice::NotConnected ||
+        (!editingIp && (m_notice == UiNotice::NeedNickname ||
+            m_notice == UiNotice::DuplicateName || m_notice == UiNotice::InvalidName)))
+    {
+        m_notice = UiNotice::None;
+    }
 }
 
 void ClientApp::ClickTitle(int buttonId)
 {
 	switch (buttonId) {
-	case UI_BTN_MAIN_START:    m_titlePage = UiTitlePage::Start;    m_notice = UiNotice::None; break;
+	case UI_BTN_MAIN_START:
+		m_titlePage = UiTitlePage::Start;
+		m_titleInput = UiTitleInput::ServerIp;
+		m_titleSelectAll = true;
+		m_notice = UiNotice::None;
+		break;
+	case UI_INPUT_SERVER_IP:
+	case UI_INPUT_NICKNAME:
+		if (!m_lobbyPending && !m_soloPending)
+		{
+			m_titleInput = buttonId == UI_INPUT_SERVER_IP ?
+				UiTitleInput::ServerIp : UiTitleInput::Nickname;
+			m_titleSelectAll = true;
+		}
+		break;
 	case UI_BTN_MAIN_SETTINGS: m_titlePage = UiTitlePage::Controls; break;
 	case UI_BTN_MAIN_QUIT:     glutLeaveMainLoop(); break;
 	case UI_BTN_BACK:
@@ -588,16 +581,15 @@ void ClientApp::JoinLobby()
     if (m_nickname.empty())
     {
         m_notice = UiNotice::NeedNickname;
+        m_titleInput = UiTitleInput::Nickname;
+        m_titleSelectAll = true;
         return;
     }
 
     if (!m_net || (!m_net->IsConnected() && !m_net->IsConnecting()))
     {
         if (!ConnectToServer(m_serverIp, m_serverPort))
-        {
-            m_notice = UiNotice::NotConnected;
             return;
-        }
     }
 
     m_lobbyPending = true;
@@ -614,16 +606,15 @@ void ClientApp::StartSolo()
     if (m_nickname.empty())
     {
         m_notice = UiNotice::NeedNickname;
+        m_titleInput = UiTitleInput::Nickname;
+        m_titleSelectAll = true;
         return;
     }
 
     if (!m_net || (!m_net->IsConnected() && !m_net->IsConnecting()))
     {
         if (!ConnectToServer(m_serverIp, m_serverPort))
-        {
-            m_notice = UiNotice::NotConnected;
             return;
-        }
     }
 
     m_soloPending = true;
@@ -834,7 +825,6 @@ void ClientApp::PassiveMotion(int x, int y)
 // =============================================================================
 void ClientApp::Timer()
 {
-    ProcessTitleConsoleInput();
     // Process()의 콜백이 끝난 뒤에만 통신 객체를 해제한다.
     if (m_net)
         m_net->Process(m_input.BuildInput());
@@ -850,6 +840,8 @@ void ClientApp::Timer()
         {
         case MsgErrorCode::DuplicateName:
             m_notice = UiNotice::DuplicateName;
+            m_titleInput = UiTitleInput::Nickname;
+            m_titleSelectAll = true;
             break;
         case MsgErrorCode::VersionMismatch:
             m_notice = UiNotice::VersionMismatch;
