@@ -29,10 +29,10 @@ constexpr MonsterConfig MELEE_CONFIG
 constexpr MonsterConfig RANGED_CONFIG
 {
     30.0f, // 최대 체력
-    18.0f, // 이동 속도
-    5.0f,  // 공격력
-    15.0f, // 공격 사거리
-    1.5f,  // 공격 재사용 대기시간(초)
+    12.0f, // 이동 속도
+    3.0f,  // 공격력
+    20.0f, // 공격 사거리
+    0.75f,  // 공격 재사용 대기시간(초)
     1.0f,  // 충돌 너비
     1.0f   // 충돌 깊이
 };
@@ -50,7 +50,7 @@ constexpr MonsterConfig HEAVY_MELEE_CONFIG
 
 constexpr MonsterConfig DASH_CONFIG
 {
-    80.0f, // 최대 체력
+    70.0f, // 최대 체력
     15.0f, // 이동 속도
     10.0f, // 공격력
     8.0f,  // 돌진을 준비하는 거리

@@ -39,7 +39,7 @@ class CombatSystem
 {
 public:
     // 판정 수치 (기존 클라 게임 값 기준: 탱크 공격력 10, 포탄 속도 60, 몬스터 HP 20)
-    static constexpr float FIRE_INTERVAL_SECONDS = 0.3f;   // 발사 간격
+    static constexpr float FIRE_INTERVAL_SECONDS = 1.0f;   // 발사 간격
     static constexpr float FIRE_RANGE            = 80.0f;  // 자동 조준 사거리
     static constexpr float PROJECTILE_SPEED      = 60.0f;
     static constexpr float PROJECTILE_LIFE       = 3.0f;   // 초

@@ -19,20 +19,20 @@
 constexpr int GAME_MAX_LEVEL = 10;
 
 // GAME_LEVEL_XP_TOTAL[L] = 레벨 L 이 되는 데 필요한 "누적" 경험치 (인덱스 0 은 쓰지 않음)
-//   구간 필요량: 1→2 12, 2→3 18, 3→4 24, 4→5 30, 5→6 38, 6→7 44, 7→8 54, 8→9 54, 9→10 54
+//   구간 필요량: 1→2 4, 2→3 8, 3→4 11, 4→5 14, 5→6 17, 6→7 20, 7→8 22, 8→9 24, 9→10 26
 constexpr int GAME_LEVEL_XP_TOTAL[GAME_MAX_LEVEL + 1] =
 {
 	0,      // (사용 안 함)
 	0,      // 1레벨 (시작)
-	12,     // 2
-	30,     // 3
-	54,     // 4
-	84,     // 5
-	122,    // 6
-	166,    // 7  ← 보스 전 전원 최소 목표
-	220,    // 8  ← 3명이 똑같이 나눴을 때
-	274,    // 9
-	328     // 10 ← 최대 레벨
+	4,     // 2
+	12,     // 3		15s
+	23,     // 4
+	37,     // 5
+	57,    // 6		30s
+	77,    // 7  ← 보스 전 전원 최소 목표
+	99,    // 8  ← 3명이 똑같이 나눴을 때
+	123,    // 9
+	149     // 10 ← 최대 레벨
 };
 
 // 몬스터 종류별 경험치구 1개의 경험치량 (강할수록 많이)
@@ -40,10 +40,10 @@ inline int XpForMonster(MonsterType type)
 {
 	switch (type)
 	{
-	case MonsterType::Melee:      return 1;
-	case MonsterType::Ranged:     return 2;
-	case MonsterType::Dash:       return 3;
-	case MonsterType::HeavyMelee: return 4;
+	case MonsterType::Melee:      return 2;
+	case MonsterType::Ranged:     return 3;
+	case MonsterType::Dash:       return 4;
+	case MonsterType::HeavyMelee: return 5;
 	}
 	return 1;
 }

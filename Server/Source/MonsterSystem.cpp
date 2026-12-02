@@ -13,9 +13,9 @@
 static std::unordered_map<MonsterType, float> unlocktime = 
 {
     { MonsterType::Melee,       0.0f},
-    { MonsterType::Ranged,      15.0f},
-    { MonsterType::HeavyMelee,  30.0f},
-    { MonsterType::Dash,        45.0f}
+    { MonsterType::Ranged,      10.0f},
+    { MonsterType::HeavyMelee,  25.0f},
+    { MonsterType::Dash,        40.0f}
 };
 //===========================================================================
 
@@ -52,7 +52,7 @@ bool MonsterSystem::TrySpawnThrownMonster(
     static std::mt19937 rng{ std::random_device{}() };
     std::uniform_int_distribution<int> pickRule(0, 3);
     MonsterType selected_type = (MonsterType)(pickRule(rng));
-    const MonsterConfig& selected = TimeScaleConfig(selected_type);
+    const MonsterConfig& selected = TimeScaleConfig(selected_type,unlocktime[selected_type]);
 
     // 보스 위치에서 몬스터 생성
     Monster* monster = SpawnMonster(
@@ -124,7 +124,7 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     const std::vector<Tank>& tanks, const Terrain& terrain,
     std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    constexpr float SPAWN_INTERVAL_SECONDS = 1.0f;
+    constexpr float SPAWN_INTERVAL_SECONDS = 0.6f;
     constexpr int MAX_MONSTERS = 50;
     constexpr float DEG_TO_RAD = 3.14159265f / 180.0f;
     constexpr float MAP_MARGIN = 5.0f;
@@ -484,27 +484,33 @@ MonsterConfig MonsterSystem::TimeScaleConfig(MonsterType type,float basetime)
     {
     case MonsterType::Melee: {
         result = MELEE_CONFIG;
-        increment_config.maxHp += 0.1;
-        increment_config.moveSpeed += 0.01;
+        increment_config.maxHp += 0.2;
+        increment_config.moveSpeed += 0.1;
+        result.attackCooldownSeconds = result.attackCooldownSeconds * (120.0f / (120.0f + m_elapsedSeconds - basetime));
         break;
         }
     case MonsterType::Ranged: {
         result = RANGED_CONFIG;
-        increment_config.maxHp += 0.05;
+        increment_config.maxHp += 0.1;
+        increment_config.attackRange += 0.2;
+        result.attackCooldownSeconds = result.attackCooldownSeconds * (60.0f / (60.0f + m_elapsedSeconds-basetime));
         break;
         }
     case MonsterType::HeavyMelee: {
         result = HEAVY_MELEE_CONFIG;
-        increment_config.maxHp += 0.6;
+        increment_config.maxHp += 2.0;
+        increment_config.moveSpeed += 0.005;
         break;
         }
     case MonsterType::Dash: {
         result = DASH_CONFIG;
-        increment_config.maxHp += 0.4;
-        increment_config.moveSpeed += 0.005;
+        increment_config.maxHp += 1.0;
+        increment_config.moveSpeed += 0.05;
+        increment_config.attackDamage += 0.1;
+        result.attackCooldownSeconds = result.attackCooldownSeconds * (60.0f / (60.0f + m_elapsedSeconds-basetime));
         break;
         }
     }
-    result = result + increment_config * (30.0f * (int)((m_elapsedSeconds - basetime) / 30));  //*5(테스트용);
+    result = result + increment_config * (10.0f * (int)((m_elapsedSeconds - basetime) / 10));  //*5(테스트용);
     return result;
 }
