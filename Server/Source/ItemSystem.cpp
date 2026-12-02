@@ -6,7 +6,7 @@
 static constexpr float ITEM_HEAL_PERCENTAGE = 0.2f;         //치유 아이템은 획득 시 체력을 최대의 20%만큼 회복시킨다.
 static constexpr float ITEM_REVIVE_HP_PERCENTAGE = 0.3f;    //부활 아이템은 죽은 플레이어를 30%의 체력으로 부활시킨다.
 static constexpr float ITEM_LESSHEAL_PERCENTAGE = 0.15f;    //죽은 플레이어가 없을 경우, 부활 아이템은 모두를 최대 체력의 15%만큼 회복시킨다.
-static constexpr float ITEM_STAR_DURATION = 7.0f;           //무적돌진 아이템은 7초 동안 지속된다.
+static constexpr float ITEM_STAR_DURATION = 5.0f;           //무적돌진 아이템은 5초 동안 지속된다.
 
 namespace
 {

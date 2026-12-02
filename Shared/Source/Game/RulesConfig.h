@@ -21,7 +21,7 @@ namespace RulesConfig
     // 일반 이동의 최대 속도 (월드 좌표 단위/초). 대시 속도는 별도로 정한다.
     inline constexpr std::array<float, MAX_STAT_LEVEL + 1> SPEED_BY_LEVEL
     {
-        20.0f, 24.0f, 26.0f, 28.0f, 30.0f
+        15.0f, 18.0f, 21.0f, 23.0f, 24.0f
     };
 
     // 최대 체력. 강화 시 현재 체력의 회복 여부는 Setter에서 처리한다.

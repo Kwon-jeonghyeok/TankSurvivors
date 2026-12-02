@@ -528,8 +528,10 @@ void ServerWorld::SpawnDropsForKills(std::size_t firstEvent, std::uint32_t serve
         const std::array<float, 3> pos = { e.pos[0],e.pos[1],e.pos[2] };
 
         const int xp = XpForMonster(it->second.GetState().type);   // 강할수록 많이
-        const float heartchance = 0.03 + (xp * 0.01);                      //Melee 3 percent, Dash 6 percent
-        const float chance = pow(xp + 1, 1.5) * 0.0025;                       //Melee 0.25 percent, Dash 2 percent
+        float heartchance = 0.01 + (xp * 0.01);                         //Melee 1 percent, Dash 4 percent
+        if (m_boss && m_boss->IsAlive()) heartchance *= 5;              //보스 등장시 드랍 확률이 증가한다.
+        float chance = pow(xp + 1, 1.5) * 0.0025;                       //Melee 0.25 percent, Dash 2 percent
+        if (m_boss && m_boss->IsAlive()) chance *= 3;                   //보스 등장시 드랍 확률이 증가한다.
         if (!m_itemSystem.HeartChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, heartchance, serverTick, m_events))   //하트 드랍을 시도한다.
             if (!m_itemSystem.RandItemChanceSpawn(it->second.GetState().monsterId, { e.pos[0], e.pos[1], e.pos[2] }, chance, serverTick, m_events)) //무작위 아이템 드랍을 시도한다.
                 m_pickupSystem.SpawnDrop({ e.pos[0], e.pos[1], e.pos[2] }, xp, e.targetId, serverTick, m_events);                                   //경험치를 드랍한다.
