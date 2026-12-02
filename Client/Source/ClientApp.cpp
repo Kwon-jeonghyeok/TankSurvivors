@@ -445,6 +445,20 @@ void ClientApp::KeyboardUp(unsigned char key)
 
 void ClientApp::SpecialKey(int key)
 {
+	// 통신 객체가 있을 때만 손실·느린 수신자 시험 키를 처리한다.
+	if (key == GLUT_KEY_F7 || key == GLUT_KEY_F8)
+	{
+		if (m_net)
+		{
+			if (key == GLUT_KEY_F7)
+				m_net->CycleTestLoss();
+			else
+				m_net->ToggleTestPauseRecv();
+		}
+		glutPostRedisplay();
+		return;
+	}
+
 	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
 	{
 		m_dashKeyDown = true;
