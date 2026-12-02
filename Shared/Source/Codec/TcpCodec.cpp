@@ -40,10 +40,13 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//Å
 		case msg_Error:
 		{
 			const MsgError* error = static_cast<const MsgError*>(pData);
-			if (error == nullptr || pResult == nullptr || error->code != MsgErrorCode::DuplicateName)
+			if (error == nullptr || pResult == nullptr)
 				return 0;
 
 			const std::uint8_t code = static_cast<std::uint8_t>(error->code);
+			if (code < static_cast<std::uint8_t>(MsgErrorCode::DuplicateName) ||
+				code > static_cast<std::uint8_t>(MsgErrorCode::InvalidSession))
+				return 0;
 			std::memcpy(pResult, &code, ERROR_PAYLOAD_SIZE);
 			returnSize = ERROR_PAYLOAD_SIZE;
 			break;
@@ -306,7 +309,8 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 		{
 			std::uint8_t code = 0;
 			std::memcpy(&code, &InputStr[0], ERROR_PAYLOAD_SIZE);
-			if (code != static_cast<std::uint8_t>(MsgErrorCode::DuplicateName))
+			if (code < static_cast<std::uint8_t>(MsgErrorCode::DuplicateName) ||
+				code > static_cast<std::uint8_t>(MsgErrorCode::InvalidSession))
 				return false;
 
 			MsgError* error = new MsgError();

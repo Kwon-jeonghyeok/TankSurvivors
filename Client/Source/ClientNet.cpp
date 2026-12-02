@@ -32,6 +32,7 @@ bool ClientNet::Start(const char* serverIp, int port)
 		return false;
 	}
 
+	m_connecting = true;
 	m_hTcpThread = StartClientTcp(&m_tcp, serverIp, port);
 	if (m_hTcpThread == NULL) {
 		net::Log("ClientNet", "TCP 스레드 생성 실패: %lu", GetLastError());
@@ -101,6 +102,7 @@ void ClientNet::Stop()
 		net::Log("ClientNet", "통신 스레드 종료 정리 실패: 정상 종료를 중단함");
 		std::abort();
 	}
+	m_connecting = false;
 	m_connected = false;
 	m_gameRunning = false;
 }
@@ -169,11 +171,12 @@ bool ClientNet::ToggleTestPauseRecv()
 void ClientNet::MarkDisconnected(const char* reason)
 {
 	if (m_world) m_world->Clear();
+	m_connecting = false;
 	m_connected = false;
 	m_gameRunning = false;
 	m_hasWelcome = false;
 	m_helloPending = false;
-	m_helloError = MsgErrorCode::None;
+	// ERROR 직후 단절돼도 UI가 읽을 때까지 거절 사유는 유지한다.
 	m_udpBound = false;
 	m_rejoinAvailable = false;
 	net::Log("ClientNet", "서버와 연결 끊김: %s", reason);
@@ -187,6 +190,8 @@ void ClientNet::ProcessTcpEvents()
 		count++;
 		switch (ev.type) {
 		case NET_CONNECTED:
+			m_connecting = false;
+			m_helloError = MsgErrorCode::None;
 			m_connected = true;
 			m_lostByTimeout = false;            // [11/30]
 			m_lastRecvMs = NetNowMs();
@@ -223,7 +228,8 @@ void ClientNet::ProcessTcpEvents()
 
 				m_helloPending = false;
 				m_helloError = error->code;
-				net::Log("ClientNet", "닉네임 중복: 다른 이름으로 다시 입장해 주세요.");
+				net::Log("ClientNet", "HELLO 거절: error=%u",
+				static_cast<unsigned int>(error->code));
 				break;
 			}
 			if (ev.msgType == msg_Welcome) {
@@ -238,6 +244,7 @@ void ClientNet::ProcessTcpEvents()
 						m_world->SetLocalPlayerId(m_playerId);
 					}
 					m_udpBound = false;
+					m_udpBindFailed = false;
 					m_bindTries = 0;
 					m_lastBindTick = 0;            // 0 이면 다음 확인 때 바로 BIND 전송
 					net::Log("ClientNet", "WELCOME: playerId=%d token=%llu → UDP_BIND 시작",
@@ -384,7 +391,7 @@ void ClientNet::ProcessTcpEvents()
 			net::Log("ClientNet", "메시지(type %u) %d바이트: %s", ev.msgType, ev.len, ev.data);
 			break;
 		case NET_DISCONNECTED:
-			if (m_connected)
+			if (m_connected || m_connecting)
 				MarkDisconnected("TCP 연결 종료");   // [11/30] 정리 내용은 시간 초과와 같음
 			break;
 		}
@@ -397,7 +404,7 @@ void ClientNet::ProcessTcpEvents()
 	m_tcp.closeBox.TakeAll(m_pendingClose);
 	if (!m_pendingClose.empty() && m_tcp.recvQueue.Empty()) {
 		m_pendingClose.clear();
-		if (m_connected)
+		if (m_connected || m_connecting)
 			MarkDisconnected("TCP 연결 종료");
 	}
 
@@ -599,6 +606,7 @@ void ClientNet::UpdateUdpBind()
 			if (m_bindTries >= BIND_MAX_TRIES) {
 				net::Log("ClientNet", "UDP_BIND 실패: %d회 동안 ACK 없음 (UDP 차단 여부 확인)", m_bindTries);
 				m_hasWelcome = false;              // 더 보내지 않음
+				m_udpBindFailed = true;
 			}
 			else {
 				char payload[UDPBIND_LEN];

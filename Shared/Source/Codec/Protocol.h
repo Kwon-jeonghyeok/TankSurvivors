@@ -26,8 +26,8 @@
 #pragma once
 
 // 현재 코드가 사용하는 통신 규약 버전
-// BASELINE의 전송 형식이 바뀌어 버전도 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 6;   // UDP_BIND_ACK를 UDP로 주고받아 양방향 연결 확인
+// 메시지 형식이나 전송·처리 규칙이 달라지면 교체
+inline constexpr std::uint8_t PROTOCOL_VERSION = 7;   // HELLO 거절 사유를 ERROR로 전달
 
 enum MessageType : std::uint16_t
 {
@@ -120,11 +120,16 @@ public:
 	std::uint8_t protocolVersion=0;	//1byte,	프로그램 버전.
 };
 
-// HELLO 거절 후에도 TCP 연결을 유지해 닉네임을 바꿔 다시 요청할 수 있다.
+// HELLO 거절 사유. DuplicateName은 연결을 유지하고, 나머지는 ERROR 전송 후 연결을 종료한다.
 enum class MsgErrorCode : std::uint8_t
 {
     None = 0,
-    DuplicateName = 1
+    DuplicateName = 1,		// 중복된 닉네임을 입력했을 때
+    VersionMismatch = 2,	// 서버와 클라이언트의 프로토콜 버전이 다를 때
+    LobbyFull = 3,			// 로비가 가득 찼을 때
+    InvalidName = 4,		// 서버의 빈 이름 검사 (이미 클라에서 먼저 검사를 하고 있긴함.)
+    InternalError = 5,		// 서버에서 토큰 생성에 실패했을 때
+    InvalidSession = 6		// 해당 클라이언트 ID 의 세션이 없거나 connected 가 아닐 때
 };
 
 inline constexpr int ERROR_PAYLOAD_SIZE = 1;

@@ -604,6 +604,7 @@ void ClientWorld::Clear()
 	m_removedDropIds.clear();
 	m_items.clear();                      // [11/21]
 	m_removedItemIds.clear();
+	m_starbuff.clear();
 	m_freezeEndMs.clear();                 // [11/24]
 	m_results.clear();                     // [11/27]
 	m_resultSeconds = 0.0f;
@@ -614,7 +615,7 @@ void ClientWorld::Clear()
 	m_lastServerTick = 0;
 	m_clock.Reset();                       // [11/17]
 	m_stats = InterpStats{};
-	// m_localPlayerId 는 다음 WELCOME 에서 다시 설정된다
+	m_localPlayerId = 0;                  // 다음 접속의 WELCOME에서 다시 설정한다.
 }
 
 const WorldPlayer* ClientWorld::FindPlayer(int playerId) const

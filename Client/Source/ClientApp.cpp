@@ -40,10 +40,6 @@ ClientApp::~ClientApp()
 // =============================================================================
 bool ClientApp::Init(int argc, char** argv)
 {
-	// 서버 주소: 실행 인자로 받고, 없으면 내 컴퓨터 (교재 TCPClient 와 같은 방식)
-	if (argc > 1) m_serverIp = argv[1];
-	if (argc > 2) m_nickname = std::string(argv[2]).substr(0, 15);   // [11/15] 닉네임 (없으면 타이틀에서 입력)
-
 	srand(static_cast<unsigned int>(time(NULL))); // 시드 초기화
 	//--- 윈도우 생성하기
 	glutInit(&argc, argv);
@@ -107,30 +103,97 @@ void ClientApp::ReleaseGameResources()
 
 int ClientApp::Run()
 {
-	m_net.BindWorld(&m_world);
+    glutMainLoop();
 
-	// 콜백 등록
-	m_net.SetBaselineAppliedHandler([this]
-	{
-		m_scene.RebuildTerrain(m_world.GetTerrain());
-	});
+    if (m_net)
+    {
+        m_net->Stop();
+        m_net.reset();
+    }
 
-	m_net.SetGameStartHandler([this] {
-		StartPlay();
-		});
-
-	m_net.SetGameEndHandler([this](msgEnum_GameState result)
-	{
-		EndPlay(result);
-	});
-
-	m_net.Start(m_serverIp, m_serverPort);
-	glutMainLoop();
-	m_net.Stop();
-
-	glDisable(GL_DEPTH_TEST);
-	return 0;
+    return 0;
 }
+
+bool ClientApp::ConnectToServer(const std::string& serverIp, int port)
+{
+    IN_ADDR address{};
+    if (inet_pton(AF_INET, serverIp.c_str(), &address) != 1)
+    {
+        m_notice = UiNotice::InvalidServerIp;
+        m_titleInput = UiTitleInput::ServerIp;
+        m_titleSelectAll = true;
+        return false;
+    }
+
+    if (m_net)
+    {
+        if (m_net->IsConnected() || m_net->IsConnecting())
+            return false;
+
+        m_net->Stop();
+        m_net.reset();
+    }
+
+    m_net = std::make_unique<ClientNet>();
+    m_net->BindWorld(&m_world);
+
+    m_net->SetBaselineAppliedHandler([this]
+    {
+        m_scene.RebuildTerrain(m_world.GetTerrain());
+    });
+    m_net->SetGameStartHandler([this]
+    {
+        StartPlay();
+    });
+    m_net->SetGameEndHandler([this](msgEnum_GameState result)
+    {
+        EndPlay(result);
+    });
+
+    if (!m_net->Start(serverIp.c_str(), port))
+    {
+        m_net->Stop();
+        m_net.reset();
+        m_notice = UiNotice::NotConnected;
+        return false;
+    }
+
+    return true;
+}
+
+void ClientApp::ReturnToTitle()
+{
+    // 이후에는 이전 연결의 사건을 처리하지 않고, 새 접속 요청만 받는다.
+    m_currentScene = SceneState::Title;
+    m_lobbyPending = false;
+    m_soloPending = false;
+
+    if (m_net)
+    {
+        m_net->Stop();
+        m_net.reset();
+    }
+
+    m_effects.Clear();
+    m_scene.ClearTanks();
+    m_world.Clear();
+    m_input.Clear();
+    m_menuOpen = false;
+    m_dashKeyDown = false;
+    m_record = UiResultView{};
+    m_gameStartTime = 0.0f;
+    m_deltaTime = 0.0f;
+    m_lastFrameTime = 0.0f;
+    m_inGameTime = 0.0f;
+    LvlUpUI_Init();
+
+    m_titleInput = UiTitleInput::ServerIp;
+    m_titleSelectAll = true;
+    m_titlePage = UiTitlePage::Menu;
+    m_notice = UiNotice::None;
+    SetMouseLocked(false);
+}
+
 
 // =============================================================================
 // GLUT 콜백 진입점
@@ -169,7 +232,7 @@ void ClientApp::OnTimer(int)
 
 // [11/30] 창을 닫을 때 (X 버튼, 메뉴의 게임 종료, glutLeaveMainLoop 모두 여기로 온다)
 //   GL 컨텍스트가 살아 있는 마지막 순간이라 GPU 자원은 모두 여기서 지운다. 두 번 불려도 안전 (지운 뒤 0/nullptr)
-//   통신 스레드 정리(m_net.Stop)는 glutMainLoop 가 돌아온 뒤 Run() 에서 (LEAVE 송신 → FIN → 스레드 종료 대기)
+//   통신 스레드 정리(m_net->Stop)는 glutMainLoop 가 돌아온 뒤 Run() 에서 (LEAVE 송신 → FIN → 스레드 종료 대기)
 void ClientApp::OnClose()
 {
 	if (!s_instance)
@@ -192,6 +255,7 @@ void ClientApp::StartPlay()
 	if (const Tank* localTank = GetLocalTank())
 		m_camera.UpdateVectors(localTank->GetCenter());
 	m_effects.Clear();                      // 진행 중인 연출 + 레벨업 기록 ([11/20] m_shownLevel 은 EffectSystem 으로)
+	m_lobbyPending = false;
 	m_soloPending = false;                  // [11/30]
 	m_notice = UiNotice::None;
 	m_menuOpen = false;
@@ -233,9 +297,13 @@ void ClientApp::DrawTitle()
 	UiTitleView view;
 	view.page = m_titlePage;
 	view.nickname = m_nickname;
+	view.serverIp = m_serverIp;
+	view.activeInput = m_titleInput;
+	view.selectAll = m_titleSelectAll;
+	view.busy = m_lobbyPending || m_soloPending;
 	view.caret = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
-	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
-	view.connected = m_net.IsConnected();
+	view.server = m_serverIp + ":" + std::to_string(m_serverPort);
+	view.connected = m_net && m_net->IsConnected();
 	view.notice = m_notice;
 	UiDrawTitle(m_titleTexture, view, m_windowWidth, m_windowHeight);
 
@@ -245,8 +313,8 @@ void ClientApp::DrawTitle()
 // [11/15] 로비 화면: 참가자 목록·준비 상태 (msg_LobbyState), 내 연결 단계
 void ClientApp::DrawLobby()
 {
-	if (!m_net.IsConnected()) {             // 입장 거절(인원 초과·버전)·서버 종료 → 타이틀로
-		m_currentScene = SceneState::Title;
+	if (!m_net || !m_net->IsConnected()) {  // 단절된 로비는 통신 객체도 정리한다.
+		ReturnToTitle();
 		m_titlePage = UiTitlePage::Start;   // [11/27] 작전 준비 화면에서 오류 안내
 		m_notice = UiNotice::Disconnected;
 		return;
@@ -265,15 +333,15 @@ void ClientApp::DrawLobby()
 		s.playerId = static_cast<int>(p.playerId);
 		s.nickname = p.nickname;
 		s.ready = p.ready;
-		s.me = m_net.HasWelcome() && static_cast<int>(p.playerId) == m_net.GetPlayerId();
+		s.me = m_net->HasWelcome() && static_cast<int>(p.playerId) == m_net->GetPlayerId();
 		if (s.me) view.myReady = p.ready;
 	}
 	view.count = (std::min)(static_cast<int>(lobby.size()), GAME_MAX_PLAYERS);
-	view.welcomed = m_net.HasWelcome();
-	view.udpBound = m_net.IsUdpBound();
-	view.server = std::string(m_serverIp) + ":" + std::to_string(m_serverPort);
+	view.welcomed = m_net->HasWelcome();
+	view.udpBound = m_net->IsUdpBound();
+	view.server = m_serverIp + ":" + std::to_string(m_serverPort);
 	view.notice = m_notice;
-	view.rejoin = m_net.CanRejoin();        // [11/30] 큰 버튼이 '재접속'
+	view.rejoin = m_net->CanRejoin();        // [11/30] 큰 버튼이 '재접속'
 	UiDrawLobby(m_lobbyTexture, view, m_windowWidth, m_windowHeight);
 	DrawNetBadge();                         // [11/30]
 
@@ -377,15 +445,25 @@ void ClientApp::KeyboardUp(unsigned char key)
 
 void ClientApp::SpecialKey(int key)
 {
-	// [11/30] 손실·느린 수신자 시험 키 (어느 화면에서나)
-	if (key == GLUT_KEY_F7) { m_net.CycleTestLoss(); glutPostRedisplay(); return; }
-	if (key == GLUT_KEY_F8) { m_net.ToggleTestPauseRecv(); glutPostRedisplay(); return; }
+	// 통신 객체가 있을 때만 손실·느린 수신자 시험 키를 처리한다.
+	if (key == GLUT_KEY_F7 || key == GLUT_KEY_F8)
+	{
+		if (m_net)
+		{
+			if (key == GLUT_KEY_F7)
+				m_net->CycleTestLoss();
+			else
+				m_net->ToggleTestPauseRecv();
+		}
+		glutPostRedisplay();
+		return;
+	}
 
 	if (key == GLUT_KEY_SHIFT_L && !m_dashKeyDown)
 	{
 		m_dashKeyDown = true;
-		if (m_currentScene == SceneState::Play && m_world.HasRound() && !m_menuOpen)
-			m_net.RequestDash();
+		if (m_net && m_currentScene == SceneState::Play && m_world.HasRound() && !m_menuOpen)
+			m_net->RequestDash();
 	}
 	glutPostRedisplay();
 }
@@ -413,31 +491,95 @@ bool ClientApp::HandleTestKeys(unsigned char key)
 }
 
 // [11/27] 메인 화면: 메뉴 이동·로비 참가·혼자 플레이·종료는 모두 클릭 (ClickTitle).
-//   키보드는 작전 준비 화면의 닉네임 입력에만 쓴다 (기존 Enter·Space·Esc 단축키 제거)
+//   키보드는 작전 준비 화면의 서버 IP·닉네임 입력에 사용한다.
 void ClientApp::KeyTitle(unsigned char key)
 {
-	if (m_titlePage != UiTitlePage::Start)
-		return;
-	if (key == 8) {                         // Backspace
-		if (!m_nickname.empty()) m_nickname.pop_back();
-		return;
-	}
-	const bool allowed = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
-		(key >= '0' && key <= '9') || key == '_' || key == '-';
-	if (allowed && m_nickname.size() < 15) {
-		m_nickname.push_back(static_cast<char>(key));
-		if (m_notice == UiNotice::NeedNickname || m_notice == UiNotice::DuplicateName)
-			m_notice = UiNotice::None;
-	}
+    if (m_titlePage != UiTitlePage::Start || m_lobbyPending || m_soloPending)
+        return;
+
+    if (key == '\t')
+    {
+        m_titleInput = m_titleInput == UiTitleInput::ServerIp ?
+            UiTitleInput::Nickname : UiTitleInput::ServerIp;
+        m_titleSelectAll = true;
+        return;
+    }
+    if (key == 1) // Ctrl+A: 현재 입력칸 전체 선택
+    {
+        m_titleSelectAll = true;
+        return;
+    }
+
+    const bool editingIp = m_titleInput == UiTitleInput::ServerIp;
+    const bool erase = key == 8 || key == 127;
+    const bool digit = key >= '0' && key <= '9';
+    const bool allowed = editingIp ? (digit || key == '.') :
+        (digit || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') ||
+            key == '_' || key == '-');
+    if (!erase && !allowed)
+        return;
+
+    // 연결이 남아 있는 타이틀에서 주소를 바꾸면 이전 서버 연결부터 정리한다.
+    if (editingIp && m_net)
+    {
+        const bool selectAll = m_titleSelectAll;
+        ReturnToTitle();
+        m_titlePage = UiTitlePage::Start;
+        m_titleSelectAll = selectAll;
+    }
+
+    std::string& input = editingIp ? m_serverIp : m_nickname;
+    if (m_titleSelectAll)
+        input.clear();
+
+    if (erase)
+    {
+        if (!input.empty())
+            input.pop_back();
+    }
+    else if (input.size() < 15)
+    {
+        input.push_back(static_cast<char>(key));
+    }
+    m_titleSelectAll = false;
+
+    if (m_notice == UiNotice::InvalidServerIp || m_notice == UiNotice::NotConnected ||
+        (!editingIp && (m_notice == UiNotice::NeedNickname ||
+            m_notice == UiNotice::DuplicateName || m_notice == UiNotice::InvalidName)))
+    {
+        m_notice = UiNotice::None;
+    }
 }
 
 void ClientApp::ClickTitle(int buttonId)
 {
 	switch (buttonId) {
-	case UI_BTN_MAIN_START:    m_titlePage = UiTitlePage::Start;    m_notice = UiNotice::None; break;
+	case UI_BTN_MAIN_START:
+		m_titlePage = UiTitlePage::Start;
+		m_titleInput = UiTitleInput::ServerIp;
+		m_titleSelectAll = true;
+		m_notice = UiNotice::None;
+		break;
+	case UI_INPUT_SERVER_IP:
+	case UI_INPUT_NICKNAME:
+		if (!m_lobbyPending && !m_soloPending)
+		{
+			m_titleInput = buttonId == UI_INPUT_SERVER_IP ?
+				UiTitleInput::ServerIp : UiTitleInput::Nickname;
+			m_titleSelectAll = true;
+		}
+		break;
 	case UI_BTN_MAIN_SETTINGS: m_titlePage = UiTitlePage::Controls; break;
 	case UI_BTN_MAIN_QUIT:     glutLeaveMainLoop(); break;
-	case UI_BTN_BACK:          m_titlePage = UiTitlePage::Menu;     m_notice = UiNotice::None; break;
+	case UI_BTN_BACK:
+		if (m_lobbyPending || m_soloPending)
+			ReturnToTitle();
+		else
+		{
+			m_titlePage = UiTitlePage::Menu;
+			m_notice = UiNotice::None;
+		}
+		break;
 	case UI_BTN_JOIN_LOBBY:    JoinLobby(); break;
 	case UI_BTN_PLAY_SOLO:     StartSolo(); break;   // [11/30] 서버 1인 판
 	default: break;
@@ -447,43 +589,57 @@ void ClientApp::ClickTitle(int buttonId)
 // 로비 참가 (기존 Enter): 연결·닉네임 확인 → HELLO → 로비 화면
 void ClientApp::JoinLobby()
 {
-	if (!m_net.IsConnected()) {
-		m_notice = UiNotice::NotConnected;
-		return;
-	}
-	if (m_nickname.empty()) {
-		m_notice = UiNotice::NeedNickname;
-		return;
-	}
-	if (!m_net.HasWelcome() && !m_net.SendHello(m_nickname.c_str()))
-		return;
-	m_notice = UiNotice::None;
-	m_currentScene = SceneState::Lobby;
+    if (m_lobbyPending || m_soloPending)
+        return;
+
+    if (m_nickname.empty())
+    {
+        m_notice = UiNotice::NeedNickname;
+        m_titleInput = UiTitleInput::Nickname;
+        m_titleSelectAll = true;
+        return;
+    }
+
+    if (!m_net || (!m_net->IsConnected() && !m_net->IsConnecting()))
+    {
+        if (!ConnectToServer(m_serverIp, m_serverPort))
+            return;
+    }
+
+    m_lobbyPending = true;
+    m_notice = UiNotice::None;
 }
 
 // [11/30] 혼자 플레이: 서버 접속·닉네임 확인 → HELLO → (WELCOME·UDP 연결 뒤) READY_SOLO → 서버가 1인 판을 연다
 //   게임 시작 통지(state_gamestart)를 받으면 StartPlay 로 전환. 기다리는 동안은 작전 준비 화면에 안내
 void ClientApp::StartSolo()
 {
-	if (!m_net.IsConnected()) {
-		m_notice = UiNotice::NotConnected;
-		return;
-	}
-	if (m_nickname.empty()) {
-		m_notice = UiNotice::NeedNickname;
-		return;
-	}
-	if (!m_net.HasWelcome() && !m_net.SendHello(m_nickname.c_str()))
-		return;
-	m_soloPending = true;
-	m_notice = UiNotice::SoloStarting;
+    if (m_lobbyPending || m_soloPending)
+        return;
+
+    if (m_nickname.empty())
+    {
+        m_notice = UiNotice::NeedNickname;
+        m_titleInput = UiTitleInput::Nickname;
+        m_titleSelectAll = true;
+        return;
+    }
+
+    if (!m_net || (!m_net->IsConnected() && !m_net->IsConnecting()))
+    {
+        if (!ConnectToServer(m_serverIp, m_serverPort))
+            return;
+    }
+
+    m_soloPending = true;
+    m_notice = UiNotice::SoloStarting;
 }
 
 // [11/15] 로비: R·Enter 로 준비 전환 (서버가 전원 준비를 확인하면 자동으로 게임 시작)
 void ClientApp::KeyLobby(unsigned char key)
 {
 	if (key == 27) {
-		glutLeaveMainLoop();
+		ReturnToTitle();
 		return;
 	}
 	if (key == 'r' || key == 'R' || key == '\r' || key == '\n')
@@ -493,27 +649,27 @@ void ClientApp::KeyLobby(unsigned char key)
 // [11/27] 준비 전환: R·Enter 와 로비의 큰 버튼이 같은 함수를 부른다 (전원 준비면 서버가 출격시킴)
 void ClientApp::ToggleReady()
 {
-	if (!m_net.HasWelcome())
+	if (!m_net || !m_net->HasWelcome())
 		return;
 	// [11/30] 진행 중인 판에 재접속할 수 있으면 같은 버튼·키가 '재접속'
-	if (m_net.CanRejoin()) {
-		if (!m_net.IsUdpBound()) {
+	if (m_net->CanRejoin()) {
+		if (!m_net->IsUdpBound()) {
 			m_notice = UiNotice::UdpNotReady;
 			return;
 		}
-		m_net.SendRejoin();
+		m_net->SendRejoin();
 		m_notice = UiNotice::None;
 		return;
 	}
 	bool myReady = false;
 	for (const LobbyPlayerInfo& p : m_world.GetLobby())
-		if (static_cast<int>(p.playerId) == m_net.GetPlayerId())
+		if (static_cast<int>(p.playerId) == m_net->GetPlayerId())
 			myReady = p.ready;
-	if (!myReady && !m_net.IsUdpBound()) {
+	if (!myReady && !m_net->IsUdpBound()) {
 		m_notice = UiNotice::UdpNotReady;
 		return;
 	}
-	m_net.SendReady(!myReady);
+	m_net->SendReady(!myReady);
 	m_notice = UiNotice::None;
 }
 
@@ -531,9 +687,15 @@ void ClientApp::KeyResult(unsigned char key)
 // [11/27] 결과 화면 복귀: 서버 판이고 연결이 살아 있으면 로비(서버가 이미 로비로 돌려놓음), 아니면 메인
 void ClientApp::ReturnFromResult()
 {
-	m_currentScene = m_record.toLobby ? SceneState::Lobby : SceneState::Title;
-	m_titlePage = UiTitlePage::Menu;
-	m_notice = UiNotice::None;
+    if (m_record.toLobby && m_net && m_net->IsConnected())
+    {
+        m_currentScene = SceneState::Lobby;
+        m_titlePage = UiTitlePage::Menu;
+        m_notice = UiNotice::None;
+        return;
+    }
+
+    ReturnToTitle();
 }
 
 void ClientApp::KeyPlayDown(unsigned char key)
@@ -553,22 +715,22 @@ void ClientApp::KeyPlayDown(unsigned char key)
 
 	switch (key) {                          // [11/30] 이동·점프는 INPUT 비트로만 (탱크 위치는 서버가 정함)
 	case '1':
-		if (localTank && m_uInput)
+		if (m_net && localTank && m_uInput)
 		{
 			m_uInput = false;
-			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 1, m_uSelList[0]);
+			m_net->SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 1, m_uSelList[0]);
 		}
 		break;
 	case '2':
-		if (localTank && m_uInput) {
+		if (m_net && localTank && m_uInput) {
 			m_uInput = false;
-			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
+			m_net->SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 2, m_uSelList[1]);
 		}
 		break;
 	case '3':
-		if (localTank && m_uInput) {
+		if (m_net && localTank && m_uInput) {
 			m_uInput = false;
-			m_net.SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
+			m_net->SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
 		}
 		break;
 	// [11/30] q 바로 종료 삭제 → ESC 메뉴의 '게임 종료'
@@ -623,8 +785,8 @@ void ClientApp::Mouse(int button, int state, int x, int y)
 		if (glutGetModifiers() & GLUT_ACTIVE_ALT) {
 			SetMouseLocked(!m_mouseLocked);
 		}
-		else if (m_mouseLocked && localTank && m_world.HasRound()) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
-			m_net.RequestFire();            // [11/15] 서버에 발사 요청 (판정·포탄은 서버)
+		else if (m_net && m_mouseLocked && localTank && m_world.HasRound()) {   // 고정이 풀린 상태의 클릭은 창 선택용이라 공격하지 않음
+			m_net->RequestFire();            // [11/15] 서버에 발사 요청 (판정·포탄은 서버)
 		}
 	}
 	glutPostRedisplay();
@@ -677,47 +839,122 @@ void ClientApp::PassiveMotion(int x, int y)
 // =============================================================================
 void ClientApp::Timer()
 {
-	m_net.Process(m_input.BuildInput());    // 받은 사건 처리 + INPUT 30Hz 송신
+    // Process()의 콜백이 끝난 뒤에만 통신 객체를 해제한다.
+    if (m_net)
+        m_net->Process(m_input.BuildInput());
 
-	MsgErrorCode helloError = MsgErrorCode::None;
-	if (m_net.TakeHelloError(helloError) && helloError == MsgErrorCode::DuplicateName)
-	{
-		m_soloPending = false;
-		m_currentScene = SceneState::Title;
-		m_titlePage = UiTitlePage::Start;
-		m_notice = UiNotice::DuplicateName;
-	}
+    MsgErrorCode helloError = MsgErrorCode::None;
+    if (m_net && m_net->TakeHelloError(helloError))
+    {
+        m_lobbyPending = false;
+        m_soloPending = false;
+        m_currentScene = SceneState::Title;
+        m_titlePage = UiTitlePage::Start;
+        switch (helloError)
+        {
+        case MsgErrorCode::DuplicateName:
+            m_notice = UiNotice::DuplicateName;
+            m_titleInput = UiTitleInput::Nickname;
+            m_titleSelectAll = true;
+            break;
+        case MsgErrorCode::VersionMismatch:
+            m_notice = UiNotice::VersionMismatch;
+            break;
+        case MsgErrorCode::LobbyFull:
+            m_notice = UiNotice::LobbyFull;
+            break;
+        case MsgErrorCode::InvalidName:
+            m_notice = UiNotice::InvalidName;
+            break;
+        case MsgErrorCode::InvalidSession:
+            m_notice = UiNotice::InvalidSession;
+            break;
+        case MsgErrorCode::InternalError:
+        default:
+            m_notice = UiNotice::ServerError;
+            break;
+        }
 
-	// [11/30] 전투·로비 중 연결이 끊기면(서버 종료·PING 시간 초과) 메인의 작전 준비 화면으로
-	if (!m_net.IsConnected() && (m_currentScene == SceneState::Play || m_currentScene == SceneState::Lobby)) {
-		m_currentScene = SceneState::Title;
-		m_titlePage = UiTitlePage::Start;
-		m_notice = m_net.LostByTimeout() ? UiNotice::TimedOut : UiNotice::Disconnected;
-		m_menuOpen = false;
-		m_input.Clear();
-		m_effects.Clear();
-		SetMouseLocked(false);
-	}
+        // 중복 이름은 같은 연결에서 HELLO를 다시 보낼 수 있다.
+        if (helloError != MsgErrorCode::DuplicateName)
+        {
+            const UiNotice notice = m_notice;
+            ReturnToTitle();
+            m_titlePage = UiTitlePage::Start;
+            m_notice = notice;
+        }
+    }
 
-	// [11/30] 혼자 플레이 요청 대기: WELCOME·UDP 연결이 끝나면 1인 판을 요청 (연결이 끊기면 취소)
-	if (m_soloPending && m_currentScene == SceneState::Title) {
-		if (!m_net.IsConnected()) {
-			m_soloPending = false;
-			m_notice = UiNotice::Disconnected;
-		}
-		else if (m_net.HasWelcome() && m_net.IsUdpBound() && m_net.SendSoloStart()) {
-			m_soloPending = false;          // 서버가 BASELINE → 시작 통지를 보내면 StartPlay
-		}
-	}
+    if (m_net && m_net->HasUdpBindFailed())
+    {
+        ReturnToTitle();
+        m_titlePage = UiTitlePage::Start;
+        m_notice = UiNotice::UdpNotReady;
+    }
 
-	if (m_currentScene != SceneState::Play) {
-		glutPostRedisplay();
-		ScheduleNextFrame();
-		return;
-	}
-	UpdatePlay();
-	glutPostRedisplay();
-	ScheduleNextFrame();
+    if (m_net && !m_net->IsConnected() && !m_net->IsConnecting())
+    {
+        const bool timedOut = m_net->LostByTimeout();
+        const bool pending = m_lobbyPending || m_soloPending;
+        const bool inRoundOrLobby =
+            m_currentScene == SceneState::Play || m_currentScene == SceneState::Lobby;
+        const UiNotice notice = m_notice;
+
+        // 결과 화면에서는 기록을 유지하되, 끊긴 로비로 돌아가지 않게 한다.
+        if (m_currentScene == SceneState::Failure || m_currentScene == SceneState::Clear)
+        {
+            m_net->Stop();
+            m_net.reset();
+            m_record.toLobby = false;
+        }
+        else
+        {
+            ReturnToTitle();
+            if (helloError != MsgErrorCode::None)
+            {
+                m_titlePage = UiTitlePage::Start;
+                m_notice = notice;
+            }
+            else if (pending || inRoundOrLobby)
+            {
+                m_titlePage = UiTitlePage::Start;
+                m_notice = timedOut ? UiNotice::TimedOut :
+                    (inRoundOrLobby ? UiNotice::Disconnected : UiNotice::NotConnected);
+            }
+        }
+    }
+
+    // 접속 요청 한 번으로 TCP 연결 → HELLO → UDP 확인을 순서대로 진행한다.
+    if (m_net && (m_lobbyPending || m_soloPending) && m_net->IsConnected())
+    {
+        if (!m_net->HasWelcome())
+            m_net->SendHello(m_nickname.c_str());
+
+        if (m_net->HasWelcome() && m_net->IsUdpBound())
+        {
+            if (m_lobbyPending)
+            {
+                m_lobbyPending = false;
+                m_currentScene = SceneState::Lobby;
+                m_notice = UiNotice::None;
+            }
+            else if (m_net->SendSoloStart())
+            {
+                m_soloPending = false;
+            }
+        }
+    }
+
+    if (m_currentScene != SceneState::Play)
+    {
+        glutPostRedisplay();
+        ScheduleNextFrame();
+        return;
+    }
+
+    UpdatePlay();
+    glutPostRedisplay();
+    ScheduleNextFrame();
 }
 
 // [11/17] 다음 프레임 예약: "다음 프레임 예정 시각" 까지 남은 시간만큼만 기다린다
@@ -813,7 +1050,7 @@ void ClientApp::EndPlay(msgEnum_GameState result)
 	m_record = UiResultView{};
 	m_record.clear = (result == state_gameclear);
 	const bool netRound = m_world.HasRound();
-	m_record.toLobby = netRound && m_net.IsConnected();
+	m_record.toLobby = netRound && m_net && m_net->IsConnected();
 	m_record.hasTime = true;
 	m_record.seconds = m_inGameTime;        // 통계가 안 왔을 때: 내 화면 기준 시간
 	if (netRound) {
@@ -866,15 +1103,15 @@ void ClientApp::ClickMenu(int buttonId)
 // [11/30] 오른쪽 위: PING 왕복 시간, 시험 중이면 손실률·버린 개수·TCP 받기 멈춤 (화면 녹화로 시험 기록을 남기기 쉽게)
 void ClientApp::DrawNetBadge()
 {
-	if (!m_net.IsConnected())
+	if (!m_net || !m_net->IsConnected())
 		return;
 	std::string text;
-	const double rtt = m_net.GetRttMs();
+	const double rtt = m_net->GetRttMs();
 	text = (rtt >= 0.0) ? "PING " + std::to_string(static_cast<int>(rtt + 0.5)) + "ms" : "PING -";
-	const bool testing = m_net.GetTestLoss() > 0 || m_net.IsTestPauseRecv();
-	if (m_net.GetTestLoss() > 0)
-		text += "  |  TEST UDP LOSS " + std::to_string(m_net.GetTestLoss()) + "% (dropped " + std::to_string(m_net.GetTestDropped()) + ")";
-	if (m_net.IsTestPauseRecv())
+	const bool testing = m_net->GetTestLoss() > 0 || m_net->IsTestPauseRecv();
+	if (m_net->GetTestLoss() > 0)
+		text += "  |  TEST UDP LOSS " + std::to_string(m_net->GetTestLoss()) + "% (dropped " + std::to_string(m_net->GetTestDropped()) + ")";
+	if (m_net->IsTestPauseRecv())
 		text += "  |  TEST TCP RECV PAUSED";
 	UiDrawNetBadge(UiWiden(text), testing, m_windowWidth, m_windowHeight);
 }
@@ -882,7 +1119,13 @@ void ClientApp::DrawNetBadge()
 // '로비로 복귀': 서버에 알리고 로비 화면으로. 탱크는 판이 끝날 때까지 그 자리에 남는다
 void ClientApp::LeaveToLobby()
 {
-	m_net.LeaveRound();
+	if (!m_net || !m_net->IsConnected())
+	{
+		ReturnToTitle();
+		return;
+	}
+
+	m_net->LeaveRound();
 	m_menuOpen = false;
 	m_input.Clear();
 	m_dashKeyDown = false;

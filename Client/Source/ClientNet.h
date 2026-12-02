@@ -29,6 +29,7 @@ public:
 	void Process(std::uint8_t inputBits);
 
 	bool IsConnected() const { return m_connected; }
+	bool IsConnecting() const { return m_connecting; } // 스레드 시작 후 TCP 연결 결과 대기 중
 	bool SendFrame(unsigned short type, void* message);                 // 메시지 객체 → 코덱 → TCP 프레임
 	bool RequestFire();                                                 // [11/15] 클릭 발사 요청 (msg_ActionRequest, TCP). 판정은 서버
 	bool RequestDash(); // 왼쪽 Shift 대시 요청. 시작 가능 여부는 서버가 판정한다.
@@ -51,6 +52,7 @@ public:
 	bool HasWelcome() const { return m_hasWelcome; }
 	bool TakeHelloError(MsgErrorCode& outCode); // 미처리 HELLO 오류를 한 번 꺼낸다.
 	bool IsUdpBound() const { return m_udpBound; }
+	bool HasUdpBindFailed() const { return m_udpBindFailed; }
 	int  GetPlayerId() const { return m_playerId; }
 	bool SendUdp(unsigned short type, const void* payload, int len);    // UDP 헤더(seq·token)를 채워 송신
 
@@ -76,6 +78,7 @@ private:
 
 	ClientWorld* m_world = nullptr;              // BindWorld 로 받음 (ClientApp 소유)
 
+	bool          m_connecting = false;
 	bool          m_connected = false;
 	bool          m_gameRunning = false; // 서버 시작·종료 통지 사이에만 입력을 송신한다.
 	std::uint32_t m_udpSeq = 0;                  // 보낼 때마다 1씩 증가
@@ -85,6 +88,7 @@ private:
 	MsgErrorCode  m_helloError = MsgErrorCode::None;
 	bool          m_hasWelcome = false;          // WELCOME 받음 → BIND 시작
 	bool          m_udpBound = false;            // UDP_BIND_ACK 받음 → UDP 사용 가능
+	bool          m_udpBindFailed = false;      // 재시도 상한에 도달하면 새 접속을 시도할 수 있게 알린다.
 	bool          m_rejoinAvailable = false;     // [11/30] 진행 중인 판에 재접속 가능 (로비 '재접속' 버튼)
 	double        m_lastRecvMs = 0.0;            // [11/30] 마지막으로 서버에서 TCP 를 받은 시각
 	double        m_lastPingMs = 0.0;            // [11/30] 마지막 PING 송신 시각

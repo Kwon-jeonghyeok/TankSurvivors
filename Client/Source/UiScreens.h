@@ -27,6 +27,8 @@ enum UiButtonId : int
 	UI_BTN_MENU_LOBBY,          // [11/30] 전투 ESC 메뉴: 로비로 복귀
 	UI_BTN_MENU_QUIT,           // [11/30] 전투 ESC 메뉴: 게임 종료
 	UI_BTN_LOBBY_REJOIN,        // [11/30] 로비: 진행 중인 판에 재접속
+	UI_INPUT_SERVER_IP,         // 작전 준비: 서버 IPv4 입력칸
+	UI_INPUT_NICKNAME,          // 작전 준비: 닉네임 입력칸
 };
 
 // 화면 아래 안내 (접속 오류 등). 문구는 UiScreens.cpp 에
@@ -40,7 +42,13 @@ enum class UiNotice
 	SoloStarting,       // [11/30] 혼자 플레이: 서버 접속·UDP 연결 후 1인 판 요청 중
 	LeftRound,          // [11/30] 전투 중 로비로 복귀함 (탱크는 판이 끝날 때까지 남음)
 	DuplicateName,      // 연결은 유지하고 닉네임을 바꿔 다시 HELLO 요청
+	VersionMismatch,    // HELLO 거절: 프로토콜 버전 불일치
+	LobbyFull,          // HELLO 거절: 참가 인원 초과
+	InvalidName,        // HELLO 거절: 사용할 수 없는 이름
+	InvalidSession,     // HELLO 거절: 잘못된 세션 상태
+	ServerError,        // HELLO 거절: 서버 내부 오류
 	TimedOut,           // [11/30] 서버 응답 없음 (PING 시간 초과) → 다시 실행해 같은 닉네임으로 재접속
+	InvalidServerIp,    // 서버 IPv4 주소 형식 오류
 };
 
 // ---- 결과 화면 (클리어·실패 공통) ----
@@ -77,10 +85,15 @@ void UiDrawHud(const UiHudView& v, int scrW, int scrH);
 
 // ---- 메인 (01_main.png) ----
 enum class UiTitlePage { Menu, Start, Controls };
+enum class UiTitleInput { ServerIp, Nickname };
 struct UiTitleView
 {
 	UiTitlePage page = UiTitlePage::Menu;
 	std::string nickname;
+	std::string serverIp;
+	UiTitleInput activeInput = UiTitleInput::ServerIp;
+	bool        selectAll = false;
+	bool        busy = false;         // 접속 확인 중에는 입력 변경을 막는다.
 	bool        caret = false;        // 깜빡이는 입력 커서
 	std::string server;               // "127.0.0.1:9000"
 	bool        connected = false;

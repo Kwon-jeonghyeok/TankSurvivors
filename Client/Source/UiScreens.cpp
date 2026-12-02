@@ -333,7 +333,13 @@ namespace
 		{
 		case UiNotice::NotConnected: return L"서버에 연결되지 않았습니다.";
 		case UiNotice::NeedNickname: return L"닉네임을 먼저 입력해 주세요.";
+		case UiNotice::InvalidServerIp: return L"서버 IP 형식 오류 (예: 127.0.0.1)";
 		case UiNotice::DuplicateName: return L"이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.";
+		case UiNotice::VersionMismatch: return L"서버와 버전이 다릅니다. 같은 버전으로 실행해 주세요.";
+		case UiNotice::LobbyFull: return L"로비 정원이 가득 차 있어 접속을 종료했습니다.";
+		case UiNotice::InvalidName: return L"잘못된 닉네임으로 접속이 거절됐습니다.";
+		case UiNotice::InvalidSession: return L"접속 상태가 올바르지 않아 종료했습니다.";
+		case UiNotice::ServerError: return L"서버 오류로 로비 입장을 처리하지 못했습니다.";
 		case UiNotice::Disconnected: return L"서버와 연결이 끊겼어요. (인원 초과·버전 불일치·서버 종료)";
 		case UiNotice::UdpNotReady:  return L"UDP 연결 중이에요. 잠시 후 다시 눌러 주세요.";
 		case UiNotice::SoloStarting: return L"혼자 플레이를 준비하고 있어요... (서버 1인 판)";
@@ -410,43 +416,72 @@ namespace
 		IconPower(quit.x + 100, quit.y + quit.h * 0.5f + 3, WHITE);
 	}
 
+	void TitleInputField(int id, const UiRect& field, const std::string& value,
+		bool active, const UiTitleView& v)
+	{
+		const bool editable = !v.busy;
+		const bool focused = active && editable;
+		const glm::vec4 border = focused ? XP_CYAN_UI : glm::vec4(1, 1, 1, 0.35f);
+		UiFill(field, glm::vec4(0, 0, 0, 0.55f));
+		UiLine(UiChamfer(field, 0), border, focused ? 2.5f : 1.5f, true);
+
+		const std::wstring text = UiWiden(value);
+		const float textX = field.x + 18;
+		const float textY = field.y + field.h * 0.5f;
+		const float textWidth = UiTextWidth(text, 30);
+		if (focused && v.selectAll && !text.empty())
+			UiFill({ textX - 2, textY - 18, textWidth + 4, 36 },
+				glm::vec4(0.1f, 0.5f, 0.8f, 0.65f));
+
+		UiText(textX, textY, text, 30,
+			editable ? WHITE : glm::vec4(1, 1, 1, 0.55f), UiAlign::Left, UiFont::Bold, false);
+		if (focused && v.caret && !v.selectAll)
+			UiFill({ textX + textWidth + 2, field.y + 10, 3, field.h - 20 }, WHITE);
+
+		if (editable)
+			UiAddHit(id, field);
+	}
+
 	void TitleStart(const UiTitleView& v)
 	{
-		const UiRect panel{ 110, 430, 650, 560 };
+		const UiRect panel{ 110, 430, 650, 620 };
 		PanelBox(panel, L"작전 준비", GOLD);
 		const glm::vec4 gray(1, 1, 1, 0.62f);
 
-		// 닉네임 입력칸
-		UiText(panel.x + 44, panel.y + 125, L"닉네임", 26, gray, UiAlign::Left, UiFont::Regular);
-		const UiRect field{ panel.x + 40, panel.y + 148, panel.w - 80, 62 };
-		UiFill(field, glm::vec4(0, 0, 0, 0.55f));
-		UiLine(UiChamfer(field, 0), glm::vec4(XP_CYAN_UI.r, XP_CYAN_UI.g, XP_CYAN_UI.b, 0.8f), 2.0f, true);
-		const std::wstring nick = UiWiden(v.nickname);
-		UiText(field.x + 18, field.y + field.h * 0.5f, nick, 32, WHITE, UiAlign::Left, UiFont::Bold, false);
-		if (v.caret)
-		{
-			const float cx = field.x + 20 + UiTextWidth(nick, 32);
-			UiFill({ cx, field.y + 14, 3, field.h - 28 }, WHITE);
-		}
-		UiText(field.x + field.w, field.y + field.h + 20, L"영문·숫자·_ - 최대 15자", 20, gray, UiAlign::Right, UiFont::Regular, false);
+		UiText(panel.x + 44, panel.y + 120, L"서버 IP", 25, gray, UiAlign::Left, UiFont::Regular);
+		UiText(panel.x + panel.w - 44, panel.y + 120, L"IPv4 예: 127.0.0.1", 18, gray,
+			UiAlign::Right, UiFont::Regular, false);
+		TitleInputField(UI_INPUT_SERVER_IP, { panel.x + 40, panel.y + 142, panel.w - 80, 50 },
+			v.serverIp, v.activeInput == UiTitleInput::ServerIp, v);
 
-		// 서버 상태
-		const float sy = panel.y + 280;
-		UiText(panel.x + 44, sy, L"서버", 26, gray, UiAlign::Left, UiFont::Regular);
-		UiText(panel.x + 120, sy, UiWiden(v.server), 28, WHITE, UiAlign::Left, UiFont::Bold);
-		const glm::vec4 dot = v.connected ? glm::vec4(0.40f, 0.90f, 0.35f, 1) : glm::vec4(0.95f, 0.30f, 0.25f, 1);
+		UiText(panel.x + 44, panel.y + 238, L"닉네임", 25, gray, UiAlign::Left, UiFont::Regular);
+		UiText(panel.x + panel.w - 44, panel.y + 238, L"영문·숫자·_ - 최대 15자", 18, gray,
+			UiAlign::Right, UiFont::Regular, false);
+		TitleInputField(UI_INPUT_NICKNAME, { panel.x + 40, panel.y + 260, panel.w - 80, 50 },
+			v.nickname, v.activeInput == UiTitleInput::Nickname, v);
+		UiText(panel.x + 44, panel.y + 333, L"클릭 / Tab: 입력칸 이동    Ctrl+A: 전체 선택", 17, gray,
+			UiAlign::Left, UiFont::Regular, false);
+
+		const float sy = panel.y + 366;
+		UiText(panel.x + 44, sy, UiWiden(v.server), 24, WHITE, UiAlign::Left, UiFont::Bold);
+		const wchar_t* status = v.busy ?
+			(v.connected ? L"입장 확인 중" : L"서버 연결 중") :
+			(v.connected ? L"연결됨" : L"연결 안 됨");
+		const glm::vec4 dot = v.busy ? GOLD :
+			(v.connected ? glm::vec4(0.40f, 0.90f, 0.35f, 1) : glm::vec4(0.95f, 0.30f, 0.25f, 1));
 		const float rx = panel.x + panel.w - 44;
-		UiText(rx, sy, v.connected ? L"연결됨" : L"연결 안 됨", 26, dot, UiAlign::Right, UiFont::Bold);
-		UiCircle(rx - UiTextWidth(v.connected ? L"연결됨" : L"연결 안 됨", 26) - 14, sy, 7, dot);
+		UiText(rx, sy, status, 24, dot, UiAlign::Right, UiFont::Bold);
+		UiCircle(rx - UiTextWidth(status, 24) - 14, sy, 7, dot);
 
-		// 안내 (접속 오류 등)
 		if (v.notice != UiNotice::None)
-			UiText(panel.x + 44, panel.y + 325, NoticeText(v.notice), 21, glm::vec4(1.0f, 0.55f, 0.35f, 1), UiAlign::Left, UiFont::Bold);
+			UiText(panel.x + 44, panel.y + 403, NoticeText(v.notice), 19,
+				glm::vec4(1.0f, 0.55f, 0.35f, 1), UiAlign::Left, UiFont::Bold);
 
-		DrawPrimaryButton(UI_BTN_JOIN_LOBBY, { panel.x + 40, panel.y + 360, panel.w - 80, 92 }, L"로비 참가", 40);
+		DrawPrimaryButton(UI_BTN_JOIN_LOBBY, { panel.x + 40, panel.y + 435, panel.w - 80, 74 },
+			v.busy ? L"접속 확인 중..." : L"로비 참가", 36);
 		const float half = (panel.w - 80 - 20) * 0.5f;
-		DrawSecondaryButton(UI_BTN_PLAY_SOLO, { panel.x + 40, panel.y + 468, half, 70 }, L"혼자 플레이", 30);
-		DrawSecondaryButton(UI_BTN_BACK, { panel.x + 60 + half, panel.y + 468, half, 70 }, L"뒤로", 30);
+		DrawSecondaryButton(UI_BTN_PLAY_SOLO, { panel.x + 40, panel.y + 530, half, 62 }, L"혼자 플레이", 28);
+		DrawSecondaryButton(UI_BTN_BACK, { panel.x + 60 + half, panel.y + 530, half, 62 }, L"뒤로", 28);
 	}
 
 	void TitleControls()
