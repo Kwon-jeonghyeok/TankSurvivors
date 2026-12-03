@@ -35,6 +35,7 @@ public:
     bool TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const;
     // [11/30] 판에서 빠진 플레이어: 탱크는 남기고 입력만 비운다 (제자리 정지, 피해는 계속 받음)
     void ResetInput(PlayerId playerId);
+    void SetPlayerConnected(PlayerId playerId, bool connected);   // [12/03] 로비로 복귀·끊김(false) / 재접속(true)
 
     void LogMonsters() const; // 몬스터 목록을 로그로 찍는다.
 
