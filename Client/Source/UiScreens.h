@@ -3,6 +3,7 @@
 #include <string>
 #include "UiKit.h"
 #include "Game/GameTypes.h"     // GAME_MAX_PLAYERS (로비 칸 수)
+#include "Codec/EventCodec.h"   // [12/03] LobbyStatus (로비 칸 상태)
 
 // =============================================================================
 // UiScreens - 시안(Docs: TankSurvivors_UI_Concept) 화면 그리기 (11/27 권정혁)
@@ -107,7 +108,7 @@ struct UiLobbySlot
 	bool        used = false;         // false: 참가 대기 (빈 칸)
 	int         playerId = 0;
 	std::string nickname;
-	bool        ready = false;
+	std::uint8_t status = 0;          // [12/03] LobbyStatus: 대기 중·준비 완료·게임 중
 	bool        me = false;           // 내 칸 ('나' 표시. 서버에 호스트 정보가 없음)
 };
 struct UiLobbyView

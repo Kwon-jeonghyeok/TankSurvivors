@@ -198,7 +198,7 @@ int EncodeLobbyState(const std::vector<LobbyPlayerInfo>& players, char* out, int
 		char name[LOBBY_NAME_LEN] = {};
 		std::memcpy(name, p.nickname, LOBBY_NAME_LEN - 1);     // 마지막 칸은 항상 '\0'
 		w.WriteU32(p.playerId);
-		w.WriteU8(p.ready ? 1 : 0);
+		w.WriteU8(p.status);                                // [12/03] 대기 중·준비 완료·게임 중
 		w.WriteBytes(name, LOBBY_NAME_LEN);
 	}
 	return w.Ok() ? w.Size() : -1;
@@ -214,11 +214,13 @@ bool DecodeLobbyState(const char* in, int len, std::vector<LobbyPlayerInfo>& out
 	std::vector<LobbyPlayerInfo> decoded(count);
 	for (LobbyPlayerInfo& p : decoded)
 	{
-		std::uint8_t ready = 0;
+		std::uint8_t status = 0;
 		r.ReadU32(p.playerId);
-		r.ReadU8(ready);
+		r.ReadU8(status);
 		r.ReadBytes(p.nickname, LOBBY_NAME_LEN);
-		p.ready = (ready != 0);
+		if (status > LOBBY_STATUS_LAST)                    // [12/03] 모르는 상태값은 형식 오류
+			return false;
+		p.status = status;
 		p.nickname[LOBBY_NAME_LEN - 1] = '\0';
 	}
 	if (!r.Ok())

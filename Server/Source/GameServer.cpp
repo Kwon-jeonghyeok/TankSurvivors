@@ -1471,6 +1471,8 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	{
 		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
 	}
+
+	BroadcastLobbyState();				// [12/03] 판 밖 로비 인원에게 참가자들이 '게임 중'으로 바뀐 것을 알림
 }
 
 // 플레이어의 발사·대시 행동 요청을 처리한다.

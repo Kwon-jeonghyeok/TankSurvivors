@@ -608,7 +608,12 @@ void SessionManager::GetLobbyEntries(std::vector<LobbyPlayerInfo>& out) const
 
         LobbyPlayerInfo info;
         info.playerId = static_cast<std::uint32_t>(session.m_identity.playerId);
-        info.ready = session.m_ready;
+        // [12/03] 판에 들어가 있으면 게임 중, 로비에서는 준비 여부 (예전: 준비 여부만 보내서
+        //   게임 중인 사람은 '준비 완료', 재접속을 마친 사람은 '대기 중'으로 보였다)
+        if (session.m_state == SessionState::InGame)
+            info.status = LOBBY_INGAME;
+        else
+            info.status = session.m_ready ? LOBBY_READY : LOBBY_WAITING;
         const std::size_t n = std::min<std::size_t>(session.m_playerName.size(), LOBBY_NAME_LEN - 1);
         std::memcpy(info.nickname, session.m_playerName.data(), n);
         out.push_back(info);

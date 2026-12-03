@@ -27,7 +27,7 @@
 
 // 현재 코드가 사용하는 통신 규약 버전
 // 메시지 형식이나 전송·처리 규칙이 달라지면 교체
-inline constexpr std::uint8_t PROTOCOL_VERSION = 7;   // HELLO 거절 사유를 ERROR로 전달
+inline constexpr std::uint8_t PROTOCOL_VERSION = 8;   // [12/03] 로비 항목의 1바이트가 준비 여부 → 상태(대기 중·준비 완료·게임 중)
 
 enum MessageType : std::uint16_t
 {

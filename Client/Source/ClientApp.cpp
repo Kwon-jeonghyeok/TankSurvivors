@@ -332,9 +332,9 @@ void ClientApp::DrawLobby()
 		s.used = true;
 		s.playerId = static_cast<int>(p.playerId);
 		s.nickname = p.nickname;
-		s.ready = p.ready;
+		s.status = p.status;
 		s.me = m_net->HasWelcome() && static_cast<int>(p.playerId) == m_net->GetPlayerId();
-		if (s.me) view.myReady = p.ready;
+		if (s.me) view.myReady = (p.status == LOBBY_READY);
 	}
 	view.count = (std::min)(static_cast<int>(lobby.size()), GAME_MAX_PLAYERS);
 	view.welcomed = m_net->HasWelcome();
@@ -664,7 +664,7 @@ void ClientApp::ToggleReady()
 	bool myReady = false;
 	for (const LobbyPlayerInfo& p : m_world.GetLobby())
 		if (static_cast<int>(p.playerId) == m_net->GetPlayerId())
-			myReady = p.ready;
+			myReady = (p.status == LOBBY_READY);
 	if (!myReady && !m_net->IsUdpBound()) {
 		m_notice = UiNotice::UdpNotReady;
 		return;
