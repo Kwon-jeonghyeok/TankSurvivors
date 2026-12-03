@@ -7,6 +7,11 @@
 
 #define SENDBUFSIZE 8192   // 미전송 데이터 상한 (서버와 동일)
 
+// [12/03] 접속 대기 시간 제한 (계획서 5장: 넌블로킹 I/O + 대기 시간 제한)
+//   예전: 블로킹 connect() 라 응답 없는 주소면 OS 기본값(약 21초) 동안 멈추고 '뒤로'로 취소도 안 됐다
+constexpr int CONNECT_TIMEOUT_MS = 3000;   // 이 시간 안에 연결되지 않으면 실패
+constexpr int CONNECT_SLICE_MS = 100;      // select 한 번에 기다리는 시간 (사이사이 종료 요청 확인)
+
 // 보낼 데이터를 쌓아 두는 곳 (교재 SOCKETINFO 의 sendbytes 개념)
 struct SendBuffer
 {
@@ -148,21 +153,62 @@ int ClientTcpNetwork::Run()
 	serveraddr.sin_family = AF_INET;
 	inet_pton(AF_INET, serverIp, &serveraddr.sin_addr);
 	serveraddr.sin_port = htons(serverPort);
+
+	// [12/03] 넌블로킹으로 바꾼 뒤 connect → 바로 WSAEWOULDBLOCK 이 돌아오고 연결은 뒤에서 진행된다
+	u_long on = 1;
+	ioctlsocket(sock, FIONBIO, &on);
+
 	retval = connect(sock, (struct sockaddr*)&serveraddr, sizeof(serveraddr));
-	if (retval == SOCKET_ERROR) {
+	if (retval == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK) {
 		err_display("connect()");
 		closesocket(sock);
 		PushEvent(NET_DISCONNECTED);       // 메인이 "접속 실패"를 알 수 있게
 		return 1;
 	}
 
+	// 연결 완료 기다리기: 쓰기 가능 = 성공, 예외 = 실패 (Windows 의 select 규칙)
+	//   100ms 씩 나눠 기다리며 종료 요청(타이틀로 돌아가기·창 닫기)을 확인 → 접속 중에도 바로 취소된다
+	if (retval == SOCKET_ERROR) {
+		bool connected = false;
+		int waitedMs = 0;
+		while (waitedMs < CONNECT_TIMEOUT_MS && !ch->stop.IsRequested()) {
+			fd_set cset, eset;
+			FD_ZERO(&cset);
+			FD_ZERO(&eset);
+			FD_SET(sock, &cset);
+			FD_SET(sock, &eset);
+			timeval slice = { 0, CONNECT_SLICE_MS * 1000 };
+			retval = select(0, NULL, &cset, &eset, &slice);
+			if (retval == SOCKET_ERROR) {
+				err_display("select(connect)");
+				break;
+			}
+			if (retval > 0) {
+				int soError = 0;
+				int soLen = sizeof(soError);
+				getsockopt(sock, SOL_SOCKET, SO_ERROR, (char*)&soError, &soLen);
+				if (FD_ISSET(sock, &cset) && soError == 0)
+					connected = true;
+				else
+					net::Log("TCP 클라", "서버 접속 실패 (%s:%d, 오류 %d)", serverIp, serverPort, soError);
+				break;
+			}
+			waitedMs += CONNECT_SLICE_MS;
+		}
+		if (!connected) {
+			if (ch->stop.IsRequested())
+				net::Log("TCP 클라", "접속 취소 (%s:%d)", serverIp, serverPort);
+			else if (waitedMs >= CONNECT_TIMEOUT_MS)
+				net::Log("TCP 클라", "접속 시간 초과 (%s:%d, %d초 동안 응답 없음)", serverIp, serverPort, CONNECT_TIMEOUT_MS / 1000);
+			closesocket(sock);
+			PushEvent(NET_DISCONNECTED);   // 메인은 '서버에 연결되지 않았습니다.' 로 안내
+			return 1;
+		}
+	}
+
 	// Nagle 끄기: 작은 메시지를 모으지 않고 바로 보냄
 	BOOL optval = TRUE;
 	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&optval, sizeof(optval));
-
-	// 넌블로킹 소켓으로 전환
-	u_long on = 1;
-	ioctlsocket(sock, FIONBIO, &on);
 
 	net::Log("TCP 클라", "서버 접속 성공 (%s:%d)", serverIp, serverPort);
 	PushEvent(NET_CONNECTED);
