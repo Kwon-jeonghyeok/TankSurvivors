@@ -5,7 +5,7 @@
 
 #include "Monster.h"
 #include "Tank.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 #include "Game/RulesConfig.h"
 #include "Codec/Protocol.h"   // EntityType
 

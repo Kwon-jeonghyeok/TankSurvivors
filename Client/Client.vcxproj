@@ -107,7 +107,6 @@
     <ClCompile Include="Source\SceneRenderer.cpp" />
     <ClCompile Include="Source\Shield.cpp" />
     <ClCompile Include="Source\ShieldRenderer.cpp" />
-    <ClCompile Include="Source\Terrain.cpp" />
     <ClCompile Include="Source\TerrainRenderer.cpp" />
     <ClCompile Include="Source\Tank.cpp" />
     <ClCompile Include="Source\TankPart.cpp" />
@@ -139,7 +138,6 @@
     <ClInclude Include="Source\SnapshotBuffer.h" />
     <ClInclude Include="Source\RangedBulletRenderer.h" />
     <ClInclude Include="Source\SceneRenderer.h" />
-    <ClInclude Include="Source\Terrain.h" />
     <ClInclude Include="Source\TerrainRenderer.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TankPart.h" />

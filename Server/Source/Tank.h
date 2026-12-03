@@ -49,6 +49,9 @@ public:
     bool TrySetInput(std::uint8_t bits, std::uint32_t seq);
     // [11/30] 판에서 잠시 빠질 때(로비로 복귀·끊김): 입력을 비워 제자리에 멈추고, 다시 돌아온 연결의 순번을 처음부터 받는다
     void ResetInput() { m_state.inputBits = 0; m_hasInput = false; }
+    // [12/03] 주인이 접속해 있는지 (로비로 복귀·끊김이면 false, 재접속하면 true). 부활 아이템 대상 선정에 쓴다
+    bool    IsConnected() const { return m_connected; }
+    void    SetConnected(bool connected) { m_connected = connected; }
 
     int     GetPlayerId() const { return m_state.playerId; }
     float   GetHp() const { return m_state.hp; }
@@ -130,6 +133,7 @@ private:
     int m_dashLevel = 0;
     TankDashState m_dash{};
     bool m_hasInput = false;
+    bool m_connected = true;        // [12/03] 주인이 판에 접속해 있음
 
     float m_forwardSpeed = 0.0f;
     float m_verticalSpeed = 0.0f;

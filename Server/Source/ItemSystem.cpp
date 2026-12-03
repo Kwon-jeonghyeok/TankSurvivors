@@ -153,38 +153,37 @@ bool ItemSystem::RandItemChanceSpawn(std::uint32_t sourceMonsterId, const std::a
 
 void ItemSystem::Item_Revive(std::vector<Tank>& tanks, int sourceId, std::uint32_t serverTick, std::vector<CombatEvent>& events)
 {
-    std::vector<Tank*> deadtanks;
+    // [12/03] 계획서: "사망한 접속 아군 중 무작위 1명 부활, 없으면 전체 회복"
+    //   예전: 첫 사망자를 넣고 바로 break 해서 항상 첫 번째 사망자만 살렸고, 자리를 비운(끊긴) 탱크도 대상이었다
+    //         INT_MIN~INT_MAX 난수 % 개수 는 음수가 나올 수 있어 개수가 2 이상이면 범위 밖 접근 위험도 있었다
+    std::vector<Tank*> deadTanks;
     for (Tank& tank : tanks)
     {
-        if (!tank.IsAlive())
-        {
-            deadtanks.push_back(&tank);
-            break;
-        }
+        if (!tank.IsAlive() && tank.IsConnected())
+            deadTanks.push_back(&tank);
     }
-        
-    if (deadtanks.size()==0)
+
+    if (deadTanks.empty())
     {
         for (Tank& tank : tanks)
         {
             if (tank.IsAlive()) GrantHeal(tank, sourceId, tank.GetMaxHp() * ITEM_LESSHEAL_PERCENTAGE, serverTick, events);
         }
+        return;
     }
-    else
-    {
-        std::mt19937 rng{ std::random_device{}() };
-        std::uniform_int_distribution<int> pickRule(INT_MIN, INT_MAX);
-        int num = pickRule(rng)%deadtanks.size();
-        deadtanks[num]->SetHp(deadtanks[num]->GetMaxHp()*ITEM_REVIVE_HP_PERCENTAGE);
-        CombatEvent e;
-        e.kind = CombatEventKind::PlayerRevive;
-        e.value = deadtanks[num]->GetHp();
-        e.targetType = static_cast<std::uint8_t>(EntityType::Player);
-        e.targetId = static_cast<std::uint32_t>(deadtanks[num]->GetState().playerId);
-        e.sourceId = static_cast<std::uint32_t>(sourceId);
-        e.serverTick = serverTick;
-        events.push_back(e);
-    }
+
+    static std::mt19937 rng{ std::random_device{}() };
+    std::uniform_int_distribution<std::size_t> pickRule(0, deadTanks.size() - 1);
+    Tank* target = deadTanks[pickRule(rng)];
+    target->SetHp(target->GetMaxHp() * ITEM_REVIVE_HP_PERCENTAGE);
+    CombatEvent e;
+    e.kind = CombatEventKind::PlayerRevive;
+    e.value = target->GetHp();
+    e.targetType = static_cast<std::uint8_t>(EntityType::Player);
+    e.targetId = static_cast<std::uint32_t>(target->GetState().playerId);
+    e.sourceId = static_cast<std::uint32_t>(sourceId);
+    e.serverTick = serverTick;
+    events.push_back(e);
 }
 
 void ItemSystem::GrantHeal(Tank& tank, int healerId, float heal, std::uint32_t serverTick, std::vector<CombatEvent>& events)

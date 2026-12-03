@@ -9,7 +9,7 @@
 #include "Boss.h"
 #include "BossSystem.h"
 #include "Tank.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 
 constexpr float ITEM_STAR_RAM_DAMAGE = 30.0f;
 

@@ -52,10 +52,19 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out);
 constexpr int LOBBY_ENTRY_SIZE = 21;
 constexpr int LOBBY_NAME_LEN = 16;          // 끝의 '\0' 포함 (MsgEnterLobby::nickname 과 같음)
 
+// [12/03] 로비 칸의 상태 (예전 ready 1바이트 자리를 그대로 씀)
+enum LobbyStatus : std::uint8_t
+{
+	LOBBY_WAITING = 0,      // 대기 중: 로비에서 준비 전 (로비로 복귀한 판 참가자 포함)
+	LOBBY_READY   = 1,      // 준비 완료
+	LOBBY_INGAME  = 2,      // 게임 중: 판에 들어가 있음 (재접속을 마친 사람 포함)
+	LOBBY_STATUS_LAST = LOBBY_INGAME
+};
+
 struct LobbyPlayerInfo
 {
 	std::uint32_t playerId = 0;
-	bool          ready = false;
+	std::uint8_t  status = LOBBY_WAITING;  // LobbyStatus
 	char          nickname[LOBBY_NAME_LEN]{};
 };
 

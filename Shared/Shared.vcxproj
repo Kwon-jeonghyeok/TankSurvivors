@@ -24,6 +24,7 @@
     </ClCompile>
     <ClCompile Include="Source\Codec\UdpCodec.cpp" />
     <ClCompile Include="Source\Codec\EventCodec.cpp" />
+    <ClCompile Include="Source\Game\Terrain.cpp" />
     <ClCompile Include="Source\Net\ByteStream.cpp" />
     <ClCompile Include="Source\Net\NetControl.cpp" />
     <ClCompile Include="Source\Net\NetError.cpp" />
@@ -41,8 +42,10 @@
     <ClInclude Include="Source\Game\GameTypes.h" />
     <ClInclude Include="Source\Game\Progression.h" />
     <ClInclude Include="Source\Game\RulesConfig.h" />
+    <ClInclude Include="Source\Game\Terrain.h" />
     <ClInclude Include="Source\Net\ByteStream.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
+    <ClInclude Include="Source\Net\CriticalSection.h" />
     <ClInclude Include="Source\Net\NetControl.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />

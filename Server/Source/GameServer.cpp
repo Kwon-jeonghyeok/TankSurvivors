@@ -851,7 +851,10 @@ void GameServer::HandleLeaveRound(int clientId)
 	}
 	int playerId = 0;
 	if (m_sessionManager.TryGetPlayerId(clientId, playerId))
+	{
 		m_world.ResetInput(playerId);
+		m_world.SetPlayerConnected(playerId, false);   // [12/03] 부활 아이템 대상에서 제외
+	}
 	net::Log("GameServer", "로비로 복귀: clientId=%d playerId=%d (탱크 유지)", clientId, playerId);
 	BroadcastLobbyState();
 	SendStateChange(clientId, state_rejoinable);    // 로비에 '재접속' 버튼
@@ -916,7 +919,10 @@ void GameServer::HandleDisconnect(const NetEvent& ev)
 	if (!m_roundEnded && m_sessionManager.DetachOnDisconnect(ev.clientId))
 	{
 		if (hasPlayer)
+		{
 			m_world.ResetInput(playerId);
+			m_world.SetPlayerConnected(playerId, false);   // [12/03] 부활 아이템 대상에서 제외
+		}
 		net::Log("GameServer", "판 참가자 연결 끊김: clientId=%d playerId=%d (탱크 유지, 재접속 대기)", ev.clientId, playerId);
 	}
 	else if (hasPlayer)
@@ -1430,6 +1436,9 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	// [11/30] 재접속 ACK: 이 사람만 InGame → 시작 통지 → 따라잡기 사건 (같은 TCP 라 이 순서로 도착)
 	if (m_sessionManager.OnRejoinAck(ev.clientId, ack->m_baselineId))
 	{
+		int rejoinPlayerId = 0;
+		if (m_sessionManager.TryGetPlayerId(ev.clientId, rejoinPlayerId))
+			m_world.SetPlayerConnected(rejoinPlayerId, true);   // [12/03] 다시 부활 아이템 대상
 		SendStateChange(ev.clientId, state_gamestart);
 		std::vector<CombatEvent> catchUp;
 		m_world.BuildCatchUpEvents(m_serverTick, catchUp);
@@ -1471,6 +1480,8 @@ void GameServer::HandleBaselineAckMessage(NetEvent& ev)
 	{
 		SendToClient(m_tcpChannel, target.clientId, frame, frameLen);
 	}
+
+	BroadcastLobbyState();				// [12/03] 판 밖 로비 인원에게 참가자들이 '게임 중'으로 바뀐 것을 알림
 }
 
 // 플레이어의 발사·대시 행동 요청을 처리한다.

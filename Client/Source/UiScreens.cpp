@@ -565,6 +565,17 @@ namespace
 		UiFill({ cx - 1.5f, cy - 1.5f, 9, 3 }, glm::vec4(0.7f, 0.7f, 0.72f, 1));
 	}
 
+	// [12/03] 게임 중: 표적 모양 (금색 고리 + 십자 + 가운데 점)
+	void IconPlaying(float cx, float cy)
+	{
+		UiRing(cx, cy, 16, GOLD, 3.0f);
+		UiFill({ cx - 1.5f, cy - 22, 3, 10 }, GOLD);
+		UiFill({ cx - 1.5f, cy + 12, 3, 10 }, GOLD);
+		UiFill({ cx - 22, cy - 1.5f, 10, 3 }, GOLD);
+		UiFill({ cx + 12, cy - 1.5f, 10, 3 }, GOLD);
+		UiCircle(cx, cy, 5, GOLD);
+	}
+
 	void LobbySlot(int i, const UiLobbySlot& s)
 	{
 		if (!s.used)                                      // 빈 격납고: 어둡게 덮기
@@ -602,12 +613,21 @@ namespace
 		const UiRect ready{ PLATE_X[i] + 292, 694, 228, 66 };
 		const auto readyShape = UiChamfer(ready, 14);
 		UiPolyV(readyShape, ready.y, ready.y + ready.h, PANEL_TOP, PANEL_BOTTOM);
-		UiLine(readyShape, s.ready ? glm::vec4(READY_GREEN.r, READY_GREEN.g, READY_GREEN.b, 0.8f) : PANEL_BORDER, 2.0f, true);
+		// [12/03] 상태 3가지: 준비 완료(초록) / 게임 중(금색) / 대기 중(회색)
+		const glm::vec4 border =
+			s.status == LOBBY_READY  ? glm::vec4(READY_GREEN.r, READY_GREEN.g, READY_GREEN.b, 0.8f) :
+			s.status == LOBBY_INGAME ? glm::vec4(GOLD.r, GOLD.g, GOLD.b, 0.8f) : PANEL_BORDER;
+		UiLine(readyShape, border, 2.0f, true);
 		const float cy = ready.y + ready.h * 0.5f;
-		if (s.ready)
+		if (s.status == LOBBY_READY)
 		{
 			IconCheck(ready.x + 38, cy);
 			UiText(ready.x + 66, cy, L"준비 완료", 28, READY_GREEN, UiAlign::Left, UiFont::Bold);
+		}
+		else if (s.status == LOBBY_INGAME)
+		{
+			IconPlaying(ready.x + 38, cy);
+			UiText(ready.x + 66, cy, L"게임 중", 28, GOLD, UiAlign::Left, UiFont::Bold);
 		}
 		else
 		{

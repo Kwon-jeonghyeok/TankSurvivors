@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "NetCommon.h"
+#include "CriticalSection.h"    // [12/03] CriticalSection · CsLock
 #include "StopSignal.h"
 #include "LatestMailbox.h"
 #include <queue>
@@ -54,8 +55,7 @@ template <typename T>
 class NetQueue
 {
 public:
-	explicit NetQueue(size_t capacity = 256) : capacity(capacity) { InitializeCriticalSection(&cs); }
-	~NetQueue() { DeleteCriticalSection(&cs); }
+	explicit NetQueue(size_t capacity = 256) : capacity(capacity) {}
 
 	NetQueue(const NetQueue&) = delete;
 	NetQueue& operator=(const NetQueue&) = delete;
@@ -63,44 +63,39 @@ public:
 	// 넣기: 가득 차 있으면 false (계획서: 큐 용량 제한)
 	bool Push(const T& item)
 	{
-		EnterCriticalSection(&cs);
-		bool ok = (q.size() < capacity);
-		if (ok) q.push(item);
-		LeaveCriticalSection(&cs);
-		return ok;
+		CsLock lock(cs);
+		if (q.size() >= capacity)
+			return false;
+		q.push(item);
+		return true;
 	}
 
 	// [11/30] 용량과 상관없이 넣기: 빠지면 안 되는 사건(접속 통지)용. 소켓 수만큼만 생기므로 무한히 늘지 않는다
 	void PushForce(const T& item)
 	{
-		EnterCriticalSection(&cs);
+		CsLock lock(cs);
 		q.push(item);
-		LeaveCriticalSection(&cs);
 	}
 
 	bool Empty()
 	{
-		EnterCriticalSection(&cs);
-		bool empty = q.empty();
-		LeaveCriticalSection(&cs);
-		return empty;
+		CsLock lock(cs);
+		return q.empty();
 	}
 
 	// 꺼내기: 비어 있으면 false (기다리지 않음)
 	bool TryPop(T& out)
 	{
-		EnterCriticalSection(&cs);
-		bool ok = !q.empty();
-		if (ok) {
-			out = q.front();
-			q.pop();
-		}
-		LeaveCriticalSection(&cs);
-		return ok;
+		CsLock lock(cs);
+		if (q.empty())
+			return false;
+		out = q.front();
+		q.pop();
+		return true;
 	}
 
 private:
-	CRITICAL_SECTION cs;
+	CriticalSection  cs;                // [12/03] 생성·삭제는 래퍼가, 잠금·해제는 CsLock 이
 	std::queue<T>    q;
 	size_t           capacity;
 };
@@ -113,29 +108,26 @@ private:
 class NetCloseBox
 {
 public:
-	NetCloseBox() { InitializeCriticalSection(&cs); }
-	~NetCloseBox() { DeleteCriticalSection(&cs); }
+	NetCloseBox() = default;
 	NetCloseBox(const NetCloseBox&) = delete;
 	NetCloseBox& operator=(const NetCloseBox&) = delete;
 
 	void Push(const NetEvent& ev)
 	{
-		EnterCriticalSection(&cs);
+		CsLock lock(cs);
 		items.push_back(ev);
-		LeaveCriticalSection(&cs);
 	}
 
 	// 쌓인 통지를 out 뒤에 모두 옮긴다 (보관함은 비워짐)
 	void TakeAll(std::vector<NetEvent>& out)
 	{
-		EnterCriticalSection(&cs);
+		CsLock lock(cs);
 		out.insert(out.end(), items.begin(), items.end());
 		items.clear();
-		LeaveCriticalSection(&cs);
 	}
 
 private:
-	CRITICAL_SECTION      cs;
+	CriticalSection       cs;
 	std::vector<NetEvent> items;
 };
 

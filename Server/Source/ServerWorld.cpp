@@ -644,6 +644,14 @@ void ServerWorld::ResetInput(PlayerId playerId)
             tank.ResetInput();
 }
 
+// [12/03] 접속 여부 표시: 부활 아이템은 접속해 있는 사망자만 살린다 (자리를 비운 사람을 살려도 움직일 수 없으므로)
+void ServerWorld::SetPlayerConnected(PlayerId playerId, bool connected)
+{
+    for (Tank& tank : m_tanks)
+        if (tank.GetPlayerId() == playerId)
+            tank.SetConnected(connected);
+}
+
 bool ServerWorld::TryGetInput(PlayerId playerId, std::uint8_t& outKeyBits) const
 {
     for (const Tank& tank : m_tanks)

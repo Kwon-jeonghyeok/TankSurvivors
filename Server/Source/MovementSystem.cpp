@@ -4,7 +4,7 @@
 #include "Game/GameTypes.h"
 #include "MovementSystem.h"
 #include "Tank.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 #include "Cage.h"
 
 namespace
