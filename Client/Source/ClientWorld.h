@@ -11,7 +11,7 @@
 #include "RangedBullet.h"
 #include "Shield.h"
 #include "Cage.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 #include "SnapshotBuffer.h"     // [11/17] 서버 틱 기준 보간
 #include "Game/GameTypes.h"     // PoseSnapshot, PlayerPose
 #include "Codec/EventCodec.h"    // LobbyPlayerInfo

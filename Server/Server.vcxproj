@@ -153,7 +153,6 @@
     <ClCompile Include="Source\SessionManager.cpp" />
     <ClCompile Include="Source\Tank.cpp" />
     <ClCompile Include="Source\TcpThread.cpp" />
-    <ClCompile Include="Source\Terrain.cpp" />
     <ClCompile Include="Source\UdpThread.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -183,7 +182,6 @@
     <ClInclude Include="Source\Systems.h" />
     <ClInclude Include="Source\Tank.h" />
     <ClInclude Include="Source\TcpThread.h" />
-    <ClInclude Include="Source\Terrain.h" />
     <ClInclude Include="Source\UdpThread.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

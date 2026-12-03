@@ -1,5 +1,5 @@
 ﻿#include "TerrainRenderer.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 #include "MyUtils.h"
 
 #include <iostream>

@@ -6,7 +6,7 @@
 #include "MonsterSystem.h"
 #include "BossSystem.h"
 #include "Tank.h"
-#include "Terrain.h"
+#include "Game/Terrain.h"
 #include "Codec/Protocol.h"   // EntityType
 
 // 테스트용 해금 시점(초).
