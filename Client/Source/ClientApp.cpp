@@ -566,7 +566,9 @@ void ClientApp::ClickTitle(int buttonId)
 		{
 			m_titleInput = buttonId == UI_INPUT_SERVER_IP ?
 				UiTitleInput::ServerIp : UiTitleInput::Nickname;
-			m_titleSelectAll = true;
+			// [12/03] 클릭은 입력칸만 옮기고 커서를 끝에 둔다 (예전: 전체 선택이라 한 글자 고치려다 전부 지워짐)
+			//   전체 선택은 Ctrl+A, Tab 이동·오류 안내 때만
+			m_titleSelectAll = false;
 		}
 		break;
 	case UI_BTN_MAIN_SETTINGS: m_titlePage = UiTitlePage::Controls; break;
