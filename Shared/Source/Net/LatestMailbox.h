@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "NetCommon.h"          // CRITICAL_SECTION (winsock2.h 를 windows.h 보다 먼저)
+#include "CriticalSection.h"    // [12/03] CriticalSection · CsLock
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -19,8 +20,7 @@ template <typename Key, typename Value>
 class LatestMailbox
 {
 public:
-	LatestMailbox() { InitializeCriticalSection(&cs); }
-	~LatestMailbox() { DeleteCriticalSection(&cs); }
+	LatestMailbox() = default;
 
 	LatestMailbox(const LatestMailbox&) = delete;
 	LatestMailbox& operator=(const LatestMailbox&) = delete;
@@ -28,29 +28,26 @@ public:
 	// 키의 칸을 새 값으로 덮어쓴다. 이미 더 새로운(seq 가 큰) 값이 있으면 무시하고 false
 	bool Replace(const Key& key, const Value& value, std::uint32_t seq)
 	{
-		EnterCriticalSection(&cs);
-		bool replaced = true;
+		CsLock lock(cs);
 		auto it = slots.find(key);
 		if (it == slots.end())
 			slots.emplace(key, Slot{ seq, value });
 		else if (seq >= it->second.seq)
 			it->second = Slot{ seq, value };
 		else
-			replaced = false;
-		LeaveCriticalSection(&cs);
-		return replaced;
+			return false;
+		return true;
 	}
 
 	// 모든 칸의 값을 꺼내 out 에 덧붙이고 비운다. 꺼낸 개수를 돌려준다
 	std::size_t TakeAll(std::vector<Value>& out)
 	{
-		EnterCriticalSection(&cs);
+		CsLock lock(cs);
 		const std::size_t n = slots.size();
 		out.reserve(out.size() + n);
 		for (auto& kv : slots)
 			out.push_back(kv.second.value);
 		slots.clear();
-		LeaveCriticalSection(&cs);
 		return n;
 	}
 
@@ -61,6 +58,6 @@ private:
 		Value         value;
 	};
 
-	CRITICAL_SECTION                  cs;
+	CriticalSection                   cs;   // [12/03]
 	std::unordered_map<Key, Slot>     slots;
 };

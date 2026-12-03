@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "NetCommon.h"
+#include "CriticalSection.h"    // [12/03] CriticalSection · CsLock
 
 // =============================================================================
 // StopSignal — 메인·통신 스레드가 공유하는 "종료 요청" 플래그
@@ -12,8 +13,7 @@
 class StopSignal
 {
 public:
-    StopSignal() { InitializeCriticalSection(&cs); }
-    ~StopSignal() { DeleteCriticalSection(&cs); }
+    StopSignal() = default;
 
     // 복사 금지 (CRITICAL_SECTION 은 복사하면 안 되는 객체)
     StopSignal(const StopSignal&) = delete;
@@ -22,21 +22,18 @@ public:
     // 종료 요청 (메인: q 입력 / 통신 스레드: 치명적 오류)
     void Request()
     {
-        EnterCriticalSection(&cs);
+        CsLock lock(cs);
         stopRequested = true;
-        LeaveCriticalSection(&cs);
     }
 
     // 종료 요청이 있었는가 (매 루프 확인)
     bool IsRequested()
     {
-        EnterCriticalSection(&cs);
-        bool result = stopRequested;
-        LeaveCriticalSection(&cs);
-        return result;
+        CsLock lock(cs);
+        return stopRequested;
     }
 
 private:
-    CRITICAL_SECTION cs;
+    CriticalSection cs;
     bool stopRequested = false;
 };

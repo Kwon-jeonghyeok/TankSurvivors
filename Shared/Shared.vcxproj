@@ -43,6 +43,7 @@
     <ClInclude Include="Source\Game\RulesConfig.h" />
     <ClInclude Include="Source\Net\ByteStream.h" />
     <ClInclude Include="Source\Net\NetCommon.h" />
+    <ClInclude Include="Source\Net\CriticalSection.h" />
     <ClInclude Include="Source\Net\NetControl.h" />
     <ClInclude Include="Source\Net\NetError.h" />
     <ClInclude Include="Source\Net\NetInterface.h" />
