@@ -200,9 +200,10 @@ namespace
 		std::printf("\n[6] 로비 상태 (msg_LobbyState)\n");
 		std::vector<LobbyPlayerInfo> in(3);
 		const char* names[3] = { "Aye", "ThisNameIsTooLongForLobby", "C" };
+		const LobbyStatus statuses[3] = { LOBBY_READY, LOBBY_WAITING, LOBBY_INGAME };
 		for (int i = 0; i < 3; i++) {
 			in[i].playerId = 10u + i;
-			in[i].ready = (i != 1);
+			in[i].status = statuses[i];
 			std::strncpy(in[i].nickname, names[i], LOBBY_NAME_LEN);   // 16자 이상은 잘림
 		}
 		char buf[TCP_MAX_PAYLOAD];
@@ -210,7 +211,13 @@ namespace
 		std::vector<LobbyPlayerInfo> out;
 		const bool ok = DecodeLobbyState(buf, n, out);
 		Check(n == 1 + 3 * LOBBY_ENTRY_SIZE && ok && out.size() == 3, "3명 왕복 (1 + 3×21 바이트)");
-		Check(ok && out[0].playerId == 10u && out[0].ready && !out[1].ready && std::strcmp(out[0].nickname, "Aye") == 0, "ID·준비·닉네임 그대로");
+		Check(ok && out.size() == 3 &&
+			out[0].playerId == 10u &&
+			out[0].status == LOBBY_READY &&
+			out[1].status == LOBBY_WAITING &&
+			out[2].status == LOBBY_INGAME &&
+			std::strcmp(out[0].nickname, "Aye") == 0,
+			"ID·로비 상태 3종·닉네임 왕복");
 		Check(ok && std::strlen(out[1].nickname) == LOBBY_NAME_LEN - 1, "긴 닉네임은 15자로 잘리고 항상 '\\0' 로 끝남");
 
 		std::vector<LobbyPlayerInfo> four(4);
