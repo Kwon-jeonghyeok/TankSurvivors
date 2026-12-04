@@ -196,18 +196,13 @@ void ClientNet::ProcessTcpEvents()
 			m_lostByTimeout = false;            // [11/30]
 			m_lastRecvMs = NetNowMs();
 			m_lastPingMs = 0.0;
+			m_tcp.lastRttMs.store(-1.0);        // [12/05] 새 연결은 첫 PONG 전까지 'PING -'
 			net::Log("ClientNet", "서버 접속됨 (%s:%d)", ev.addr, ev.port);
 			break;
 		case NET_RECEIVED:
 			m_lastRecvMs = NetNowMs();          // [11/30] 어떤 TCP 메시지든 서버가 살아 있다는 뜻
-			if (ev.msgType == msg_Pong) {       // [11/30] 왕복 시간
-				if (ev.len == PING_PAYLOAD_LEN) {
-					std::uint32_t sentMs = 0;
-					std::memcpy(&sentMs, ev.data, sizeof(sentMs));
-					m_rttMs = static_cast<double>(static_cast<std::uint32_t>(m_lastRecvMs) - sentMs);
-				}
+			if (ev.msgType == msg_Pong)         // [12/05] 왕복 시간은 TCP 스레드가 받자마자 계산 (ClientTcpThread.cpp)
 				break;
-			}
 			if (ev.msgType == MSG_SHUTDOWN) {
 				net::Log("ClientNet", "서버가 종료를 알림");
 				break;
