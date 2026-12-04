@@ -866,12 +866,9 @@ void GameServer::HandleLeaveRound(int clientId)
 // =============================================================================
 void GameServer::HandlePing(NetEvent& ev)
 {
-	if (ev.len != PING_PAYLOAD_LEN)
-		return;
-	char frame[TCP_MAX_FRAME];
-	const int n = BuildTcpFrame(msg_Pong, ev.data, ev.len, frame, sizeof(frame));
-	if (n > 0)
-		SendToClient(m_tcpChannel, ev.clientId, frame, n);
+	// [12/05] PONG 은 TCP 스레드가 받자마자 보낸다 (TcpThread.cpp). 메인 틱을 기다리면 왕복 시간이 0~33ms 흔들림
+	//   메인은 수신 시각(m_lastRecvMs)만 갱신하면 되고, 그건 NET_RECEIVED 처리에서 이미 했다
+	(void)ev;
 }
 
 // =============================================================================
