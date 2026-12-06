@@ -1,6 +1,8 @@
 #include "ClientTcpThread.h"
 #include "Net/NetError.h"
 #include "Net/TcpFrame.h"
+#include "Net/NetClock.h"       // [12/05] NetNowMs (PING 시각)
+#include "Codec/Protocol.h"     // [12/05] msg_Ping·msg_Pong·PING_PAYLOAD_LEN
 #include <cstring>
 
 #define BUFSIZE NET_MAX_DATA
@@ -38,6 +40,16 @@ bool ClientTcpNetwork::DrainSendRequests(SendBuffer* sb)
 			return false;
 		}
 		memcpy(sb->buf + sb->len, req.data, req.len);
+		// [12/05] PING 은 실제로 보내기 직전 시각으로 다시 찍는다
+		//   메인이 큐에 넣은 뒤 이 스레드가 select(최대 10ms)에서 깨어나기까지 기다린 시간은 네트워크 지연이 아님
+		if (req.len == TCP_FRAME_HEADER + PING_PAYLOAD_LEN) {
+			char* f = sb->buf + sb->len;
+			const uint16_t type = static_cast<uint16_t>((static_cast<unsigned char>(f[2]) << 8) | static_cast<unsigned char>(f[3]));
+			if (type == msg_Ping) {
+				const uint32_t sentMs = static_cast<uint32_t>(NetNowMs());
+				memcpy(f + TCP_FRAME_HEADER, &sentMs, sizeof(sentMs));
+			}
+		}
 		sb->len += req.len;
 	}
 	return true;
@@ -263,6 +275,13 @@ int ClientTcpNetwork::Run()
 				int  plen;
 				FrameResult fr;
 				while ((fr = rb.TryPopFrame(type, payload, plen)) == FrameResult::Ok) {
+					// [12/05] PONG 은 받은 즉시 왕복 시간 계산 (메인이 다음 프레임에 꺼낼 때까지의 대기는 빼고)
+					if (type == msg_Pong && plen == PING_PAYLOAD_LEN) {
+						uint32_t sentMs = 0;
+						memcpy(&sentMs, payload, sizeof(sentMs));
+						const uint32_t nowMs = static_cast<uint32_t>(NetNowMs());
+						ch->lastRttMs.store(static_cast<double>(nowMs - sentMs));
+					}
 					payload[plen] = '\0';
 					PushEvent(NET_RECEIVED, payload, plen, type);
 				}

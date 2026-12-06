@@ -40,7 +40,7 @@ public:
 	bool LeaveRound();                                                  // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE). 입력 송신·결과 수신을 멈춘다
 	bool SendRejoin();                                                  // [11/30] 재접속: 진행 중인 판의 내 탱크로 (READY_REJOIN)
 	bool CanRejoin() const { return m_rejoinAvailable; }                // [11/30] 서버가 재접속 가능을 알림 (state_rejoinable)
-	double GetRttMs() const { return m_rttMs; }                         // [11/30] PING 왕복 시간 (아직 없으면 -1)
+	double GetRttMs() const { return m_tcp.lastRttMs.load(); }          // [12/05] PING 왕복 시간: TCP 스레드가 잼 (아직 없으면 -1)
 	bool LostByTimeout() const { return m_lostByTimeout; }              // [11/30] 서버 응답이 없어 끊었음
 
 	// [11/30] 손실·느린 수신자 시험 (F7·F8)
@@ -92,7 +92,6 @@ private:
 	bool          m_rejoinAvailable = false;     // [11/30] 진행 중인 판에 재접속 가능 (로비 '재접속' 버튼)
 	double        m_lastRecvMs = 0.0;            // [11/30] 마지막으로 서버에서 TCP 를 받은 시각
 	double        m_lastPingMs = 0.0;            // [11/30] 마지막 PING 송신 시각
-	double        m_rttMs = -1.0;                // [11/30] 최근 PING 왕복 시간
 	bool          m_lostByTimeout = false;       // [11/30] PING 시간 초과로 끊음
 	unsigned long long m_lastBindTick = 0;       // 마지막으로 BIND 를 보낸 시각
 	int           m_bindTries = 0;               // BIND 보낸 횟수

@@ -2,6 +2,7 @@
 #include "Net/NetError.h"
 #include "Net/NetInterface.h"
 #include "Net/TcpFrame.h"
+#include "Codec/Protocol.h"     // [12/05] msg_Ping·msg_Pong·PING_PAYLOAD_LEN
 #include <cstdio>
 #include <cstring>
 
@@ -195,6 +196,18 @@ int TcpNetwork::Run()
 							fr = ptr->recvbuf.TryPopFrame(ev.msgType, ev.data, plen);
 							if (fr != FrameResult::Ok) break;           // NeedMore 또는 Error
 
+							// [12/05] PING 은 통신 스레드가 바로 PONG 으로 돌려준다
+							//   예전: 메인 틱(33ms)을 기다렸다가 응답 → 왕복 시간에 0~33ms 가 더해져 33~70ms 로 흔들렸다
+							//   메인에도 그대로 넘겨 '살아 있음'(PING 시간 초과 기준)은 지금처럼 메인이 판단한다
+							if (ev.msgType == msg_Ping && plen == PING_PAYLOAD_LEN) {
+								NetSendRequest pong;
+								memset(&pong, 0, sizeof(pong));
+								pong.clientId = ptr->id;
+								pong.len = BuildTcpFrame(msg_Pong, ev.data, plen, pong.data, sizeof(pong.data));
+								if (pong.len > 0)
+									QueueSend(ptr, &pong);
+							}
+
 							ev.type = NET_RECEIVED;
 							ev.clientId = ptr->id;
 							strcpy(ev.addr, ptr->addr);
@@ -270,6 +283,10 @@ bool TcpNetwork::AddSocketInfo(SOCKET sock, struct sockaddr_in* clientaddr)
 		return false;
 	}
 	ptr->sock = sock;
+	// [12/05] Nagle 끄기: 작은 응답(PONG·사건)을 ACK 기다리며 모으지 않고 바로 보냄
+	//   켜져 있으면 클라의 지연 ACK(최대 약 200ms)와 겹쳐 PING 이 가끔 크게 튄다 (클라는 이미 끄고 있었음)
+	BOOL nodelay = TRUE;
+	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&nodelay, sizeof(nodelay));
 	ptr->id = nNextClientId++;
 	inet_ntop(AF_INET, &clientaddr->sin_addr, ptr->addr, sizeof(ptr->addr));
 	ptr->port = ntohs(clientaddr->sin_port);
