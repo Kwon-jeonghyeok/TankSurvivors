@@ -105,48 +105,6 @@ void read_obj_file(const char* filename, Model* model) {
 	}
 	fclose(file);
 }
-void print_model_info(const Model* model) {
-	std::cout << "========== Model Information ==========" << std::endl;
-	std::cout << "Vertex Count: " << model->vertex_count << std::endl;
-	std::cout << "Normal Count: " << model->normal_count << std::endl;
-	std::cout << "Face Count: " << model->face_count << std::endl;
-	std::cout << std::endl;
-
-	std::cout << "---------- Vertices ----------" << std::endl;
-	for (size_t i = 0; i < model->vertex_count; ++i) {
-		std::cout << "v[" << i << "]: ("
-			<< model->vertices[i].x << ", "
-			<< model->vertices[i].y << ", "
-			<< model->vertices[i].z << ")" << std::endl;
-	}
-	std::cout << std::endl;
-
-	std::cout << "---------- Normals ----------" << std::endl;
-	if (model->normals != nullptr && model->normal_count > 0) {
-		for (size_t i = 0; i < model->normal_count; ++i) {
-			std::cout << "vn[" << i << "]: ("
-				<< model->normals[i].x << ", "
-				<< model->normals[i].y << ", "
-				<< model->normals[i].z << ")" << std::endl;
-		}
-	}
-	else {
-		std::cout << "No normals loaded." << std::endl;
-	}
-	std::cout << std::endl;
-
-	std::cout << "---------- Faces ----------" << std::endl;
-	for (size_t i = 0; i < model->face_count; ++i) {
-		std::cout << "f[" << i << "]: v("
-			<< model->faces[i].v1 << ", "
-			<< model->faces[i].v2 << ", "
-			<< model->faces[i].v3 << ") vn("
-			<< model->faces[i].vn1 << ", "
-			<< model->faces[i].vn2 << ", "
-			<< model->faces[i].vn3 << ")" << std::endl;
-	}
-	std::cout << "=======================================" << std::endl;
-}
 
 // =============================================================================
 // [11/24] ¸ðµ¨ ÀçÁú»ö

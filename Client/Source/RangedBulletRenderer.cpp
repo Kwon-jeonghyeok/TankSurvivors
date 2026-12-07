@@ -80,13 +80,6 @@ void RangedBulletRenderer::DrawMesh(const glm::vec3& pos, const glm::vec3& color
     DrawImpl(pos, color, scale, yawDeg, shaderProgramID, camera, lightPos, lightColor, false);
 }
 
-void RangedBulletRenderer::DrawWithMaterials(const glm::vec3& pos, const glm::vec3& fallbackColor, float scale,
-    float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
-        const glm::vec3& lightPos, const glm::vec3& lightColor) const
-{
-    DrawImpl(pos, fallbackColor, scale, yawDeg, shaderProgramID, camera, lightPos, lightColor, true);
-}
-
 void RangedBulletRenderer::DrawImpl(const glm::vec3& pos, const glm::vec3& color, float scale,
     float yawDeg, GLuint shaderProgramID, const CameraMain& camera,
         const glm::vec3& lightPos, const glm::vec3& lightColor, bool useMaterials) const

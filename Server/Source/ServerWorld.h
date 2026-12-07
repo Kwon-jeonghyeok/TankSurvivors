@@ -25,7 +25,6 @@ public:
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_combatSystem.GetRangedBullets(); }
     const std::vector<ShieldState>& GetShields() const { return m_combatSystem.GetShields(); }
 
-    void StartGame(const std::vector<PlayerId>& playerIds);         // 게임 시작 시 준비된 참가자들의 ID로 탱크를 생성한다.
     void RemovePlayer(PlayerId playerId, std::uint32_t serverTick); // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.
     void Tick(float deltaSeconds, std::uint32_t serverTick);        // 한 틱만큼 이동·충돌·전투를 갱신한다. (serverTick: 사건 기록용)
     void Reset();                                                   // 게임이 끝나면 플레이어·탄환 등 이번 판의 상태를 비운다.

@@ -3,7 +3,6 @@
 #include "Codec/CodecShare.h"
 #pragma once
 
-int Codec_TestFunc();
 std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult);
 bool TcpCodecTryDecode(enum MessageType type, char* pInput, MsgGeneral*& pOutput);
 

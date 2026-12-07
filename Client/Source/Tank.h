@@ -31,7 +31,6 @@ public:
         const glm::vec3& lightPos, const glm::vec3& lightColor);
 	// pass center to Monsters
 	glm::vec3 GetCenter();
-	glm::mat4 GetModelMat();
 
 	glm::vec3 GetBulletInitLoc();
 

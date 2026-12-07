@@ -22,10 +22,6 @@ public:
     void DrawMesh(const glm::vec3& pos, const glm::vec3& color, float scale, float yawDeg,
         GLuint shaderProgramID, const CameraMain& camera,
         const glm::vec3& lightPos, const glm::vec3& lightColor) const;
-    // [11/24] 모델 재질색으로 그린다 (재질 파일이 없으면 fallbackColor 한 색)
-    void DrawWithMaterials(const glm::vec3& pos, const glm::vec3& fallbackColor, float scale, float yawDeg,
-        GLuint shaderProgramID, const CameraMain& camera,
-        const glm::vec3& lightPos, const glm::vec3& lightColor) const;
     void Release();
 
 private:

@@ -258,9 +258,6 @@ void Tank::DrawAllPart(const CameraMain& camera,
 glm::vec3 Tank::GetCenter() {
     return this->center;
 }
-glm::mat4 Tank::GetModelMat() {
-    return this->modelMat;
-}
 
 
 

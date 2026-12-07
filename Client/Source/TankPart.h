@@ -24,7 +24,6 @@ public:
     void DrawPart(const CameraMain& camera,
         const glm::vec3& lightPos, const glm::vec3& lightColor);
     void SetChild(TankPart* child);
-    void ResetModelMat();
 
 private:
     Model* model;
