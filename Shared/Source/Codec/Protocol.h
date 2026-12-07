@@ -20,7 +20,6 @@ enum MessageType : std::uint16_t
 	MSG_LEAVE = 2,
 	MSG_SHUTDOWN = 3,
 
-	// TcpFrame.h의 고정 MSG_*와 통신 방향이 충돌하지 않도록 첫 네 항목의 순서를 유지한다.
 	msg_Hello,                       // TCP 클라 -> 서버: 이름과 버전
 	msg_Ping,                        // TCP 클라 -> 서버: 연결 확인
 	msg_Pong,                        // TCP 서버 -> 클라: 송신 시각 반환
@@ -69,7 +68,6 @@ public:
 };
 
 struct MsgEnterLobby : public MsgGameEvent
-//16byte, 플레이어가 들어올 때 닉네임.
 {
 public:
 	MsgEnterLobby() {};
@@ -119,7 +117,7 @@ inline constexpr std::uint8_t READY_MAX    = READY_REJOIN;
 
 struct MsgReady : public MsgGameEvent
 {
-	std::uint8_t ready = 0; // READY_CANCEL / READY_ON / READY_SOLO
+	std::uint8_t ready = 0;
 };
 // 월드 초기 상태
 inline constexpr int BASELINE_MAX_PLAYERS = 3;
@@ -172,7 +170,6 @@ enum msgEnum_PlayerAction : std::uint8_t
 };
 
 class MsgActionRequest : public MsgGameEvent
-//2byte, 발포/점프 등의 특수 행동의 요청/허가/거부
 {
 public:
 	MsgActionRequest(msgEnum_PlayerAction Type=action_null, MsgPermitStatus perm=permit_request) { m_Type = Type; permit = perm; };//permit 설정 없이 보내면 기본적으로 제안으로 전송됨
@@ -207,7 +204,6 @@ enum class EntityType : std::uint8_t
 };
 
 class MsgEntityDisp : public MsgGeneral			
-//총 21바이트
 //MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
 {
 public:
@@ -237,7 +233,7 @@ public:
     float m_Size = 1.0f;
 };
 
-class MsgProjectileDisp :public MsgEntityDisp				//현재 총 21byte, 아직까진 추가할 만한 정보 없음, 서버->클라
+class MsgProjectileDisp :public MsgEntityDisp
 {
 };
 

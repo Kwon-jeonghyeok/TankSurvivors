@@ -150,7 +150,6 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 			std::memcpy(&resultStr[0], &(id_n), 4);
 			std::memcpy(&resultStr[4], &(pDataDerived->ulevel), 1);
 			std::memcpy(&resultStr[5], &(pDataDerived->Choice), 1);
-			//std::memcpy(&resultStr[6], &(pDataDerived->Type), 1);
 
 			std::memcpy(pResult, resultStr.data(), m_Size);
 			returnSize = m_Size;
@@ -173,7 +172,6 @@ std::uint16_t TcpCodecEncode(void* pData, MessageType msgType, char* pResult)//�
 
 bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutput)
 {
-	//std::cin.read(pInput, 512);
 	std::string InputStr = std::string(pInput, 512);
 	if (pOutput != nullptr) delete pOutput;
 	pOutput = nullptr;      // [11/30] 예전: 여기서 new MsgGeneral 을 만든 뒤 아래 case 가 덮어써서 디코드마다 8바이트 누수
@@ -187,7 +185,6 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			MsgEnterLobby* downCastMain = dynamic_cast<MsgEnterLobby*>(pOutput);
 			std::memcpy(downCastMain->nickname, &InputStr[0], 16);
 			std::memcpy(&downCastMain->protocolVersion, &InputStr[16], 1);
-			//std::memcpy(&(downCastMain->Version), &InputStr[32], 1);
 			
 
 			return true;
@@ -300,7 +297,6 @@ bool TcpCodecTryDecode (enum MessageType type, char* pInput, MsgGeneral*& pOutpu
 			downCastMain->id = ntohf(id_n);
 			std::memcpy((&downCastMain->ulevel), &InputStr[4], 1);
 			std::memcpy(&(downCastMain->Choice), &InputStr[5], 1);
-			//std::memcpy(&(downCastMain->Type), &InputStr[6], 1);
 
 			return true;
 		}

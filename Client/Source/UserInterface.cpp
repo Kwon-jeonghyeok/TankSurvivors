@@ -83,7 +83,6 @@ void DrawTitleScreen(GLuint texID, int scrWidth, int scrHeight) {
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    // 텍스처가 로드되지 않았을 경우를 대비해 흰색 바탕 확인
     if (texID == 0) {
         // 이미지가 없으면 빨간색으로라도 칠해서 화면이 나오는지 테스트
         glColor3f(1.0f, 0.0f, 0.0f);

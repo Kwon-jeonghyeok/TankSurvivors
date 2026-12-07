@@ -48,7 +48,7 @@ enum class UiNotice
 	InvalidName,        // HELLO 거절: 사용할 수 없는 이름
 	InvalidSession,     // HELLO 거절: 잘못된 세션 상태
 	ServerError,        // HELLO 거절: 서버 내부 오류
-	TimedOut,           // [11/30] 서버 응답 없음 (PING 시간 초과) → 다시 실행해 같은 닉네임으로 재접속
+	TimedOut,           // [11/30] 서버 응답 없음 (PING 시간 초과)
 	InvalidServerIp,    // 서버 IPv4 주소 형식 오류
 };
 

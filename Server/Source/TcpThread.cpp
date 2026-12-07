@@ -396,7 +396,7 @@ void TcpNetwork::QueueSend(SOCKETINFO* ptr, const NetSendRequest* req)
 // 종료 직전: 쌓인 송신 데이터를 최대 1초 동안 보낸다
 void TcpNetwork::FlushBeforeClose()
 {
-	DrainSendRequests();                                // 메인이 넣은 마지막 요청까지
+	DrainSendRequests();
 	const ULONGLONG deadline = GetTickCount64() + 1000;
 
 	while (GetTickCount64() < deadline) {

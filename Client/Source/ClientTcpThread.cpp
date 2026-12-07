@@ -107,7 +107,7 @@ void ClientTcpNetwork::PushEvent(NetEventType type, const char* data, int len, u
 void ClientTcpNetwork::GracefulClose(SendBuffer* sb)
 {
 	const ULONGLONG deadline = GetTickCount64() + 500;    // 최대 0.5초만 기다림 (창 닫기가 늦어지지 않게)
-	DrainSendRequests(sb);                            // 메인이 마지막에 넣은 LEAVE 까지 가져오기
+	DrainSendRequests(sb);
 
 	// (1) 남은 데이터 보내기
 	while (sb->len > sb->bytes && GetTickCount64() < deadline) {

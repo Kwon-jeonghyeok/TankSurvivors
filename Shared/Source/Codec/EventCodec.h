@@ -46,7 +46,6 @@ bool DecodeCombatEvents(const char* in, int len, std::vector<CombatEvent>& out);
 
 // =============================================================================
 // msg_LobbyState (TCP 서버→클라, 11/15) - 로비 참가자 목록
-//   본문: [u8 count] + count × [u32 playerId][u8 ready][char nickname[16]]  (1명 21바이트, 최대 3명)
 //   서버가 입장(WELCOME)·준비 변경·퇴장 때마다 전원에게 다시 보낸다 (목록 전체를 보내므로 순서 걱정 없음)
 // =============================================================================
 constexpr int LOBBY_ENTRY_SIZE = 21;
