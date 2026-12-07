@@ -45,14 +45,14 @@ public:
     bool TryStartDash(PlayerId playerId);
     // 이번 틱까지 쌓인 사건을 꺼낸다 (GameServer 가 TCP 로 전송). 꺼낸 뒤 내부 목록은 비워진다
     void TakeEvents(std::vector<CombatEvent>& out);
-    // [테스트] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
+    // [디버그 키] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
     void DebugKillAllMonsters(std::uint32_t serverTick);
 
     // ---- 경험치 (11/17) ----
     const std::vector<XpDrop>& GetDrops() const { return m_pickupSystem.GetDrops(); }
-    // [테스트] 서버 콘솔 o: 첫 두 탱크의 한가운데에 구슬 1개 → 둘이 동시에 다가가 획득 경합 확인
+    // [디버그 키] 서버 콘솔 o: 첫 두 탱크의 한가운데에 구슬 1개 → 둘이 동시에 다가가 획득 경합 확인
     void DebugSpawnContestDrop(std::uint32_t serverTick);
-    // [테스트] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
+    // [디버그 키] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
     void LogProgress() const;
 
     // ---- 증강 (11/18) ----

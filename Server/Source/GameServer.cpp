@@ -102,11 +102,11 @@ int GameServer::Run()
 			}
 			else if (key == 'x' || key == 'X')
 			{
-				m_world.DebugKillAllMonsters(m_serverTick);   // [테스트 11/15] 처치 사건 → 클라 삭제 확인용
+				m_world.DebugKillAllMonsters(m_serverTick);   // [디버그 키] 처치 사건 → 클라 삭제 확인용
 			}
 			else if (key == 'o' || key == 'O')
 			{
-				m_world.DebugSpawnContestDrop(m_serverTick);  // [테스트 11/17] 두 탱크 사이 구슬 → 동시 획득 경합
+				m_world.DebugSpawnContestDrop(m_serverTick);  // [디버그 키] 두 탱크 사이 구슬 → 동시 획득 경합
 			}
 			else if (key == 'p' || key == 'P')
 			{
