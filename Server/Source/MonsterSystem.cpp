@@ -511,6 +511,6 @@ MonsterConfig MonsterSystem::TimeScaleConfig(MonsterType type,float basetime)
         break;
         }
     }
-    result = result + increment_config * (10.0f * (int)((m_elapsedSeconds - basetime) / 10));  //*5(테스트용);
+    result = result + increment_config * (10.0f * (int)((m_elapsedSeconds - basetime) / 10));
     return result;
 }

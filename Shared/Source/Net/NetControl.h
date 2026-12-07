@@ -11,7 +11,6 @@
 //   POSE        (UDP 서버→클라, msg_PlayerPose)
 //                     : [u32 serverTick][u8 count]
 //                       + count × [u32 playerId][f32 x][f32 y][f32 z][f32 yaw][u32 lastInputSeq]
-// 나중에 TcpCodec / UdpCodec 으로 옮길 수 있게 필드 단위로만 변환한다.
 // =============================================================================
 constexpr int WELCOME_LEN = 12;
 constexpr int UDPBIND_LEN = 4;

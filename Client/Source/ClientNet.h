@@ -34,8 +34,8 @@ public:
 	bool RequestFire();                                                 // [11/15] 클릭 발사 요청 (msg_ActionRequest, TCP). 판정은 서버
 	bool RequestDash(); // 왼쪽 Shift 대시 요청. 시작 가능 여부는 서버가 판정한다.
 	bool SendUpgradeSelect(std::uint32_t id, int level, int num, UpgradeType type);				// [11/18] 업그레이드 선택지 (msg_UpgradeSelect, TCP), 판정은 서버
-	bool SendHello(const char* nickname);                               // [11/15] 로비 입장 요청 (기존 t 시험 키)
-	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소 (기존 r 시험 키)
+	bool SendHello(const char* nickname);                               // [11/15] 로비 입장 요청
+	bool SendReady(bool ready);                                         // [11/15] 준비 / 준비 취소
 	bool SendSoloStart();                                               // [11/30] 혼자 플레이: 서버에 1인 판 시작 요청 (READY_SOLO)
 	bool LeaveRound();                                                  // [11/30] ESC 메뉴 '로비로 복귀' (MSG_LEAVE). 입력 송신·결과 수신을 멈춘다
 	bool SendRejoin();                                                  // [11/30] 재접속: 진행 중인 판의 내 탱크로 (READY_REJOIN)

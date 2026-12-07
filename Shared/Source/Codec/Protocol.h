@@ -1,18 +1,3 @@
-/*
-* 임시로 만들어놓은 코덱용 구조체들.
-* 
-* 이후 서버/클라이언트에서 사용하는 구조체에 맞게 수정하거나,
-* 서로 변환하는 함수를 추가하거나,
-* 입력값을 해당 구조체의 것으로 대체 등 예정.
-* 
-* 각 구조체에 대응되는 함수로 데이터 불러오기? 코덱 만들 때 고려 필요할 듯.
-* 생성자 필요...
-* 
-* 위치 좌표로 glm::vec3 또는 float[3]?
-* 시간 단위로 float 혹은 std::uint32_t?
-* 
-* 현재 TCP/UDP 상관없이, 송신 측에서 대상의 IP를 기반으로 플레이어를 판단한다 가정 중
-*/
 #ifndef MSGTYPE_H
 #define MSGTYPE_H
 
@@ -31,6 +16,10 @@ inline constexpr std::uint8_t PROTOCOL_VERSION = 9;   // 미사용 메시지 삭제 및 �
 
 enum MessageType : std::uint16_t
 {
+	MSG_TEST_TEXT = 1,
+	MSG_LEAVE = 2,
+	MSG_SHUTDOWN = 3,
+
 	// TcpFrame.h의 고정 MSG_*와 통신 방향이 충돌하지 않도록 첫 네 항목의 순서를 유지한다.
 	msg_Hello,                       // TCP 클라 -> 서버: 이름과 버전
 	msg_Ping,                        // TCP 클라 -> 서버: 연결 확인
@@ -171,7 +160,7 @@ class MsgGameStateChange : public MsgGameEvent
 {
 public:
 	MsgGameStateChange(msgEnum_GameState desc = state_null) { m_Desc = desc; };
-	msgEnum_GameState m_Desc;		//1byte, 이후 관련 enum을 추가 예정
+	msgEnum_GameState m_Desc;		//1byte
 };
 
 enum msgEnum_PlayerAction : std::uint8_t
@@ -184,11 +173,10 @@ enum msgEnum_PlayerAction : std::uint8_t
 
 class MsgActionRequest : public MsgGameEvent
 //2byte, 발포/점프 등의 특수 행동의 요청/허가/거부
-//enum이 둘 다 16종류 이하로 유지된다면 1byte로 압축 가능
 {
 public:
 	MsgActionRequest(msgEnum_PlayerAction Type=action_null, MsgPermitStatus perm=permit_request) { m_Type = Type; permit = perm; };//permit 설정 없이 보내면 기본적으로 제안으로 전송됨
-	std::uint8_t m_Type;		//1byte, 이후 관련 enum으로 바꿔야 함
+	std::uint8_t m_Type;		//1byte
 	std::uint8_t permit;		//1byte
 };
 
@@ -196,7 +184,6 @@ public:
 
 class MsgUpgradeSelect : public MsgGameEvent
 	//6byte, 플레이어의 선택지 번호.
-	//선택 제한시간은 클라이언트/서버 중 어느 쪽에서 처리 예정?
 {
 public:
 	MsgUpgradeSelect(std::uint32_t id = 0, std::uint8_t level=0, std::uint8_t num=0, std::uint8_t type=0) { this->id = id; ulevel = level; Choice = num; Type = type; };
@@ -222,7 +209,6 @@ enum class EntityType : std::uint8_t
 class MsgEntityDisp : public MsgGeneral			
 //총 21바이트
 //MsgEntityDisp를 상속받은 클래스들은 모두 클라이언트에게 보내는 개체의 정보이다.
-//UDP 통신 제작 때 추가적인 개체 생성할지 결정 가능할 듯 
 {
 public:
 	virtual ~MsgEntityDisp() {};
@@ -230,7 +216,7 @@ public:
 	std::uint32_t m_Id;					//4바이트		개체 ID
 	float m_Pos[3];						//12바이트		좌표
 	float m_Rot;						//4바이트		회전방향
-	EntityType m_Type;					//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입, 이후 enum 등으로 바꿀 필요. -> 변경 완
+	EntityType m_Type;					//1바이트		플레이어/적/보스/투사체/아이템을 총망라하는 개체의 타입
 };
 
 constexpr int MONSTER_STATE_PAYLOAD_SIZE = 27;
