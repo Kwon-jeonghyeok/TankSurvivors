@@ -489,7 +489,7 @@ namespace
 		const UiRect panel{ 110, 430, 650, 560 };
 		PanelBox(panel, L"조작 안내", GOLD);
 		struct KeyRow { const wchar_t* key; const wchar_t* action; };
-		// [11/30] ESC 메뉴 추가, 전투 중 Q 종료 삭제 (종료는 ESC 메뉴의 '게임 종료')
+		// 조작 안내 (종료는 ESC 메뉴의 '게임 종료')
 		static const KeyRow rows[] = {
 			{ L"W A S D", L"이동" },
 			{ L"Space", L"점프" },

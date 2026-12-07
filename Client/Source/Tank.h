@@ -19,7 +19,7 @@ public:
 	// model : data(vertex, face, normal)
 	Tank(Model* bottomModel, Model* midModel, Model* topModel, Model* barrelModel, GLuint shaderProgram);
 	~Tank();
-	// update ([11/30] 키보드 로컬 이동 삭제: 위치·방향은 서버 값만 따른다)
+	// update (위치·방향은 서버 값만 따른다)
 	void Update();
 	// 네트워크 모드: 서버가 정한 위치·방향(도, 0도 = +Z)을 목표로 설정. 한 번 부르면 로컬 이동 계산을 멈춘다
 	void SetNetTarget(const glm::vec3& pos, float yawDeg);

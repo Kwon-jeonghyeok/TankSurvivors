@@ -733,7 +733,6 @@ void ClientApp::KeyPlayDown(unsigned char key)
 			m_net->SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
 		}
 		break;
-	// [11/30] q 바로 종료 삭제 → ESC 메뉴의 '게임 종료'
 	}
 	glutPostRedisplay();
 }
@@ -1183,7 +1182,7 @@ void ClientApp::ProcessCombatEvents()
 	m_effects.Update(m_deltaTime, m_world);
 }
 
-// [11/20] ProcessCombatEffects 의 증강 부분을 그대로 옮김 (내용 변경 없음)
+// 증강 사건(선택지 수신·증강 적용) 처리
 void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 {
 	Tank* localTank = GetLocalTank();

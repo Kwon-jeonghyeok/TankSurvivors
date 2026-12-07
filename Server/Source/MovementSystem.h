@@ -10,7 +10,7 @@ struct CageState;
 class MovementSystem
 {
 public:
-    // 테스트하면서 조정할 초기 수치. 거리/속도로 대시 시간이 정해진다.
+    // 대시 속도·거리·쿨타임 수치. 거리/속도로 대시 시간이 정해진다.
     static constexpr float DASH_SPEED = 60.0f;
     static constexpr float DASH_DISTANCE = 18.0f;
     static constexpr std::array<float, 3> DASH_COOLDOWN_SECONDS{ 6.0f, 4.0f, 2.0f };

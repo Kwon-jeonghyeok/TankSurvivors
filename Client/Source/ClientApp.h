@@ -89,7 +89,7 @@ private:
 	void KeyTitle(unsigned char key);           // 서버 IP·닉네임 입력과 입력칸 선택
 	void ClickTitle(int buttonId);              // [11/27] 메인 화면 버튼
 	void JoinLobby();                           // [11/27] 로비 참가 (기존 Enter 동작)
-	void StartSolo();                           // [11/30] 혼자 플레이: 서버에 접속해 1인 판 요청 (클라 단독 게임은 삭제)
+	void StartSolo();                           // [11/30] 혼자 플레이: 서버에 접속해 1인 판 요청
 	void SetMenuOpen(bool open);                // [11/30] 전투 ESC 메뉴 열기/닫기 (열면 입력을 비우고 커서 표시)
 	void ClickMenu(int buttonId);               // [11/30] ESC 메뉴 버튼
 	void LeaveToLobby();                        // [11/30] ESC 메뉴 '로비로 복귀' (탱크는 판이 끝날 때까지 남음)
