@@ -1228,7 +1228,6 @@ void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 			break;
 		if (localTank && playerId == m_world.GetLocalPlayerId())
 		{
-			//m_uvisualLvl= (mergedData / 64) % 8;
 			m_uActive = true;
 			m_uVisualType = selanim_select1+(num-1)%3;
 			std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";

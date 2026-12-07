@@ -72,7 +72,7 @@ struct UiHudView
 	float time = 0.0f;            // 판 경과 시간 (왼쪽 위 타이머)
 	float hp = 0.0f;              // 내 HP / 최대 HP (최대가 0 이어도 그린다)
 	float maxHp = 0.0f;
-	bool  hasXp = false;          // 서버 판에서만 (혼자 하기는 경험치 없음)
+	bool  hasXp = false;          // 내 플레이어 정보(경험치)를 받았을 때만 표시
 	int   level = 1;
 	int   xp = 0;                 // 누적 경험치 → 현재 레벨 구간으로 바꿔 표시
 	bool  hasDash = false;        // 서버 판에서만

@@ -14,7 +14,7 @@ struct BossAttackRequest;
 struct BossConfig;
 
 //===========================================================================
-// 몬스터 종류별 초기 설정. 기본 근접형 외 수치는 테스트용이다.
+// 몬스터 종류별 초기 설정.
 constexpr MonsterConfig MELEE_CONFIG
 {
     20.0f, // 최대 체력

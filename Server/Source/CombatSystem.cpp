@@ -899,10 +899,6 @@ void CombatSystem::UpdateMonsterAttacks(std::vector<Tank>& tanks,
         if (target == tanks.end() || !target->IsAlive())
             continue;
 
-        // 근접 공격 1회
-        //target->SetHp(target->GetHp() - monster.GetConfig().attackDamage);
-        //monster.SetAttackCooldown(monster.GetConfig().attackCooldownSeconds);
-
         // Monster type 에 따른 공격
         switch (state.type)
         {

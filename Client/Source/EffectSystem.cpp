@@ -17,7 +17,7 @@
 
 namespace
 {
-	constexpr float SHELL_SCALE = 5.0f;          // 기존 Bullet 과 같은 크기 ([11/24] player_bullet 길이 0.12 → 약 0.6)
+	constexpr float SHELL_SCALE = 5.0f;          // 플레이어 포탄 모델 크기 ([11/24] player_bullet 길이 0.12 → 약 0.6)
 	constexpr float GRAVITY = -25.0f;            // 파티클 낙하
 	constexpr float PARTICLE_SIZE = 1.6f;        // [11/24] 모든 파편 크기 배율 (작아서 잘 안 보여 1.0 → 1.6). 여기만 바꾸면 전체가 같이 바뀜
 	constexpr float MONSTER_CENTER_HEIGHT = 0.5f;
