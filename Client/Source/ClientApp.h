@@ -85,7 +85,7 @@ private:
 	void DrawFailure();
 	void DrawClear();
 	void DrawPlay();
-	bool HandleTestKeys(unsigned char key);     // [임시] t: HELLO, r: READY, p: ClientWorld 출력
+	bool HandleTestKeys(unsigned char key);
 	void KeyTitle(unsigned char key);           // 서버 IP·닉네임 입력과 입력칸 선택
 	void ClickTitle(int buttonId);              // [11/27] 메인 화면 버튼
 	void JoinLobby();                           // [11/27] 로비 참가 (기존 Enter 동작)

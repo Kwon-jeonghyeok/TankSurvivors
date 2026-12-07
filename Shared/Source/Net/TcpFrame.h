@@ -11,14 +11,6 @@ constexpr int TCP_FRAME_HEADER = 4;
 constexpr int TCP_MAX_FRAME = NET_MAX_DATA;                    // 512
 constexpr int TCP_MAX_PAYLOAD = TCP_MAX_FRAME - TCP_FRAME_HEADER;
 
-// 임시 시험용 메시지 종류 (신승민 Protocol.h 가 들어오면 그쪽으로 옮김)
-enum : uint16_t
-{
-	MSG_TEST_TEXT = 1,
-	MSG_LEAVE = 2,    // 클라 → 서버: 나간다 (내용 없음)
-	MSG_SHUTDOWN = 3,    // 서버 → 클라: 서버가 종료한다 (내용 없음)
-};
-
 // payload 앞에 헤더를 붙여 out 에 쓴다. 성공: 프레임 전체 길이, 실패: -1
 int BuildTcpFrame(uint16_t type, const void* payload, int payloadLen, char* out, int outCap);
 

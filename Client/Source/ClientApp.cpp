@@ -475,10 +475,8 @@ void ClientApp::SpecialKeyUp(int key)
 	glutPostRedisplay();
 }
 
-// [임시] 통신 시험 키. protocol 로비 화면이 생기면 삭제
 bool ClientApp::HandleTestKeys(unsigned char key)
 {
-	// [11/15] t(HELLO)·r(READY) 시험 키는 로비 화면(Enter·R)으로 대체
 	if (key == 'p') {                       // ClientWorld 상태 출력 (POSE 수신 확인용)
 		m_world.LogPlayers();
 		return true;

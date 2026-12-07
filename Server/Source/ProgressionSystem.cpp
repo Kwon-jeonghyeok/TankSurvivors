@@ -101,21 +101,6 @@ bool ProgressionSystem::SetUpgradeSelection(Tank& tank, std::uint32_t serverTick
                 }),
             uTmpList.end());
 
-        //for (int i = 0; i < 2; i++)
-        //{
-        //    if (state.upgrades[uTmpList[i]] >= 3) uTmpList[i] = 0;
-        //}
-        //if (state.upgrades[uTmpList[2]] >= 2) uTmpList[2] = 0;
-        //for (int i = 3; i < 6; i++)
-        //{
-        //    if (state.upgrades[uTmpList[i]] >= 4) uTmpList[i] = 0;
-        //}
-        //uTmpList.erase(                                                         //에러 생기나 확인
-        //    std::remove_if(uTmpList.begin(), uTmpList.end(), [](int n) {
-        //        return n == 0;
-        //        }),
-        //    uTmpList.end()
-        //);
         
         //섞기
         int r = 0;
@@ -171,15 +156,9 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
     {
         return false;
     }
-    //int mergednum = (num*8 +state.UList[(num-1)%3]);
 
-    //int n = state.UList[(num - 1) % 3];
-    //if (n <= 0 or n > 6) return false;
     const UpgradeType type = state.UList[num - 1];
 
-    //if (n == 2 && lvl >= 2) return false;
-    //if (n <= 3 && lvl >= 3) return false;
-    //else if (lvl >= 4) return false;
 
     int maxLevel = 4;
 

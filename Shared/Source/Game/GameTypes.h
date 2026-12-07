@@ -127,7 +127,7 @@ enum class CombatEventKind : std::uint8_t
 	ItemPickup,			// targetType=Item, target=아이템 ID, source=획득한 playerId, value=아이템 종류 → 전 클라에서 아이템 삭제
 	PlayerHeal,			// targetType=Player, target=playerId, source=치유를 발동시킨 플레이어 ID, value=현재 HP
 	PlayerRevive,		// targetType=Player, target=playerId, value=현재 HP
-	PlayerBuff,			// targetType=Player, target=playerId, value=버프 지속시간
+	PlayerBuff,			// targetType=Player, target=playerId
 
 	CageSpawn,           // target=Cage ID, source=Boss ID, pos=중심, value=지속 시간, cageSpawn=대상·크기
 	BossHp,             // target=보스 ID, value=현재 HP, bossHp=최대 HP
@@ -208,6 +208,6 @@ enum ItemType : std::uint8_t
 	Item_null,
 	item_heal,		//획득 대상 치유
 	item_revive,	//무작위 사망자 부활 혹은 전체 치유.
-	item_star,		//잠시 동안 무적, 이동속도 증가, 접촉 피해(얼마로?)
+	item_star,		//잠시 동안 무적, 이동속도 증가, 접촉 피해
 	item_invalid	//편의상 만듬. 사용 불가, enum의 마지막에 둘 것.
 };

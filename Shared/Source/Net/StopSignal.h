@@ -7,8 +7,6 @@
 //
 //   InitializeCriticalSection / EnterCriticalSection / LeaveCriticalSection / DeleteCriticalSection
 // 계획서 5장: "임계영역은 생성자에서 Initialize, 소멸자에서 Delete 하는 래퍼 클래스로 관리"
-//
-// 11/1 이후 Channels::stopRequested 로 옮겨 갈 예정.
 // =============================================================================
 class StopSignal
 {
