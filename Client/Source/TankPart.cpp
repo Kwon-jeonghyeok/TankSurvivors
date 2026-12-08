@@ -17,7 +17,6 @@ TankPart::TankPart(Model* model, std::string name, GLuint shaderProgram)
 {
 	this->model = model;
 	this->vCount = model->vertex_count, this->fCount = model->face_count;
-	//this->modelMat = glm::mat4(1.0);
 	this->modelMat = glm::scale(glm::mat4(1.0), glm::vec3(0.1f, 0.1f, 0.1f));
 	this->uColor = glm::vec3(0.0f, 0.0f, 0.0f);
 	this->uAlpha = 1.0f;
@@ -122,9 +121,6 @@ void TankPart::SetModelMat(glm::mat4 m) { // recursion
 	if (this->pChild == nullptr) return;
 	this->pChild->SetModelMat(m);
 }
-void TankPart::ResetModelMat() {
-	this->modelMat = glm::scale(glm::mat4(1.0), glm::vec3(0.1f, 0.1f, 0.1f));
-}
 
 void TankPart::DrawPart(const CameraMain& camera,
         const glm::vec3& lightPos, const glm::vec3& lightColor)
@@ -132,8 +128,6 @@ void TankPart::DrawPart(const CameraMain& camera,
 	glUseProgram(m_shaderProgram);
 	glBindVertexArray(VAO);
 
-	//glUniform3f(uLightPosLoc, 0.0, 200.0, 100.0);
-	//glUniform3f(uLightColorLoc, 1.0, 1.0, 1.0);
 	glUniform3f(uLightPosLoc, lightPos.x, lightPos.y, lightPos.z);
 	glUniform3f(uLightColorLoc, lightColor.x, lightColor.y, lightColor.z);
 

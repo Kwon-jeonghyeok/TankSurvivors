@@ -176,14 +176,11 @@ bool ProgressionSystem::GrantUpgrade(Tank& tank, int ulevel, int num, std::uint3
     default:
         break;
     }
-    //int lvl = state.upgrades[n - 1];
     const int index = static_cast<int>(type) - 1;
     const int lvl = state.upgrades[index];
 
     if (lvl >= maxLevel)
         return false;
-
-    //state.upgrades[state.UList[(num - 1) % 3] - 1]++;
 
     // 선택한 증강 단계를 실제 능력에 반영한다.
     const int newLevel = ++state.upgrades[index];

@@ -9,7 +9,7 @@
 #include "Game/Terrain.h"
 #include "Codec/Protocol.h"   // EntityType
 
-// 테스트용 해금 시점(초).
+// 몬스터 종류별 등장(해금) 시점(초).
 static std::unordered_map<MonsterType, float> unlocktime = 
 {
     { MonsterType::Melee,       0.0f},
@@ -163,7 +163,6 @@ void MonsterSystem::SpawnByTime(std::unordered_map<std::uint32_t, Monster>& mons
     static std::mt19937 rng{ std::random_device{}() };
     // 해금된 종류 중 하나를 같은 확률로 고른다.
     std::uniform_int_distribution<int> pickRule(0, unlockedCount - 1);
-    //const SpawnRule& selected = SPAWN_RULES[pickRule(rng)];
     const MonsterType picked_type = (MonsterType)pickRule(rng);
     const MonsterConfig& selected = TimeScaleConfig(picked_type);
 

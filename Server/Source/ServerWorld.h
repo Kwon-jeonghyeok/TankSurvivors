@@ -25,7 +25,6 @@ public:
     const std::vector<RangedBullet>& GetRangedBullets() const { return m_combatSystem.GetRangedBullets(); }
     const std::vector<ShieldState>& GetShields() const { return m_combatSystem.GetShields(); }
 
-    void StartGame(const std::vector<PlayerId>& playerIds);         // 게임 시작 시 준비된 참가자들의 ID로 탱크를 생성한다.
     void RemovePlayer(PlayerId playerId, std::uint32_t serverTick); // 게임 도중 접속이 끊긴 플레이어의 탱크를 제거한다.
     void Tick(float deltaSeconds, std::uint32_t serverTick);        // 한 틱만큼 이동·충돌·전투를 갱신한다. (serverTick: 사건 기록용)
     void Reset();                                                   // 게임이 끝나면 플레이어·탄환 등 이번 판의 상태를 비운다.
@@ -46,14 +45,14 @@ public:
     bool TryStartDash(PlayerId playerId);
     // 이번 틱까지 쌓인 사건을 꺼낸다 (GameServer 가 TCP 로 전송). 꺼낸 뒤 내부 목록은 비워진다
     void TakeEvents(std::vector<CombatEvent>& out);
-    // [테스트] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
+    // [디버그 키] 서버 콘솔 x: 살아 있는 몬스터를 모두 처치 (MonsterKill 사건 발생)
     void DebugKillAllMonsters(std::uint32_t serverTick);
 
     // ---- 경험치 (11/17) ----
     const std::vector<XpDrop>& GetDrops() const { return m_pickupSystem.GetDrops(); }
-    // [테스트] 서버 콘솔 o: 첫 두 탱크의 한가운데에 구슬 1개 → 둘이 동시에 다가가 획득 경합 확인
+    // [디버그 키] 서버 콘솔 o: 첫 두 탱크의 한가운데에 구슬 1개 → 둘이 동시에 다가가 획득 경합 확인
     void DebugSpawnContestDrop(std::uint32_t serverTick);
-    // [테스트] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
+    // [디버그 키] 서버 콘솔 p: 플레이어별 레벨·경험치, 남은 구슬, 생성·획득 경험치 총량
     void LogProgress() const;
 
     // ---- 증강 (11/18) ----

@@ -26,7 +26,7 @@ namespace
 }
 
 // =============================================================================
-// [11/20] ClientApp::DrawPlay 의 3D 그리기 부분을 그대로 옮겨 옴 (그리는 순서·값 변경 없음)
+// 플레이 화면의 3D 장면 그리기
 // =============================================================================
 
 SceneRenderer::SceneRenderer() = default;
@@ -213,7 +213,7 @@ void SceneRenderer::Draw(float inGameTime, const ClientWorld& world, const Effec
 		m_shieldRenderer.Draw(glm::vec3(pos[0], pos[1], pos[2]), shield.GetRenderYaw(), m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 	lap(1);                                  // 탱크
-	for (const auto& entry : world.GetMonsters()) {   // 서버 몬스터 ([11/30] 로컬 몬스터·포탄 삭제)
+	for (const auto& entry : world.GetMonsters()) {   // 서버 몬스터
 		entry.second.Draw(m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 	lap(2);                                  // 몬스터
@@ -301,7 +301,7 @@ void SceneRenderer::DrawXpOrbs(const ClientWorld& world, const CameraMain& camer
 			color, scale, t * SPIN_SPEED, m_shaderProgram, camera, m_lightPos, m_lightColor);
 	}
 }
-// [11/21] 아이템 렌더링:일단은 경험치구와 같은 식으로
+// 아이템 렌더링: 경험치구와 같은 방식으로 그린다
 int SceneRenderer::DrawItems(const ClientWorld& world, const CameraMain& camera) const
 {
 	constexpr float BASE_HEIGHT = 1.0f;

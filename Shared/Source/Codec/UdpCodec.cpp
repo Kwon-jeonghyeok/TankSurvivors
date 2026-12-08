@@ -132,7 +132,7 @@ std::uint16_t UdpCodecEncode(void* pData, MessageType msgType, char*& pResult)//
 		};
 		returnSize = m_Size;
 	}
-	catch (const std::invalid_argument& e)		//나중에 오류 관리 중앙화 필요...
+	catch (const std::invalid_argument& e)
 	{
 		std::cout << "exception - std::invalid_argument : " << __FILE__ << ", line " << __LINE__ << e.what();
 	}
@@ -271,7 +271,7 @@ bool UdpCodecTryDecode(enum MessageType type, char* pInput, void*& pOutput)
 		};
 		}
 	}
-	catch (const std::invalid_argument& e)		//나중에 오류 관리 중앙화 필요...
+	catch (const std::invalid_argument& e)
 	{
 		std::cout << "exception - std::invalid_argument : " << __FILE__ << ", line " << __LINE__ << e.what();
 		return false;

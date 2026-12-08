@@ -83,8 +83,6 @@ public:
 	void ApplyShieldSnapshot(const ShieldSnapshot& snapshot);
 	// TCP로 생성된 보스와 ID가 같을 때만 최신 UDP 상태를 반영한다.
 	bool ApplyBossPose(const BossPose& pose);
-	// [11/21] starbuff
-	void StarBuffUpdate(uint32_t serverTick);
 	// [11/15] 전투·생성·삭제 사건 반영 (TCP msg_CombatEvent). 화면 효과용으로 TakeCombatEvents 에도 쌓는다
 	void ApplyCombatEvent(const CombatEvent& e);
 	void TakeCombatEvents(std::vector<CombatEvent>& out);   // ClientApp 이 매 프레임 꺼내 연출(포탄·반동·파티클)

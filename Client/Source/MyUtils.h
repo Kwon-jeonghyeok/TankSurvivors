@@ -15,7 +15,6 @@ class Tank;
 
 void read_newline(char* str);
 void read_obj_file(const char* filename, Model* model);
-void print_model_info(const Model* model);
 void InitBuffers(GLuint& VAO, GLuint& VBO_pos, GLuint& VBO_nol, GLuint& EBO,
     Vertex* vData, Vertex* vNormal, Face* fData, size_t vCount, size_t fCount, size_t nCount);
 
@@ -42,16 +41,3 @@ GLuint LoadBitmapTexture(const char* imagepath);
 GLuint CreateColorCubemap(int r, int g, int b);
 std::string LoadShaderSource(const char* filename);
 GLuint CreateShaderProgram(const char* vsFile, const char* fsFile);
-
-template<typename T>
-void RemoveDestroyed(std::vector<T*>& myVec) {
-    for (auto it = myVec.begin(); it != myVec.end();) {
-        if ((*it)->GetDestroyed()) {
-            delete* it;
-            it = myVec.erase(it);
-        }
-        else {
-            it++;
-        }
-    }
-}

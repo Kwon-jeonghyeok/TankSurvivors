@@ -733,7 +733,6 @@ void ClientApp::KeyPlayDown(unsigned char key)
 			m_net->SendUpgradeSelect(m_world.GetLocalPlayerId(), m_uvisualLvl, 3, m_uSelList[2]);
 		}
 		break;
-	// [11/30] q 바로 종료 삭제 → ESC 메뉴의 '게임 종료'
 	}
 	glutPostRedisplay();
 }
@@ -1183,7 +1182,7 @@ void ClientApp::ProcessCombatEvents()
 	m_effects.Update(m_deltaTime, m_world);
 }
 
-// [11/20] ProcessCombatEffects 의 증강 부분을 그대로 옮김 (내용 변경 없음)
+// 증강 사건(선택지 수신·증강 적용) 처리
 void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 {
 	Tank* localTank = GetLocalTank();
@@ -1228,7 +1227,6 @@ void ClientApp::HandleUpgradeEvent(const CombatEvent& e)
 			break;
 		if (localTank && playerId == m_world.GetLocalPlayerId())
 		{
-			//m_uvisualLvl= (mergedData / 64) % 8;
 			m_uActive = true;
 			m_uVisualType = selanim_select1+(num-1)%3;
 			std::cout << "[ClientApp] 업그레이드 적용 수신 성공 : level " << m_uvisualLvl << ", " << "num:" << num << ",type:" << static_cast<int>(type) << "\n";

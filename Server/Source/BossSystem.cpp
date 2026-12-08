@@ -39,7 +39,7 @@ namespace
                 400.0f  // range
             },
         
-            // Freeze: 기존 로컬 보스의 10초 주기를 기준으로 한다.
+            // Freeze: 10초마다 얼음탄을 쏜다.
             {
                 10.0f,  // cooldownSeconds
                 0.5f,   // windupSeconds
@@ -49,7 +49,7 @@ namespace
                 400.0f  // range
             },
 
-            // SummonCage: 기존 로컬 Stage의 15초 주기를 기준으로 한다.
+            // SummonCage: 25초마다 철창을 소환한다.
             {
                 25.0f,  // cooldownSeconds
                 0.5f,   // windupSeconds

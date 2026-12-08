@@ -71,7 +71,7 @@ void Tank::Update() {
     float currTime = (float)glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
 
     if (this->netControlled) {
-        SetNetTransMat();                    // [네트워크] 서버 위치·방향으로 (로컬 이동 계산 대신)
+        SetNetTransMat();                    // [네트워크] 서버 위치·방향으로
         if (this->netDead)                   // [11/24] 사망: 잔해색이 별·기본색보다 먼저
         {
             this->bottom->SetWreckColor();
@@ -102,7 +102,7 @@ void Tank::Update() {
         }
     }
     else {
-        // [11/30] 서버 위치를 받기 전: 제자리 (키보드 로컬 이동 삭제)
+        // 서버 위치를 받기 전: 제자리
         this->transMat = glm::mat4(1.0);
         this->rotateMat = glm::mat4(1.0);
     }
@@ -257,9 +257,6 @@ void Tank::DrawAllPart(const CameraMain& camera,
 
 glm::vec3 Tank::GetCenter() {
     return this->center;
-}
-glm::mat4 Tank::GetModelMat() {
-    return this->modelMat;
 }
 
 

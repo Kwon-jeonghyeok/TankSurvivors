@@ -167,6 +167,9 @@ void ClientWorld::ApplyShieldSnapshot(const ShieldSnapshot& snapshot)
 	for (int i = 0; i < snapshot.count; ++i)
 	{
 		const ShieldPose& pose = snapshot.shields[i];
+		// 퇴장(Despawn)한 플레이어의 늦은 UDP 상태면 방패를 다시 만들지 않는다.
+		if (!FindPlayer(static_cast<int>(pose.ownerPlayerId)))
+			continue;
 		auto [it, inserted] = m_shields.try_emplace(keys[i], snapshot.serverTick, pose);
 		if (!inserted)
 			it->second.ApplyPose(snapshot.serverTick, pose);
@@ -175,7 +178,8 @@ void ClientWorld::ApplyShieldSnapshot(const ShieldSnapshot& snapshot)
 	const auto end = keys.begin() + snapshot.count;
 	for (auto it = m_shields.begin(); it != m_shields.end();)
 	{
-		if (std::find(keys.begin(), end, it->first) == end)
+		if (std::find(keys.begin(), end, it->first) == end ||
+			!FindPlayer(static_cast<int>(it->first >> 8)))
 			it = m_shields.erase(it);
 		else
 			++it;
